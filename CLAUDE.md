@@ -53,6 +53,10 @@ shared/              Zod schemas and types used by both
 - Before committing anything that touches auth, secrets, ingest, logging, or the admin API, review it against the Security section below.
 - When a piece of work is done, write `what-was-done/YYYY-MM-DD.md` for that day, or add to it if it already exists: what was done, problems solved, decisions made, what is still open, and the commits.
 
+## Privacy
+
+This repository is public. No personal details in any file, fixture, screenshot, commit, PR or issue: no real names of people, no room names, no home domain (use `example.com`), no MAC addresses or serial numbers, and no links to Claude sessions or project threads. The GitHub handle is the only name that may appear. Search the diff for these before every commit; captured fixture payloads and screenshots need the same check. Commit messages end with only the `Co-Authored-By` line.
+
 ## Security
 
 The hub holds the bot token, source tokens, and the admin login, so every change is checked against these rules. A full audit was done on 2026-10-09 (see `what-was-done/`).
