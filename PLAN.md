@@ -334,7 +334,7 @@ Senders only ever touch the ingest endpoint on the LAN listener (port 8080); the
 | Messages | `GET /api/messages` (filters, paging), `GET /api/messages/:id`, `POST /api/messages/:id/resend` |
 | Live feed | `GET /api/stream` (server-sent events) |
 | Adapters | `GET /api/adapters`, `POST /api/adapters`, `POST /api/adapters/:id/run-samples` |
-| Settings | `GET/PUT /api/settings`, `GET /api/export`, `POST /api/import` |
+| Settings | `GET/PUT /api/settings`, `GET /api/export`, `POST /api/import/preview`, `POST /api/import` |
 
 **Update endpoints:** `GET /api/updates` (status), `POST /api/updates/check`, `POST /api/updates/apply`, `POST /api/updates/rollback`, `PUT /api/updates/settings`.
 
@@ -375,7 +375,7 @@ The UI is the control plane: nine pages cover setup, daily monitoring, and every
 | Sources | Add a source by choosing a type; generates a token automatically and shows the full webhook URL, a copy button, setup instructions, test-send, enable toggle, rotate token |
 | Routing | Table of rules with drag-to-reorder priority, conditions (event, severity, text contains), target channel dropdown, and a rule tester |
 | Formatting | Per-source colors, icon, title template, and visible fields, with a live embed preview; adapter-specific options come from the adapter file's config |
-| Settings | A list of sections on the left and the chosen one on the right: General (webhook address, body size limit, retention days), Discord (connection, channels), Security (admin password, trusted proxies), Backups (export and import come in Phase 7), and Updates. Each form saves from one bar that shows while there are unsaved changes, and leaving a section with unsaved changes asks first |
+| Settings | A list of sections on the left and the chosen one on the right: General (webhook address, body size limit, retention days), Discord (connection, channels), Security (admin password, trusted proxies), Backups (with export and import), and Updates. Each form saves from one bar that shows while there are unsaved changes, and leaving a section with unsaved changes asks first |
 
 **Two more pages:** Adapters (loaded files, status and errors, run samples, New adapter, approve permissions) and Discarded (requests rejected for a wrong token or unknown source, with filters, a Clear button, and the retention and blocking settings).
 
@@ -403,7 +403,7 @@ The hub holds your bot token and routing, so it is LAN-first, authenticates ever
 | Payload redaction | Configurable list of header and field names (authorization, apikey, token, password) masked before storage and display |
 | Request limits | Body size cap, per-source rate limit, and a request timeout to blunt abuse or loops |
 | Discord token | Bot gets only the permissions it needs: view channel, send messages, embed links |
-| Backups | Export file excludes secrets by default; optional encrypted export |
+| Backups | Export file never contains secrets; an encrypted export is a possible later addition |
 
 **Added for adapter files and updates**
 
@@ -778,7 +778,8 @@ To publish a release later, publish it on GitHub's release page with a new versi
 - [ ] README screenshots and a final read-through so the setup steps are still accurate
 
 * [ ] Retry and backoff tuning, rate-limit pacing, and a 200-message burst test
-* [ ] Payload redaction list, retention job, export and import (backups are in Phase 8)
+* [ ] Payload redaction list and retention job (backups are in Phase 8)
+* [x] Settings export and import as YAML, with a preview and a backup first
 * [ ] Localhost-only UI listener, scripts/setup-tunnel.sh, Cloudflare Access token check, the Remote access settings page, and UI polish for mobile
 
 - [ ] Self-checks with canary, alert channel, recovery messages, fallback notice, and an external Uptime Kuma monitor on `/health`
