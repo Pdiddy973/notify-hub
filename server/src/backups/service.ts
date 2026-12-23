@@ -31,6 +31,8 @@ import { runDatabaseTask } from './worker.js';
 const MB = 1024 * 1024;
 // Compaction after a scheduled backup also needs at least this much free space.
 const COMPACT_MIN_BYTES = 10 * MB;
+// Pages freed per step while compacting; one step takes a few milliseconds.
+const COMPACT_PAGES_PER_STEP = 256;
 // How long an operation started from the UI waits for the maintenance lock.
 export const MANUAL_WAIT_MS = 30_000;
 // How long a scheduled operation waits before it is skipped.
@@ -253,12 +255,26 @@ export function createBackupService(deps: BackupServiceDeps): BackupService {
     return { size: fileSize(), reclaimable: free * pageSize, ...(lastCompaction ? { lastCompaction } : {}) };
   };
 
+  // Moves pages into free space a few at a time on the hub's own connection, so writes
+  // never wait on a long lock, then shrinks the file.
+  const freePages = async () => {
+    let free = sqlite.pragma('freelist_count', { simple: true }) as number;
+    while (free > 0) {
+      sqlite.exec(`PRAGMA incremental_vacuum(${COMPACT_PAGES_PER_STEP})`);
+      await new Promise((resolve) => setImmediate(resolve));
+      const left = sqlite.pragma('freelist_count', { simple: true }) as number;
+      if (left >= free) throw new Error('The database did not release its free pages');
+      free = left;
+    }
+    sqlite.pragma('wal_checkpoint(TRUNCATE)');
+  };
+
   const compactLocked = async (trigger: 'scheduled' | 'manual', backup: string): Promise<CompactResult> => {
     const before = fileSize();
     const started = now().toISOString();
     const entry = db.insertHistory({ action: 'compact', status: 'running', version, trigger, backup });
     try {
-      await runDatabaseTask({ type: 'compact', source: dbFile, busyTimeoutMs: 30_000 });
+      await freePages();
       const after = fileSize();
       db.updateHistory(entry.id, {
         status: 'ok',

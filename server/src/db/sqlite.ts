@@ -62,12 +62,26 @@ export interface SqliteHandle {
 // Opens the database file (or ':memory:') and applies pending migrations.
 export function openSqlite(file: string): SqliteHandle {
   const sqlite = new BetterSqlite3(file);
+  // Takes effect at once on a new file; an existing file is converted below.
+  sqlite.pragma('auto_vacuum = INCREMENTAL');
   sqlite.pragma('journal_mode = WAL');
   sqlite.pragma('foreign_keys = ON');
   sqlite.pragma('busy_timeout = 5000');
   const orm = drizzle(sqlite, { schema });
   migrate(orm, { migrationsFolder });
+  useIncrementalVacuum(sqlite);
   return { sqlite, orm };
+}
+
+const AUTO_VACUUM_INCREMENTAL = 2;
+
+// Compaction frees pages in small steps, which needs incremental auto-vacuum. A file
+// made without it is rewritten once, before the hub starts serving.
+function useIncrementalVacuum(sqlite: BetterSqlite3.Database) {
+  if (sqlite.memory) return;
+  if (sqlite.pragma('auto_vacuum', { simple: true }) === AUTO_VACUUM_INCREMENTAL) return;
+  sqlite.exec('VACUUM');
+  sqlite.pragma('wal_checkpoint(TRUNCATE)');
 }
 
 const isoNow = () => new Date().toISOString();

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BACKUP_NAME_PATTERN, type BackupInfo, type BackupList } from '@notify-hub/shared';
 import { createMaintenanceLock, MaintenanceBusy } from '../src/core/maintenance.js';
-import { schemaVersion } from '../src/db/index.js';
+import { openSqlite, schemaVersion } from '../src/db/index.js';
 import { markerFiles } from '../src/updates/markers.js';
 import { adminClient, createTestHub, login, type TestHub } from './support/hub.js';
 
@@ -233,6 +233,17 @@ describe('backups', () => {
     });
     // The hub keeps working on the compacted file.
     expect(hub.db.ping()).toBe(true);
+  });
+
+  it('converts a database file made without incremental auto-vacuum', () => {
+    const file = join(dataDir, 'old.db');
+    const old = new BetterSqlite3(file);
+    old.exec('CREATE TABLE t (x)');
+    expect(old.pragma('auto_vacuum', { simple: true })).toBe(0);
+    old.close();
+    const opened = openSqlite(file);
+    expect(opened.sqlite.pragma('auto_vacuum', { simple: true })).toBe(2);
+    opened.sqlite.close();
   });
 
   describe('restore', () => {

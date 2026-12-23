@@ -1,11 +1,8 @@
 import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
 
-export type DatabaseTask =
-  // Writes a cleaned, checked copy of the live database to `target`.
-  | { type: 'backup'; source: string; target: string }
-  // Rewrites the live database without its free pages.
-  | { type: 'compact'; source: string; busyTimeoutMs: number };
+// Writes a cleaned, checked copy of the live database to `target`.
+export type DatabaseTask = { type: 'backup'; source: string; target: string };
 
 // Runs in its own thread with its own connection, so the main thread keeps serving
 // requests. better-sqlite3 is loaded from the server package.
@@ -35,21 +32,8 @@ function backup() {
   }
 }
 
-function compact() {
-  const live = new Database(task.source, { fileMustExist: true });
-  try {
-    live.pragma('busy_timeout = ' + task.busyTimeoutMs);
-    live.exec('VACUUM');
-    // In WAL mode the rewritten pages sit in the WAL until a checkpoint shrinks the file.
-    live.pragma('wal_checkpoint(TRUNCATE)');
-  } finally {
-    live.close();
-  }
-}
-
 try {
-  if (task.type === 'backup') backup();
-  else compact();
+  backup();
   parentPort.postMessage({ ok: true });
 } catch (error) {
   parentPort.postMessage({ ok: false, error: error instanceof Error ? error.message : String(error) });
