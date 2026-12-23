@@ -210,7 +210,7 @@ export default {
 | `normalize` or `map` | Yes | `normalize({ body, headers, config, fetch })` returns an array of messages, or a promise of one. `map` is a declarative version with `{{body.x}}` placeholders |
 | `samples` | Yes | At least one `{ name, body, headers? }` |
 | `version` | No | Shown on the Adapters page |
-| `config` | No | Per-source fields, each `{ type: 'string' \| 'number' \| 'boolean', label, default?, help? }` |
+| `config` | No | Per-source fields, each `{ type: 'string' \| 'number' \| 'boolean', label, default?, help?, secret? }`. `secret: true` keeps the value out of settings exports |
 | `help` | No | Setup text on the source page |
 | `permissions` | No | Hosts the adapter may call, such as `['fetch:api.example.com']`; each is approved on the Adapters page |
 
@@ -349,11 +349,11 @@ The hub backs up its database on a schedule and updates itself from this reposit
 
 **Settings, Backups, Export** downloads the settings, sources, and routing rules as one YAML file you can read, edit, and keep in version control. It is not a backup: messages are left out.
 
-- **Left out:** the bot token, webhook tokens, the admin login, mutes, adapter files and their permissions, and the choice of Discord server. A source option whose name looks secret, such as `apiKey`, is written as `[redacted]`. The file still holds addresses of your network, so check it before sharing.
+- **Left out:** the bot token, webhook tokens, the admin login, mutes, adapter files and their permissions, and the choice of Discord server. Source options are written as `[redacted]` when the adapter marks them `secret` or does not declare them, when their name looks secret (such as `apiKey`), or when they are a URL with a login; importing the file on the same hub keeps their values. The file still holds addresses of your network, so check it before sharing.
 - **Preview first:** Import a file lists every change before anything happens. Back up and import then takes a backup and makes exactly those changes, all or none. If the hub changed since the preview, it asks you to preview again.
 - **Settings:** values in the file are set; anything missing from it stays as it is.
 - **Sources:** new ones are added with a new webhook URL, which you copy into the service. Existing ones are updated and keep their URL. Sources that are not in the file stay.
-- **Rules:** the file's list replaces every rule, since their order matters. Leave `rules` out of the file to keep the hub's rules.
+- **Rules:** the file's list replaces every rule, since their order matters. An edited rule keeps its mute, and the preview warns when a mute would end. Leave `rules` out of the file to keep the hub's rules.
 - **Another Discord server:** channels are found by name when their id is unknown, and the preview warns about any that are missing.
 
 </details>

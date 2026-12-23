@@ -67,6 +67,7 @@ The hub holds the bot token, source tokens, and the admin login, so every change
 
 - Admin API routes need a session; a route marked `config: { public: true }` needs a stated reason. Validate every body and query with a shared Zod schema through `parseWith`.
 - Secrets (bot token, source tokens, API keys, GitHub and tunnel tokens) are stored through the `SecretBox`, never returned by the API after saving, never logged, and left out of exports unless encrypted. Compare them with `tokensMatch`. The one exception: `POST /api/sources/:id/url` returns a source's webhook URL, token included, when the admin asks for it on the source page; it sends `Cache-Control: no-store`, and no other response may contain a source token.
+- Source options (`sources.config`) can hold service keys: the database layer seals the whole object, and exports and import previews show only what `maskOptions` allows.
 - Never log request bodies, headers, or full webhook URLs; logged URLs go through `maskHookToken`. Read every new log line and error message for secrets.
 - Ingest checks the token before reading the body; a rejected request gets the shared 404 and only a discarded-log row. Every stored payload goes through the redactor, and a new body format (such as multipart) needs redaction before it is stored.
 - Changes from the browser rely on SameSite=Strict cookies plus the same-origin check in the admin API; do not loosen either, and do not add CORS headers.
