@@ -25,6 +25,15 @@ describe('renderEmbed', () => {
     });
   });
 
+  it('sends an icon only when Discord could load it', () => {
+    const author = (icon: string) => renderEmbed(base, { sourceName: 'Sonarr', icon }).author;
+    const icon = 'https://cdn.example.com/icon.png';
+    expect(author(icon)).toEqual({ name: 'Sonarr', icon_url: icon });
+    for (const bad of ['http://cdn.example.com/icon.png', 'https://nas/icon.png', 'tv', '']) {
+      expect(author(bad)).toEqual({ name: 'Sonarr' });
+    }
+  });
+
   it.each(Object.entries(severityColors))('colors %s messages', (severity, color) => {
     expect(render({ severity: severity as StandardMessage['severity'] }).color).toBe(color);
   });

@@ -1,4 +1,5 @@
 import type {
+  MinSeverity,
   RouteCheck,
   RouteConditions,
   RouteOutcome,
@@ -58,6 +59,8 @@ export function createMuteCheck(mutes: Mute[]): MuteCheck {
   };
 }
 
+const SEVERITY_RANK = { debug: 0, info: 1, success: 1, warning: 2, error: 3 } as const;
+
 export const noMutes: MuteCheck = { forMessage: () => undefined, forRoute: () => undefined };
 
 const describeMute = (mute: Mute) =>
@@ -72,8 +75,19 @@ export function route(
   routes: Route[],
   fallbackChannelId: string | null,
   mutes: MuteCheck = noMutes,
+  minSeverity: MinSeverity = 'debug',
 ): RoutePreview {
   const ordered = [...routes].sort((a, b) => a.priority - b.priority || a.id - b.id);
+
+  if (SEVERITY_RANK[message.severity] < SEVERITY_RANK[minSeverity]) {
+    const reason = `not checked; the source posts only ${minSeverity} and above`;
+    return {
+      checks: ordered.map((rule) => ({ routeId: rule.id, matched: false, reason })),
+      deliveries: [],
+      outcome: 'dropped',
+      belowMinimum: true,
+    };
+  }
 
   const messageMute = mutes.forMessage(sourceId, message);
   if (messageMute) {

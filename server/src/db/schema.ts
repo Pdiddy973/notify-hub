@@ -1,5 +1,6 @@
 import type {
   Embed,
+  MinSeverity,
   MuteScope,
   RouteAction,
   RouteConditions,
@@ -43,6 +44,8 @@ export const sources = sqliteTable('sources', {
   onlyChanges: integer('only_changes', { mode: 'boolean' }),
   // Repeats a warning or error that lasts this long; null never repeats.
   remindMinutes: integer('remind_minutes'),
+  // Less severe messages are logged but not posted; null posts everything.
+  minSeverity: text('min_severity').$type<MinSeverity>(),
   createdAt: text('created_at').notNull().default(now),
 });
 

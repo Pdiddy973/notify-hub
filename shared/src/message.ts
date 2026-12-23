@@ -32,7 +32,7 @@ export type AdapterMessage = z.infer<typeof adapterMessageSchema>;
 
 // The Discord embed the renderer builds from a standard message.
 export const embedSchema = z.object({
-  author: z.object({ name: z.string() }).optional(),
+  author: z.object({ name: z.string(), icon_url: z.string().optional() }).optional(),
   title: z.string().optional(),
   description: z.string().optional(),
   url: z.string().optional(),

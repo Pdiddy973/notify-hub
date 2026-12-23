@@ -233,6 +233,7 @@ export function createSqliteDatabase({ orm }: SqliteHandle, secrets: SecretBox):
         config: openConfig(row.config),
         ...(row.onlyChanges === null ? {} : { onlyChanges: row.onlyChanges }),
         ...(row.remindMinutes === null ? {} : { remindMinutes: row.remindMinutes }),
+        ...(row.minSeverity === null ? {} : { minSeverity: row.minSeverity }),
         ...(row.previousToken && row.previousTokenExpiresAt
           ? {
               previousToken: secrets.decrypt(row.previousToken),
@@ -314,6 +315,7 @@ export function createSqliteDatabase({ orm }: SqliteHandle, secrets: SecretBox):
           createdAt: schema.sources.createdAt,
           onlyChanges: schema.sources.onlyChanges,
           remindMinutes: schema.sources.remindMinutes,
+          minSeverity: schema.sources.minSeverity,
           previousTokenExpiresAt: schema.sources.previousTokenExpiresAt,
         })
         .from(schema.sources)

@@ -116,6 +116,11 @@ export function MessageDetail({ id, onClose }: { id: number; onClose: () => void
           {query.data.status === 'muted' && (
             <p className="text-sm text-warn">A mute kept this message from being posted.</p>
           )}
+          {query.data.status === 'dropped' && (
+            <p className="text-sm text-muted">
+              A drop rule, the source's minimum severity, or the adapter kept this message from being posted.
+            </p>
+          )}
           {query.data.status === 'unchanged' && (
             <p className="text-sm text-muted">
               The status is the same as in the last posted message, so it was not posted again.

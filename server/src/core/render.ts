@@ -57,17 +57,30 @@ export function embedLength(embed: Embed): number {
   );
 }
 
+// Discord fetches the icon itself and refuses the whole message for an address it finds invalid,
+// so only https addresses with a full host name are used.
+function iconUrl(value: string | undefined): string | undefined {
+  const url = safeUrl(value);
+  return url?.startsWith('https://') && new URL(url).hostname.includes('.') ? url : undefined;
+}
+
 export interface RenderOptions {
   sourceName: string;
+  // From the adapter's style.
+  icon?: string | undefined;
 }
 
 // Builds the Discord embed; overflow is truncated with an ellipsis, and the full
 // message stays in the log.
-export function renderEmbed(message: StandardMessage, { sourceName }: RenderOptions): Embed {
+export function renderEmbed(message: StandardMessage, { sourceName, icon }: RenderOptions): Embed {
   const url = safeUrl(message.url);
   const imageUrl = safeUrl(message.imageUrl);
+  const authorIcon = iconUrl(icon);
   const embed: Embed = {
-    author: { name: truncate(sourceName, embedLimits.author) },
+    author: {
+      name: truncate(sourceName, embedLimits.author),
+      ...(authorIcon ? { icon_url: authorIcon } : {}),
+    },
     title: truncate(message.title, embedLimits.title),
     ...(message.body ? { description: truncate(message.body, embedLimits.description) } : {}),
     ...(url ? { url } : {}),

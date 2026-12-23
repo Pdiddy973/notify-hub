@@ -79,6 +79,7 @@ describe('settings export and import', () => {
         name: 'Sonarr',
         type: 'standard',
         enabled: true,
+        minSeverity: 'debug',
         config: { appUrl: '[redacted]', apiKey: '[redacted]' },
       },
     ]);
@@ -91,6 +92,8 @@ describe('settings export and import', () => {
       hub.db.createSource({ id, name: id, type: 'sonarr', token: `token-of-${id}`, enabled: true, config });
     add('plain', { appUrl: 'http://sonarr.example.com:8989/tv' });
     add('login', { appUrl: 'http://admin:hunter2@sonarr.example.com' });
+    add('spaced', { appUrl: 'http://admin:my hunter2@sonarr.example.com' });
+    add('slashes', { appUrl: 'http:///admin:hunter2@sonarr.example.com' });
     add('query', { appUrl: 'http://sonarr.example.com/?apikey=hunter2' });
     add('undeclared', { accessKey: 'hunter2', note: 'hunter2', flag: true });
     await api('PUT', '/api/settings', { webhookBaseUrl: 'http://admin:hunter2@hub.example.com' });
@@ -174,6 +177,40 @@ describe('settings export and import', () => {
     );
     await importFile(none);
     expect(mutes()).toEqual([]);
+  });
+
+  it('carries the minimum severity of a source', async () => {
+    hub.db.updateSource(SOURCE_ID, { minSeverity: 'warning' });
+    const yaml = await exported();
+    expect(parse(yaml).sources[0].minSeverity).toBe('warning');
+    hub.db.updateSource(SOURCE_ID, { minSeverity: 'debug' });
+    expect((await importFile(yaml)).statusCode).toBe(200);
+    expect(hub.db.getSource(SOURCE_ID)?.minSeverity).toBe('warning');
+  });
+
+  it('returns a source to posting everything', async () => {
+    const yaml = await exported();
+    hub.db.updateSource(SOURCE_ID, { minSeverity: 'error' });
+    expect((await preview(yaml)).json<ImportPreview>().changes).toMatchObject([
+      { area: 'source', fields: [{ field: 'minSeverity', before: 'error', after: 'debug' }] },
+    ]);
+    await importFile(yaml);
+    expect(hub.db.getSource(SOURCE_ID)?.minSeverity).toBe('debug');
+  });
+
+  it('refuses option values that do not fit, except ones the hub already has', async () => {
+    const tv = (config: object) =>
+      edit((file) => file.sources.push({ id: 'tv', name: 'TV', type: 'sonarr', config }));
+    for (const appUrl of ['10.0.0.5:8989', 'javascript:alert(1)', 5]) {
+      const response = await preview(await tv({ appUrl }));
+      expect(response.statusCode).toBe(400);
+      expect(response.json().issues).toMatchObject([{ path: 'sources.1.config.appUrl' }]);
+    }
+    expect(hub.db.getSource('tv')).toBeUndefined();
+    const config = { appUrl: '10.0.0.5:8989' };
+    const token = 'token-of-tv';
+    hub.db.createSource({ id: 'tv', name: 'TV', type: 'sonarr', token, enabled: true, config });
+    expect((await preview(await exported())).json()).toMatchObject({ changes: [], warnings: [] });
   });
 
   it('finds nothing to change in its own export', async () => {

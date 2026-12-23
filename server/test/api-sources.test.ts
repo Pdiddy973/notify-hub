@@ -3,6 +3,7 @@ import {
   adminClient,
   CHANNEL_ID,
   createTestHub,
+  postHook,
   SOURCE_ID,
   SOURCE_TOKEN,
   type TestHub,
@@ -150,6 +151,228 @@ describe('sources API', () => {
     expect(hub.count('messages')).toBe(1);
     expect((await hook(SOURCE_ID, SOURCE_TOKEN)).statusCode).toBe(404);
     expect((await api('DELETE', `/api/sources/${SOURCE_ID}`)).statusCode).toBe(404);
+  });
+
+  it('changes the type, keeping the token and rules, and resets what belongs to the old adapter', async () => {
+    const url = `/api/sources/${SOURCE_ID}`;
+    await api('PATCH', url, { onlyChanges: true, remindMinutes: 60 });
+    hub.db.updateSource(SOURCE_ID, { config: { appUrl: 'http://10.0.0.5' } });
+    const at = '2026-12-23T00:00:00.000Z';
+    hub.db.saveState(SOURCE_ID, 'nas', { severity: 'error', since: at, updatedAt: at });
+    const rules = hub.db.listRoutes();
+
+    const changed = await api('PATCH', url, { type: 'health-check' });
+    expect(changed.statusCode).toBe(200);
+    expect(changed.json()).toMatchObject({ type: 'health-check', onlyChanges: true, remindMinutes: 0 });
+    expect(hub.db.getSource(SOURCE_ID)).toMatchObject({ token: SOURCE_TOKEN, config: {} });
+    expect(hub.db.getState(SOURCE_ID, 'nas')).toBeUndefined();
+    expect(hub.db.listRoutes()).toEqual(rules);
+
+    // The old URL now goes through the new adapter.
+    const response = await hub.app.inject({
+      method: 'POST',
+      url: `/hook/${SOURCE_ID}/${SOURCE_TOKEN}`,
+      headers: { 'content-type': 'application/json' },
+      payload: { host: 'nas', check: 'disk', status: 'warn' },
+    });
+    expect(response.statusCode).toBe(202);
+    await vi.waitFor(() => expect(hub.send).toHaveBeenCalled());
+    expect(hub.db.getMessage(1)?.normalized).toMatchObject([{ event: 'health-check' }]);
+  });
+
+  it('keeps settings when the type is the same, and refuses an unknown type', async () => {
+    const url = `/api/sources/${SOURCE_ID}`;
+    await api('PATCH', url, { onlyChanges: true, remindMinutes: 60 });
+    expect((await api('PATCH', url, { type: 'standard', name: 'New name' })).json()).toMatchObject({
+      name: 'New name',
+      onlyChanges: true,
+      remindMinutes: 60,
+    });
+    const unknown = await api('PATCH', url, { type: 'nope', name: 'Other' });
+    expect(unknown.statusCode).toBe(400);
+    expect(unknown.body).toContain('There is no nope adapter');
+    expect(hub.db.getSource(SOURCE_ID)).toMatchObject({ type: 'standard', name: 'New name' });
+  });
+
+  it('checks status settings against the new type', async () => {
+    const url = `/api/sources/${SOURCE_ID}`;
+    expect((await api('PATCH', url, { type: 'sonarr', onlyChanges: true })).statusCode).toBe(400);
+    expect(hub.db.getSource(SOURCE_ID)?.type).toBe('standard');
+  });
+
+  describe('options', () => {
+    const url = '/api/sources/tv';
+    const option = async () => (await api('GET', url)).json().options[0];
+    beforeEach(() => create({ id: 'tv', name: 'TV', type: 'sonarr' }));
+
+    it('shows, saves, and clears the options the adapter declares', async () => {
+      expect(await option()).toMatchObject({ name: 'appUrl', type: 'url', label: 'Sonarr URL', value: '' });
+      const saved = await api('PATCH', url, { options: { appUrl: 'http://10.0.0.5:8989' } });
+      expect(saved.json().options).toMatchObject([{ value: 'http://10.0.0.5:8989' }]);
+      expect(hub.db.getSource('tv')?.config).toEqual({ appUrl: 'http://10.0.0.5:8989' });
+      await api('PATCH', url, { options: { appUrl: null } });
+      expect(hub.db.getSource('tv')?.config).toEqual({});
+    });
+
+    it('refuses unknown options, wrong types, and an address without http', async () => {
+      for (const [options, path] of [
+        [{ nope: 'x' }, 'options.nope'],
+        [{ constructor: 'x' }, 'options.constructor'],
+        [{ appUrl: 5 }, 'options.appUrl'],
+        [{ appUrl: '10.0.0.5:8989' }, 'options.appUrl'],
+        [{ appUrl: 'javascript:alert(1)' }, 'options.appUrl'],
+      ] as const) {
+        const response = await api('PATCH', url, { options });
+        expect(response.statusCode).toBe(400);
+        expect(response.json().issues).toMatchObject([{ path }]);
+      }
+      expect(hub.db.getSource('tv')?.config).toEqual({});
+    });
+
+    it.each([
+      'http://admin:hidden-pass@10.0.0.5:8989',
+      'http://admin:my hidden-pass@10.0.0.5:8989',
+      'http:///admin:hidden-pass@10.0.0.5',
+      'http://\\admin:hidden-pass@10.0.0.5',
+      'http://admin:12/hidden-pass@10.0.0.5',
+    ])('never returns or logs a value that may be secret: %s', async (appUrl) => {
+      const saved = await api('PATCH', url, { options: { appUrl } });
+      expect(saved.statusCode).toBe(200);
+      expect(await option()).toMatchObject({ hidden: true });
+      expect(await option()).not.toHaveProperty('value');
+      expect(saved.body + (await api('GET', url)).body + hub.logs.join('')).not.toContain('hidden-pass');
+      expect(JSON.stringify(hub.sqlite.sqlite.prepare('SELECT * FROM sources').all())).not.toContain(
+        'hidden-pass',
+      );
+    });
+  });
+
+  describe('minimum severity', () => {
+    const url = `/api/sources/${SOURCE_ID}`;
+    const send = async (severity: string) => {
+      const id = hub.count('messages') + 1;
+      await postHook(hub, { ...message, severity });
+      await vi.waitFor(() =>
+        expect(['received', 'normalized', 'queued']).not.toContain(hub.db.getMessage(id)?.status),
+      );
+      return hub.db.getMessage(id)!.status;
+    };
+
+    it('posts everything by default, then only what is severe enough', async () => {
+      expect((await api('GET', url)).json().minSeverity).toBe('debug');
+      expect(await send('debug')).toBe('delivered');
+      await api('PATCH', url, { minSeverity: 'info' });
+      expect(await send('debug')).toBe('dropped');
+      expect(await send('success')).toBe('delivered');
+      await api('PATCH', url, { minSeverity: 'warning' });
+      expect(await send('success')).toBe('dropped');
+      expect(await send('error')).toBe('delivered');
+      expect((await api('PATCH', url, { minSeverity: 'success' })).statusCode).toBe(400);
+    });
+
+    it('still posts a test message, and is kept when the type changes', async () => {
+      await api('PATCH', url, { minSeverity: 'error' });
+      const { messageId } = (await api('POST', `${url}/test`)).json();
+      await vi.waitFor(() => expect(hub.db.getMessage(messageId)?.status).toBe('delivered'));
+      expect((await api('PATCH', url, { type: 'plex' })).json().minSeverity).toBe('error');
+    });
+
+    it('is explained by the rule tester', async () => {
+      await api('PATCH', url, { minSeverity: 'error' });
+      const body = { sourceId: SOURCE_ID, event: 'x', severity: 'info' };
+      expect((await api('POST', '/api/routes/preview', body)).json()).toMatchObject({
+        outcome: 'dropped',
+        belowMinimum: true,
+        deliveries: [],
+      });
+    });
+
+    it('posts the next failure after a recovery that was held back', async () => {
+      await create({ id: 'vms', name: 'VMs', type: 'health-check' });
+      hub.db.replaceRoutes('vms', [{ channelId: 'channel-1' }]);
+      await api('PATCH', '/api/sources/vms', { minSeverity: 'warning' });
+      const statuses = [];
+      for (const status of ['fail', 'ok', 'fail', 'fail']) {
+        const id = hub.count('messages') + 1;
+        await postHook(
+          hub,
+          { host: 'nas', check: 'web', status },
+          { sourceId: 'vms', token: tokenOf('vms') },
+        );
+        await vi.waitFor(() =>
+          expect(['received', 'normalized', 'queued']).not.toContain(hub.db.getMessage(id)?.status),
+        );
+        statuses.push(hub.db.getMessage(id)!.status);
+      }
+      expect(statuses).toEqual(['delivered', 'dropped', 'delivered', 'unchanged']);
+    });
+  });
+
+  describe('preview', () => {
+    const url = `/api/sources/${SOURCE_ID}/preview`;
+    const store = (event: string, payload: object, headers: Record<string, string> = {}) =>
+      hub.db.insertMessage({
+        sourceId: SOURCE_ID,
+        receivedAt: '2026-12-23T00:00:00.000Z',
+        headers,
+        rawPayload: JSON.stringify(payload),
+        rawContentType: 'application/json',
+        status: 'delivered',
+        normalized: [
+          {
+            source: SOURCE_ID,
+            event,
+            severity: 'debug',
+            title: event,
+            timestamp: '2026-12-23T00:00:00.000Z',
+          },
+        ],
+      }).id;
+
+    it('reads the newest message of each event with another adapter and saves nothing', async () => {
+      store('done', { title: 'Download Completed', message: 'old', type: 'success' });
+      const failed = store('failed', { title: 'Download Failed', message: 'b', type: 'failure' });
+      const done = store('done', { title: 'Download Completed', message: 'new', type: 'success' });
+      store('test', { title: 'Test' }, { 'user-agent': 'notify-hub test button' });
+      const broken = store('broken', { nothing: true });
+
+      const response = await api('POST', url, { type: 'sabnzbd' });
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toMatchObject([
+        { messageId: broken, results: [], error: expect.stringContaining('needs a title') },
+        {
+          messageId: done,
+          results: [
+            {
+              event: 'download-completed',
+              severity: 'success',
+              embed: { description: 'new', author: { icon_url: expect.stringContaining('sabnzbd') } },
+            },
+          ],
+        },
+        { messageId: failed, results: [{ event: 'download-failed', severity: 'error' }] },
+      ]);
+      expect(hub.db.getSource(SOURCE_ID)?.type).toBe('standard');
+      expect(hub.db.getMessage(done)?.normalized).toMatchObject([{ event: 'done' }]);
+      expect(hub.send).not.toHaveBeenCalled();
+    });
+
+    it('needs a session and a loaded adapter', async () => {
+      const open = await hub.app.inject({ method: 'POST', url, payload: { type: 'plex' } });
+      expect(open.statusCode).toBe(401);
+      expect((await api('POST', url, { type: 'nope' })).statusCode).toBe(400);
+      expect((await api('POST', '/api/sources/none/preview', { type: 'plex' })).statusCode).toBe(404);
+    });
+  });
+
+  it('sends the icon of the adapter to Discord', async () => {
+    await api('PATCH', `/api/sources/${SOURCE_ID}`, { type: 'sabnzbd' });
+    await postHook(hub, { title: 'Download Failed', message: 'x', type: 'failure' });
+    await vi.waitFor(() => expect(hub.send).toHaveBeenCalled());
+    expect(hub.send.mock.calls[0]![1].author).toMatchObject({
+      name: 'Sonarr',
+      icon_url: expect.stringMatching(/^https:.*sabnzbd\.png$/),
+    });
   });
 
   it('answers 404 for unknown sources on every source route', async () => {

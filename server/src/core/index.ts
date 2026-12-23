@@ -1,6 +1,12 @@
 import { adapterMessageSchema, type MessageStatus, type StandardMessage } from '@notify-hub/shared';
 import { z } from 'zod';
-import { AdapterHostClosed, configWithDefaults, parseBody, type AdapterRegistry } from '../adapters/index.js';
+import {
+  AdapterHostClosed,
+  configWithDefaults,
+  parseBody,
+  type AdapterRegistry,
+  type LoadedAdapter,
+} from '../adapters/index.js';
 import type { Database, Source, StoredMessage } from '../db/index.js';
 import type { Queue } from '../queue/index.js';
 import { renderEmbed } from './render.js';
@@ -19,7 +25,7 @@ export {
 } from './router.js';
 export { createSettingsStore, type SettingsStore } from './settings.js';
 
-function describeError(error: unknown): string {
+export function describeError(error: unknown): string {
   if (error instanceof z.ZodError) return `Adapter output is invalid:\n${z.prettifyError(error)}`;
   return error instanceof Error ? error.message : String(error);
 }
@@ -34,6 +40,25 @@ function fallbackMessage(source: Source, stored: StoredMessage, error: string): 
     body: `${error}\n\nThe raw payload is kept in the hub log as message #${stored.id}.`,
     timestamp: stored.receivedAt,
   };
+}
+
+// Runs an adapter on a stored message, without saving anything.
+export async function readStored(
+  adapters: AdapterRegistry,
+  adapter: LoadedAdapter,
+  stored: StoredMessage,
+  config: Record<string, unknown>,
+): Promise<StandardMessage[]> {
+  const outputs = await adapters.normalize(adapter.id, {
+    body: parseBody(stored.rawPayload, adapter.parse, stored.rawContentType),
+    headers: stored.headers,
+    config: configWithDefaults(adapter.config, config),
+  });
+  return outputs.map((output) => ({
+    ...adapterMessageSchema.parse(output),
+    source: stored.sourceId,
+    timestamp: stored.receivedAt,
+  }));
 }
 
 export interface Pipeline {
@@ -64,6 +89,7 @@ export function createPipeline({ db, adapters, queue, settings }: PipelineDeps):
         return;
       }
 
+      const isTest = stored.headers['user-agent'] === TEST_USER_AGENT;
       let messages: StandardMessage[];
       let onlyChanges = false;
       try {
@@ -71,18 +97,8 @@ export function createPipeline({ db, adapters, queue, settings }: PipelineDeps):
         if (!adapter) throw new Error(`No adapter named ${source.type}`);
         // Only adapters that declare onlyChanges give keys that stand for a lasting state.
         onlyChanges =
-          adapter.onlyChanges !== undefined &&
-          (source.onlyChanges ?? adapter.onlyChanges) &&
-          stored.headers['user-agent'] !== TEST_USER_AGENT;
-        const body = parseBody(stored.rawPayload, adapter.parse, stored.rawContentType);
-        const outputs = await adapters.normalize(adapter.id, {
-          body,
-          headers: stored.headers,
-          config: configWithDefaults(adapter.config, source.config),
-        });
-        messages = outputs
-          .map((output) => adapterMessageSchema.parse(output))
-          .map((output) => ({ ...output, source: source.id, timestamp: stored.receivedAt }));
+          adapter.onlyChanges !== undefined && (source.onlyChanges ?? adapter.onlyChanges) && !isTest;
+        messages = await readStored(adapters, adapter, stored, source.config);
       } catch (error) {
         if (error instanceof AdapterHostClosed) throw error;
         const text = describeError(error);
@@ -95,7 +111,7 @@ export function createPipeline({ db, adapters, queue, settings }: PipelineDeps):
         return;
       }
       // One transaction, so a message processed again after a crash is still seen as news.
-      db.transaction(() => routeStored(source, messageId, messages, onlyChanges ? 'track' : 'all'));
+      db.transaction(() => routeStored(source, messageId, messages, onlyChanges ? 'track' : 'all', isTest));
     },
 
     reroute(messageId) {
@@ -106,7 +122,7 @@ export function createPipeline({ db, adapters, queue, settings }: PipelineDeps):
       const isTest = headers['user-agent'] === TEST_USER_AGENT;
       db.transaction(() => {
         db.deleteDeliveries(messageId);
-        routeStored(source, messageId, normalized, isTest ? 'all' : 'resend');
+        routeStored(source, messageId, normalized, isTest ? 'all' : 'resend', isTest);
       });
       return true;
     },
@@ -114,13 +130,16 @@ export function createPipeline({ db, adapters, queue, settings }: PipelineDeps):
 
   // Routes each message with the current rules and mutes, queueing one delivery per channel.
   // track: a message with a key goes only to the channels for which its state is news.
+  // A test ignores the source's minimum severity.
   // resend: every channel gets it, and a state that is still current counts as posted.
   function routeStored(
     source: Source,
     messageId: number,
     messages: StandardMessage[],
     mode: 'all' | 'track' | 'resend',
+    isTest: boolean,
   ) {
+    const icon = adapters.get(source.type)?.style?.icon;
     const routes = db.listRoutes();
     const { fallbackChannelId } = settings.hub();
     const mutes = createMuteCheck(db.listActiveMutes(new Date().toISOString()));
@@ -128,7 +147,14 @@ export function createPipeline({ db, adapters, queue, settings }: PipelineDeps):
     // One at a time, so a message is compared with the one before it.
     const shown = messages.map((message) => {
       const { key, severity, timestamp } = message;
-      const result = route(message, source.id, routes, fallbackChannelId, mutes);
+      const result = route(
+        message,
+        source.id,
+        routes,
+        fallbackChannelId,
+        mutes,
+        isTest ? undefined : source.minSeverity,
+      );
       const tracked = mode === 'track' && key !== undefined;
       const embedded = tracked ? recordState(db, { ...message, key }) : message;
       const posted = tracked ? db.listPosted(source.id, key) : [];
@@ -161,7 +187,7 @@ export function createPipeline({ db, adapters, queue, settings }: PipelineDeps):
       }
 
       for (const { channelId, routeId, mentions } of deliveries) {
-        const embed = renderEmbed(embedded, { sourceName: source.name });
+        const embed = renderEmbed(embedded, { sourceName: source.name, ...(icon ? { icon } : {}) });
         const delivery = queue.enqueue(messageId, channelId, embed, {
           ...(routeId === null ? { fallback: true } : { routeId }),
           ...(mentions.length ? { content: mentions.join(' ') } : {}),

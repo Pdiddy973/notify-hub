@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { Embed, Severity } from './message.js';
 
 // Reserved for messages the hub posts itself, such as alerts.
 export const HUB_SOURCE_ID = 'hub';
@@ -25,18 +26,33 @@ export const remindMinutesSchema = z
   .min(0)
   .max(7 * 24 * 60);
 
+// The least severe message a source posts. info also covers success, and debug posts everything.
+export const minSeveritySchema = z.enum(['debug', 'info', 'warning', 'error']);
+export type MinSeverity = z.infer<typeof minSeveritySchema>;
+
+export type OptionValue = string | number | boolean;
+
+const sourceTypeSchema = z.string().min(1, 'Pick a type').max(64);
+
 export const createSourceSchema = z.object({
   id: sourceIdSchema,
   name: sourceNameSchema,
-  type: z.string().min(1, 'Pick a type').max(64),
+  type: sourceTypeSchema,
 });
 export type CreateSourceRequest = z.infer<typeof createSourceSchema>;
 
 export const updateSourceSchema = z.object({
+  // Changing it resets the adapter's options and the status settings.
+  type: sourceTypeSchema.optional(),
   name: sourceNameSchema.optional(),
   enabled: z.boolean().optional(),
   onlyChanges: z.boolean().optional(),
   remindMinutes: remindMinutesSchema.optional(),
+  minSeverity: minSeveritySchema.optional(),
+  // Values for the adapter's options; null returns one to its default, and others are kept.
+  options: z
+    .record(z.string().max(100), z.union([z.string().max(2000), z.number(), z.boolean(), z.null()]))
+    .optional(),
 });
 export type UpdateSourceRequest = z.infer<typeof updateSourceSchema>;
 
@@ -51,6 +67,31 @@ export interface SourceSummary {
   previousTokenValidUntil?: string;
 }
 
+// One option the adapter declares, with this source's value.
+export interface SourceOption {
+  name: string;
+  type: 'string' | 'number' | 'boolean' | 'url';
+  label: string;
+  help?: string;
+  // The saved value or the default; absent when there is neither, or when the value is hidden.
+  value?: OptionValue;
+  // True when a value is saved that may be secret, so it is not sent.
+  hidden?: boolean;
+  secret?: boolean;
+}
+
+export const sourcePreviewSchema = z.object({ type: sourceTypeSchema });
+export type SourcePreviewRequest = z.infer<typeof sourcePreviewSchema>;
+
+// How an adapter reads one stored message of a source.
+export interface SourcePreview {
+  messageId: number;
+  receivedAt: string;
+  // Empty when the adapter ignores the message.
+  results: { event: string; severity: Severity; embed: Embed }[];
+  error?: string;
+}
+
 export interface SourceDetail extends SourceSummary {
   adapterName?: string;
   // Setup instructions from the adapter.
@@ -60,6 +101,8 @@ export interface SourceDetail extends SourceSummary {
   // Post a message only when the status for its key changes; absent when the adapter does
   // not track a status.
   onlyChanges?: boolean;
+  minSeverity: MinSeverity;
+  options: SourceOption[];
   // Repeats a lasting warning or error; 0 never repeats.
   remindMinutes?: number;
 }

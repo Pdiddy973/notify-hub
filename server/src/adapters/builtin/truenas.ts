@@ -112,6 +112,7 @@ export default {
   name: 'TrueNAS',
   version: 1,
   parse: 'json',
+  style: { icon: 'https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/truenas.png' },
   normalize({ body }) {
     const message = text(obj(body).text).trim();
     if (!message) throw new Error('A TrueNAS alert needs text');

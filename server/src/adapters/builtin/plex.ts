@@ -93,6 +93,7 @@ export default {
   name: 'Plex',
   version: 1,
   parse: 'form',
+  style: { icon: 'https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/plex.png' },
   normalize({ body }) {
     const payload = text(obj(body).payload);
     if (!payload) throw new Error('A Plex webhook needs a payload field');

@@ -125,7 +125,15 @@ A source is one connected service. It has an adapter, a name, an id, and a gener
 2. Choose Copy URL and paste it into the service, following the setup help on the page.
 3. Use Send a test message, then add a [routing rule](#routing) if none covers the source yet.
 
-Set the **Webhook address** in Settings (such as `http://192.168.1.20:8080`) so copied URLs are right even when you browse the hub as `localhost`. Turning a source off discards its webhooks; deleting it also deletes its own rules but keeps its messages in the log.
+Set the **Webhook address** in Settings (such as `http://192.168.1.20:8080`) so copied URLs are right even when you browse the hub as `localhost`. **Change type** on a source switches it to another adapter and keeps its webhook URL, rules, and mutes, so a Log only source can move to a real adapter later. Event names may differ, so check rules that name one.
+
+Each source page also has:
+
+- **Preview with recent messages**, shown once you pick another type: how that type would read the source's own messages. Nothing is saved or posted.
+- **Options** that the type offers, such as the Sonarr or Radarr URL, which makes messages link to the series or movie.
+- **Post to Discord**: everything, all but debug, warnings and errors, or errors only. The rest stays in the log as dropped, before any rule is checked.
+
+Turning a source off discards its webhooks; deleting it also deletes its own rules but keeps its messages in the log.
 
 </details>
 
@@ -249,7 +257,7 @@ export default {
 | `normalize` or `map` | Yes | `normalize({ body, headers, config, fetch })` returns an array of messages, or a promise of one. `map` is a declarative version with `{{body.x}}` placeholders |
 | `samples` | Yes | At least one `{ name, body, headers? }` |
 | `version` | No | Shown on the Adapters page |
-| `config` | No | Per-source fields, each `{ type: 'string' \| 'number' \| 'boolean', label, default?, help?, secret? }`. `secret: true` keeps the value out of settings exports |
+| `config` | No | Per-source fields, each `{ type: 'string' \| 'number' \| 'boolean' \| 'url', label, default?, help?, secret? }`. `secret: true` keeps the value out of settings exports |
 | `onlyChanges` | No | `true` or `false` offers "Only post when the status changes", on or off by default; messages then need a `key` |
 | `help` | No | Setup text on the source page |
 | `permissions` | No | Hosts the adapter may call, such as `['fetch:api.example.com']`; each is approved on the Adapters page |

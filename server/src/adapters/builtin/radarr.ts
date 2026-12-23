@@ -108,7 +108,7 @@ export default {
   parse: 'json',
   config: {
     appUrl: {
-      type: 'string',
+      type: 'url',
       label: 'Radarr URL',
       default: '',
       help: 'Such as http://10.0.30.20:7878; messages link to the movie page when set.',
