@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "7baaf90c-ed1d-4a80-ad3c-7763249e1884",
+  "id": "d2209d33-d55f-4d41-98a6-05b0b5d6caf0",
   "prevId": "e1785e74-7d52-477f-b25c-67df298c1e6e",
   "tables": {
     "adapters": {
@@ -185,6 +185,20 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true,
+          "autoincrement": false
+        },
+        "state_key": {
+          "name": "state_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "state_severity": {
+          "name": "state_severity",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
           "autoincrement": false
         },
         "attempt": {
@@ -611,6 +625,79 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
+    "posted_states": {
+      "name": "posted_states",
+      "columns": {
+        "source_id": {
+          "name": "source_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "channel_id": {
+          "name": "channel_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "severity": {
+          "name": "severity",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "posted_at": {
+          "name": "posted_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "delivery_id": {
+          "name": "delivery_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "posted_states_delivery_idx": {
+          "name": "posted_states_delivery_idx",
+          "columns": ["delivery_id"],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "posted_states_source_id_key_states_source_id_key_fk": {
+          "name": "posted_states_source_id_key_states_source_id_key_fk",
+          "tableFrom": "posted_states",
+          "tableTo": "states",
+          "columnsFrom": ["source_id", "key"],
+          "columnsTo": ["source_id", "key"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "posted_states_source_id_key_channel_id_pk": {
+          "columns": ["source_id", "key", "channel_id"],
+          "name": "posted_states_source_id_key_channel_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
     "routes": {
       "name": "routes",
       "columns": {
@@ -979,20 +1066,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true,
-          "autoincrement": false
-        },
-        "posted_severity": {
-          "name": "posted_severity",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "posted_at": {
-          "name": "posted_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
           "autoincrement": false
         }
       },

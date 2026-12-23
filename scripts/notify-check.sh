@@ -1,22 +1,40 @@
 #!/usr/bin/env bash
 # notify-check.sh: run checks and report each result to the hub
+# shellcheck disable=SC2317,SC2329
 # Needs bash, curl, and jq. Run it from cron: */5 * * * * /opt/notify-check.sh
 HUB_URL="${HUB_URL:-http://hub.local:8080/hook/health-vms/YOUR_TOKEN}"
 HOST="$(hostname -s)"
 
+for tool in curl jq; do
+  if ! command -v "$tool" >/dev/null; then
+    echo "notify-check.sh needs $tool" >&2
+    exit 1
+  fi
+done
+
 # send one result: check name, status (ok|warn|fail), message, optional value and unit
 report() {
   local check="$1" status="$2" message="$3" value="${4:-null}" unit="${5:-}"
-  jq -n --arg host "$HOST" --arg check "$check" --arg status "$status" \
-        --arg message "$message" --argjson value "$value" --arg unit "$unit" \
-        '{host:$host, check:$check, status:$status, message:$message, value:$value, unit:$unit}' |
-    curl -fsS -m 10 -X POST "$HUB_URL" -H 'Content-Type: application/json' -d @- >/dev/null ||
+  local json
+  if ! json=$(jq -n --arg host "$HOST" --arg check "$check" --arg status "$status" \
+    --arg message "$message" --argjson value "$value" --arg unit "$unit" \
+    '{host:$host, check:$check, status:$status, message:$message, value:$value, unit:$unit}'); then
+    echo "not sent, value must be a number: $check" >&2
+    return 1
+  fi
+  # the URL holds the token, so curl reads it from a config instead of its arguments
+  curl -fsS -m 10 -X POST -K <(printf 'url = "%s"\n' "$HUB_URL") \
+    -H 'Content-Type: application/json' -d @- <<<"$json" >/dev/null ||
     echo "hub unreachable for check: $check" >&2
 }
 
 # disk usage on a mount point: warn at 80%, fail at 90%
 check_disk() {
   local mount="$1" pct
+  if ! mountpoint -q "$mount"; then
+    report "disk $mount" fail "$mount is not mounted"
+    return
+  fi
   pct=$(df --output=pcent "$mount" 2>/dev/null | tail -1 | tr -dc '0-9')
   if [ -z "$pct" ]; then report "disk $mount" fail "$mount could not be read"
   elif [ "$pct" -ge 90 ]; then report "disk $mount" fail "$mount is at ${pct}%" "$pct" "%"

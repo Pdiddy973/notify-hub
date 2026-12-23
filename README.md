@@ -152,6 +152,8 @@ An adapter turns one service's request into standard messages. Each adapter is a
 | Sonarr | Settings, Connect, Webhook | Grab, import, upgrade, rename, health, test, and the rest under their own name |
 | Radarr | Settings, Connect, Webhook | Grab, import, upgrade, movie-added, rename, health, test |
 | Prowlarr | Settings, Notifications, Webhook | Grab, health, test |
+| Plex | Settings, Webhooks (needs Plex Pass) | Play, pause, resume, stop, watched, library-new, on deck, new device |
+| SABnzbd | Config, Notifications, Apprise, with the webhook URL's `http://` changed to `json://` | `download-completed`, `queue-finished`, and the rest under their title |
 | Health check | The script below, on each machine | `health-check`, posted only when a check's status changes |
 | Standard message | Any script or service that can send JSON | Whatever you send, in the format below |
 
@@ -186,7 +188,7 @@ Any other script can post the same JSON:
 | `value`, `unit` | No | A number and its unit |
 | `details` | No | An object of extra names and values, shown as fields |
 
-A machine that is switched off sends nothing, so the hub does not notice it yet.
+`check_disk` also reports a disk that is not mounted. A machine that is switched off sends nothing, so the hub does not notice it yet.
 
 </details>
 
@@ -196,7 +198,7 @@ A machine that is switched off sends nothing, so the hub does not notice it yet.
 Health check sources post the first result of each check, then only changes, with how long the previous status lasted. Repeats stay in the log as `unchanged`.
 
 - Turn it off on the source page to post every result, or set how often a lasting warning or error repeats.
-- A failure that arrives while the source is muted is posted with the next report after the mute ends.
+- Each channel is compared with what it last showed. A failure that a mute held back, or that Discord refused, is posted with the next report.
 - The Standard message type has the same option, off by default: give each message a `key` that names what it is about.
 
 </details>
@@ -241,7 +243,7 @@ export default {
 | Field | Required | Meaning |
 | --- | --- | --- |
 | `id`, `name` | Yes | Identifier and display name |
-| `parse` | Yes | `json`, `form`, or `text` |
+| `parse` | Yes | `json`, `form` (URL-encoded or multipart, without uploaded files), or `text` |
 | `normalize` or `map` | Yes | `normalize({ body, headers, config, fetch })` returns an array of messages, or a promise of one. `map` is a declarative version with `{{body.x}}` placeholders |
 | `samples` | Yes | At least one `{ name, body, headers? }` |
 | `version` | No | Shown on the Adapters page |
@@ -554,7 +556,7 @@ The admin API under `/api` serves the web UI and needs a login. Its routes are i
 Planned next, with full designs in [PLAN.md](PLAN.md) and [TODO.md](TODO.md):
 
 - Self-checks with alerts
-- Adapters for Plex, SABnzbd, Proxmox, and Uptime Kuma
+- Adapters for Proxmox and Uptime Kuma
 - A formatting editor
 
 ## License

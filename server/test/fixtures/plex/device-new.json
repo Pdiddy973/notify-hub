@@ -1,0 +1,18 @@
+{
+  "event": "device.new",
+  "user": false,
+  "owner": true,
+  "Account": {
+    "id": 0,
+    "thumb": "",
+    "title": ""
+  },
+  "Server": {
+    "title": "Plex",
+    "uuid": "0000000000000000000000000000000000000000"
+  },
+  "Player": {
+    "title": "0123456789ab",
+    "uuid": "0x000000000000"
+  }
+}

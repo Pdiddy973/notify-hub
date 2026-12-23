@@ -341,13 +341,43 @@ export function createSqliteDatabase({ orm }: SqliteHandle, secrets: SecretBox):
         .run();
     },
 
-    markPosted(sourceId, key, severity, at) {
-      const { states } = schema;
+    listPosted(sourceId, key) {
+      const { postedStates } = schema;
+      return orm
+        .select()
+        .from(postedStates)
+        .where(and(eq(postedStates.sourceId, sourceId), eq(postedStates.key, key)))
+        .all();
+    },
+
+    savePosted(sourceId, key, posted) {
+      const { postedStates } = schema;
       orm
-        .update(states)
-        .set({ postedSeverity: severity, postedAt: at })
-        .where(and(eq(states.sourceId, sourceId), eq(states.key, key)))
+        .insert(postedStates)
+        .values({ sourceId, key, ...posted })
+        .onConflictDoUpdate({
+          target: [postedStates.sourceId, postedStates.key, postedStates.channelId],
+          set: posted,
+        })
         .run();
+    },
+
+    deletePosted(sourceId, key, channelId) {
+      const { postedStates } = schema;
+      orm
+        .delete(postedStates)
+        .where(
+          and(
+            eq(postedStates.sourceId, sourceId),
+            eq(postedStates.key, key),
+            eq(postedStates.channelId, channelId),
+          ),
+        )
+        .run();
+    },
+
+    deletePostedBy(deliveryId) {
+      orm.delete(schema.postedStates).where(eq(schema.postedStates.deliveryId, deliveryId)).run();
     },
 
     clearStates(sourceId) {

@@ -243,7 +243,7 @@ For any service without a built-in adapter, a small script runs checks and POSTs
 
 Status maps to severity: ok is success (green), warn is warning (amber), fail is error (red). The title reads `host · check`.
 
-**State tracking:** an adapter that declares `onlyChanges` returns a `key` naming what a message is about (the health-check adapter uses host plus check). With Only post when the status changes on, the default for health checks, the hub posts the first result and then only changes of severity, with the time spent in the previous state. It compares with the last state it posted, so a failure held back by a mute is posted once the mute ends. A repeat-reminder interval can be set per source. States live in the `states` table.
+**State tracking:** an adapter that declares `onlyChanges` returns a `key` naming what a message is about (the health-check adapter uses host plus check). With Only post when the status changes on, the default for health checks, the hub posts the first result and then only changes of severity, with the time spent in the previous state. Each channel is compared with the state it last showed, so a failure held back by a mute, or refused by Discord, is posted with the next report. A channel whose rules leave out a change forgets its state, so the next failure is news again. A repeat-reminder interval can be set per source. States live in the `states` and `posted_states` tables.
 
 **Example script:** `scripts/notify-check.sh` checks disks, HTTP endpoints, and systemd units, and calls `report` for each result.
 

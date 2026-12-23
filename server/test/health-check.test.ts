@@ -1,7 +1,9 @@
 import type { SourceDetail } from '@notify-hub/shared';
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { formatDuration, trackState } from '../src/core/states.js';
+import { formatDuration, isNews, recordState } from '../src/core/states.js';
+import { SendRefused } from '../src/discord/index.js';
+import { adapterSource, createAdapterFolder } from './support/adapters.js';
 import {
   adminClient,
   CHANNEL_ID,
@@ -141,25 +143,152 @@ describe('health checks', () => {
     expect((await report(check('ok'))).status).toBe('unchanged');
   });
 
-  it('repeats a lasting failure after the reminder time, but not a lasting ok', () => {
-    const at = (minutes: number) => new Date(Date.UTC(2026, 0, 1, 0, minutes)).toISOString();
-    const see = (key: string, severity: 'error' | 'success', minutes: number) => {
-      const message = { source: VMS, event: 'x', title: 't', key, severity, timestamp: at(minutes) };
-      const result = trackState(hub.db, message, 60);
-      if (result.post) hub.db.markPosted(VMS, key, severity, at(minutes));
-      return result;
+  it('repeats a lasting failure after the reminder time, also a little early, but not a lasting ok', () => {
+    const at = (seconds: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, seconds)).toISOString();
+    const due = (severity: 'error' | 'success', seconds: number) =>
+      isNews(
+        { severity, postedAt: at(0) },
+        { source: VMS, event: 'x', title: 't', severity, timestamp: at(seconds) },
+        60,
+      );
+    expect([55 * 60, 3599, 3600, 3605].map((s) => due('error', s))).toEqual([false, true, true, true]);
+    expect(due('success', 7200)).toBe(false);
+  });
+
+  it('says how long a problem has been going on', () => {
+    const see = (minutes: number) =>
+      recordState(hub.db, {
+        source: VMS,
+        event: 'x',
+        title: 't',
+        key: 'k',
+        severity: 'error',
+        timestamp: new Date(Date.UTC(2026, 0, 1, 0, minutes)).toISOString(),
+      }).fields;
+    expect(see(0)).toBeUndefined();
+    expect(see(180)).toEqual([{ name: 'Ongoing for', value: '3 h', inline: true }]);
+  });
+
+  it('posts a second outage when the rules leave out the recovery between them', async () => {
+    hub.db.replaceRoutes(VMS, [{ channelId: 'channel-1', conditions: { severities: ['error'] } }]);
+    expect(await statuses('fail', 'fail', 'ok', 'fail')).toEqual([
+      'delivered',
+      'unchanged',
+      'unrouted',
+      'delivered',
+    ]);
+  });
+
+  it('posts a second outage when a rule drops the recovery', async () => {
+    hub.db.replaceRoutes(VMS, [
+      { action: 'drop', conditions: { severities: ['success'] } },
+      { channelId: 'channel-1' },
+    ]);
+    expect(await statuses('fail', 'ok', 'fail')).toEqual(['delivered', 'dropped', 'delivered']);
+  });
+
+  it('posts a failure again when Discord never took the first one', async () => {
+    await report(check('ok'));
+    hub.send.mockRejectedValueOnce(new SendRefused('Missing Permissions'));
+    expect(await statuses('fail', 'fail', 'fail')).toEqual(['failed', 'delivered', 'unchanged']);
+  });
+
+  it('does not post repeats while a failure waits for a retry', async () => {
+    await report(check('ok'));
+    hub.send.mockRejectedValueOnce(new Error('Discord answered 503'));
+    await postHook(hub, check('fail'), { sourceId: VMS });
+    last++;
+    await vi.waitFor(() => expect(hub.db.listDeliveries(2)[0]?.nextAttemptAt).toBeDefined());
+    expect((await report(check('fail'))).status).toBe('unchanged');
+  });
+
+  it('counts a resent failure as posted', async () => {
+    await report(check('ok'));
+    hub.send.mockRejectedValueOnce(new SendRefused('Missing Permissions'));
+    await report(check('fail'));
+    await api('POST', '/api/messages/2/resend');
+    await vi.waitFor(() => expect(hub.db.getMessage(2)!.status).toBe('delivered'));
+    expect((await report(check('fail'))).status).toBe('unchanged');
+  });
+
+  it('counts a muted failure that is routed again as posted, but not an outdated one', async () => {
+    await report(check('ok'));
+    const muted = async (status: string) => {
+      const mute = hub.db.insertMute({
+        scope: 'source',
+        target: VMS,
+        until: null,
+        reason: '',
+        keepErrors: false,
+      });
+      await report(check(status));
+      hub.db.deleteMute(mute.id);
     };
-    expect([0, 59, 60, 61, 120].map((m) => see('down', 'error', m).post)).toEqual([
-      true,
-      false,
-      true,
-      false,
-      true,
+    await muted('fail');
+    await api('POST', '/api/messages/2/resend');
+    await vi.waitFor(() => expect(hub.db.getMessage(2)!.status).toBe('delivered'));
+    expect((await report(check('fail'))).status).toBe('unchanged');
+
+    await muted('warn');
+    await report(check('ok'));
+    await api('POST', '/api/messages/4/resend');
+    await vi.waitFor(() => expect(hub.db.getMessage(4)!.status).toBe('delivered'));
+    expect((await report(check('ok'))).status).toBe('unchanged');
+  });
+
+  it('tells each channel, also one whose rule was muted when the failure came', async () => {
+    hub.db.replaceRoutes(VMS, [
+      { name: 'alerts', channelId: 'alerts', continueMatching: true },
+      { name: 'ops', channelId: 'ops' },
     ]);
-    expect(see('down', 'error', 180).message.fields).toEqual([
-      { name: 'Ongoing for', value: '3 h', inline: true },
-    ]);
-    expect([0, 60, 600].map((m) => see('up', 'success', m).post)).toEqual([true, false, false]);
+    await report(check('ok'));
+    const rule = hub.db.listRoutes(VMS).find(({ name }) => name === 'alerts')!;
+    const mute = hub.db.insertMute({
+      scope: 'route',
+      target: String(rule.id),
+      until: null,
+      reason: '',
+      keepErrors: false,
+    });
+    hub.send.mockClear();
+    await report(check('fail'));
+    expect(hub.send.mock.calls.map(([channel]) => channel)).toEqual(['ops']);
+    hub.db.deleteMute(mute.id);
+    await report(check('fail'));
+    expect(hub.send.mock.calls.map(([channel]) => channel)).toEqual(['ops', 'alerts']);
+    expect((await report(check('fail'))).status).toBe('unchanged');
+  });
+
+  it('compares messages of one request with each other', async () => {
+    const folder = createAdapterFolder();
+    folder.write(
+      'demo.js',
+      adapterSource({
+        normalize:
+          "return [].concat(body).map((severity) => ({ event: 'demo', severity: severity.title ? 'info' : severity, title: 'x', key: 'k' }));",
+        extra: 'onlyChanges: true,',
+      }),
+    );
+    const own = createTestHub({ adaptersDir: folder.dir });
+    try {
+      own.db.saveSource({
+        id: 'demo',
+        name: 'Demo',
+        type: 'demo',
+        token: SOURCE_TOKEN,
+        enabled: true,
+        config: {},
+      });
+      own.db.replaceRoutes('demo', [{ channelId: 'channel-1' }]);
+      await postHook(own, ['success'], { sourceId: 'demo' });
+      await postHook(own, ['error', 'error', 'success'], { sourceId: 'demo' });
+      await vi.waitFor(() => expect(own.db.getMessage(2)?.status).toBe('delivered'), { timeout: 4000 });
+      expect(own.send).toHaveBeenCalledTimes(3);
+      expect(own.db.listDeliveries(2).map((d) => d.stateSeverity)).toEqual(['error', 'success']);
+    } finally {
+      await own.close();
+      await folder.close();
+    }
   });
 
   it('posts everything when the option is off, and starts fresh when it is on again', async () => {
@@ -218,5 +347,6 @@ describe('health checks', () => {
     await report(check('ok'));
     hub.db.deleteSource(VMS);
     expect(hub.count('states')).toBe(0);
+    expect(hub.count('posted_states')).toBe(0);
   });
 });

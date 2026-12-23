@@ -51,9 +51,15 @@ export interface KeyState {
   // When the severity last changed.
   since: string;
   updatedAt: string;
-  // The last message for this key that was routed to a channel.
-  postedSeverity?: Severity;
-  postedAt?: string;
+}
+
+// The state a channel last showed for a message key.
+export interface PostedState {
+  channelId: string;
+  severity: Severity;
+  postedAt: string;
+  // The delivery that carries it.
+  deliveryId: number;
 }
 
 export type Route = RouteInfo;
@@ -98,6 +104,9 @@ export interface Delivery {
   // Message text sent with the embed, such as mentions.
   content?: string;
   embed: Embed;
+  // The state this delivery shows, for messages whose status is tracked.
+  stateKey?: string;
+  stateSeverity?: Severity;
   attempt: number;
   // Automatic retries used since the delivery was last queued by the router or a resend.
   retries: number;
@@ -218,9 +227,13 @@ export interface Database {
   listSources(): SourceListing[];
 
   getState(sourceId: string, key: string): KeyState | undefined;
-  // Keeps the posted fields that are not given.
   saveState(sourceId: string, key: string, state: KeyState): void;
-  markPosted(sourceId: string, key: string, severity: Severity, at: string): void;
+  listPosted(sourceId: string, key: string): PostedState[];
+  savePosted(sourceId: string, key: string, posted: PostedState): void;
+  deletePosted(sourceId: string, key: string, channelId: string): void;
+  // Forgets the state a delivery carried, since its channel never got it.
+  deletePostedBy(deliveryId: number): void;
+  // Also forgets what the channels showed.
   clearStates(sourceId: string): void;
   // Removes states without a message since the given time.
   pruneStates(before: string): number;

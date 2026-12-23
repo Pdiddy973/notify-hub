@@ -1,0 +1,109 @@
+{
+  "event": "media.stop",
+  "user": false,
+  "owner": true,
+  "Account": {
+    "id": 1000001,
+    "thumb": "https://plex.tv/users/0000000000000000/avatar?c=1",
+    "title": "viewer"
+  },
+  "Server": {
+    "title": "Plex",
+    "uuid": "0000000000000000000000000000000000000000"
+  },
+  "Player": {
+    "local": false,
+    "publicAddress": "203.0.113.10",
+    "title": "Xbox",
+    "uuid": "player-1"
+  },
+  "Metadata": {
+    "librarySectionType": "movie",
+    "ratingKey": "8454",
+    "key": "/library/metadata/8454",
+    "guid": "plex://movie/6667c13ae5537afffd69767f",
+    "slug": "the-sheep-detectives",
+    "studio": "Working Title",
+    "type": "movie",
+    "title": "The Sheep Detectives",
+    "titleSort": "Sheep Detectives",
+    "librarySectionTitle": "Movies",
+    "librarySectionID": 1,
+    "librarySectionKey": "/library/sections/1",
+    "contentRating": "PG",
+    "contentRatingAge": 8,
+    "summary": "Every night a shepherd reads aloud a murder mystery, pretending his sheep can understand. When he is found dead, the sheep realize at once that it was a murder and think they know everything about how to go about solving it.",
+    "audienceRating": 7.4,
+    "year": 2026,
+    "tagline": "A new breed of mystery.",
+    "thumb": "/library/metadata/8454/thumb/1790719903",
+    "art": "/library/metadata/8454/art/1790719903",
+    "duration": 6543200,
+    "originallyAvailableAt": "2026-05-06",
+    "addedAt": 1777593600,
+    "updatedAt": 1790719903,
+    "audienceRatingImage": "imdb://image.rating",
+    "chapterSource": "media",
+    "loudnessAnalysisVersion": "0.02",
+    "primaryExtraKey": "/library/metadata/8462",
+    "Image": [
+      {
+        "alt": "The Sheep Detectives",
+        "type": "coverPoster",
+        "url": "/library/metadata/8454/thumb/1790719903"
+      },
+      {
+        "alt": "The Sheep Detectives",
+        "type": "background",
+        "url": "/library/metadata/8454/art/1790719903"
+      },
+      {
+        "alt": "The Sheep Detectives",
+        "type": "clearLogo",
+        "url": "/library/metadata/8454/clearLogo/1790719903"
+      },
+      {
+        "alt": "The Sheep Detectives",
+        "type": "backgroundSquare",
+        "url": "/library/metadata/8454/squareArt/1790719903"
+      }
+    ],
+    "Genre": [
+      {
+        "id": 284,
+        "filter": "genre=284",
+        "tag": "Comedy",
+        "count": 390
+      },
+      {
+        "id": 145,
+        "filter": "genre=145",
+        "tag": "Mystery",
+        "count": 223
+      },
+      {
+        "id": 802,
+        "filter": "genre=802",
+        "tag": "Family",
+        "count": 275
+      },
+      {
+        "id": 518,
+        "filter": "genre=518",
+        "tag": "Drama",
+        "count": 380
+      }
+    ],
+    "Guid": [
+      {
+        "id": "imdb://tt32565993"
+      },
+      {
+        "id": "tmdb://1301421"
+      },
+      {
+        "id": "tvdb://357360"
+      }
+    ]
+  }
+}

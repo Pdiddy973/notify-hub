@@ -34,8 +34,10 @@ describe('sources API', () => {
     const { adapters } = (await api('GET', '/api/adapters')).json();
     expect(adapters).toEqual([
       expect.objectContaining({ id: 'health-check', name: 'Health check' }),
+      expect.objectContaining({ id: 'plex', name: 'Plex', help: expect.stringContaining('Webhook') }),
       expect.objectContaining({ id: 'prowlarr', name: 'Prowlarr', help: expect.stringContaining('Webhook') }),
       expect.objectContaining({ id: 'radarr', name: 'Radarr', help: expect.stringContaining('Webhook') }),
+      expect.objectContaining({ id: 'sabnzbd', name: 'SABnzbd', help: expect.stringContaining('Apprise') }),
       expect.objectContaining({ id: 'sonarr', name: 'Sonarr', help: expect.stringContaining('Webhook') }),
       expect.objectContaining({
         id: 'standard',
