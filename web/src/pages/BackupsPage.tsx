@@ -378,8 +378,8 @@ function BackupTable({ data, onRestored }: { data: BackupList; onRestored: () =>
         <tfoot className="border-t border-line text-xs text-muted">
           <tr>
             <td colSpan={7} className="px-3 py-2">
-              {data.backups.length} backups, {formatBytes(data.disk.backupsSize)} in all;{' '}
-              {formatBytes(data.disk.free)} free on disk.
+              {data.backups.length} {data.backups.length === 1 ? 'backup' : 'backups'},{' '}
+              {formatBytes(data.disk.backupsSize)} in all; {formatBytes(data.disk.free)} free on disk.
             </td>
           </tr>
         </tfoot>
