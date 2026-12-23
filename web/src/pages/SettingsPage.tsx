@@ -179,8 +179,8 @@ function LimitsSection({ settings }: { settings: SettingsInfo }) {
           error={fields.messageRetentionDays}
         />
         <Notice>
-          Not active yet: the daily cleanup that deletes old messages comes in Phase 7. Nothing is deleted
-          until then.
+          Older messages and their deliveries are deleted once an hour. A message still waiting to send is
+          kept until it is sent.
         </Notice>
         <TextField
           label="Largest webhook body (KB)"
