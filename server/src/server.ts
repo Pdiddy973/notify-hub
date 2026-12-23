@@ -78,8 +78,8 @@ export function buildServer({
         : logger,
     bodyLimit: ADMIN_BODY_LIMIT,
     // Only the proxy that connected to the hub is checked: request.ip is then the last entry
-    // of X-Forwarded-For, which a proxy that appends the client address, as Caddy and
-    // cloudflared do, writes itself.
+    // of X-Forwarded-For, which a proxy that appends the client address, as Caddy
+    // does, writes itself.
     trustProxy: (address: string, hop: number) => hop === 0 && isTrustedProxy(address),
     // Live log streams stay open; closing the server ends them.
     forceCloseConnections: true,
@@ -161,7 +161,7 @@ const PLAIN_PATH = /^\/(hook|health)(\/|\?|$)/;
 // A host name, IPv4 address, or bracketed IPv6 address, with an optional port.
 const HOST_HEADER = /^(?:[A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])(?::\d{1,5})?$/;
 
-// A reverse proxy or tunnel names the client in one of these headers; it serves its own
+// A reverse proxy names the client in one of these headers; it serves its own
 // HTTPS, and a redirect to this hub's HTTPS port would send its users to an address they
 // cannot reach.
 const viaProxy = (request: IncomingMessage) =>

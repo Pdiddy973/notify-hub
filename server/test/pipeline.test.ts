@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { severityColors } from '../src/core/index.js';
+import { SendRefused } from '../src/discord/index.js';
 import { createTestHub, postHook, SOURCE_ID, type TestHub } from './support/hub.js';
 
 const download = { event: 'download', severity: 'success', title: 'Episode downloaded', body: 'Show S02E05' };
@@ -106,7 +107,7 @@ describe('pipeline', () => {
 
   it('records a failed send on the delivery and the message', async () => {
     hub = createTestHub();
-    hub.send.mockRejectedValueOnce(new Error('Missing Permissions'));
+    hub.send.mockRejectedValueOnce(new SendRefused('Missing Permissions'));
     await postHook(hub, download);
     await vi.waitFor(() => expect(hub.db.getMessage(1)?.status).toBe('failed'));
     expect(hub.db.listDeliveries(1)).toMatchObject([{ status: 'failed', error: 'Missing Permissions' }]);

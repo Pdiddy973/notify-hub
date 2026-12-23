@@ -49,6 +49,7 @@ export function messageDetail(db: Database, message: StoredMessage): MessageDeta
       ...(delivery.content ? { content: delivery.content } : {}),
       embed: delivery.embed,
       attempt: delivery.attempt,
+      ...(delivery.nextAttemptAt ? { nextAttemptAt: delivery.nextAttemptAt } : {}),
       status: delivery.status,
       ...(delivery.error ? { error: delivery.error } : {}),
       ...(delivery.discordMessageId ? { discordMessageId: delivery.discordMessageId } : {}),

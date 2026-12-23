@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SendRefused } from '../src/discord/index.js';
 import { adminClient, createTestHub, postHook, SOURCE_ID, type TestHub } from './support/hub.js';
 
 const ALERTS = '300000000000000001';
@@ -113,7 +114,7 @@ describe('resend', () => {
   afterEach(() => hub.close());
 
   it('queues failed deliveries again and sends them', async () => {
-    hub.send.mockRejectedValueOnce(new Error('Missing Permissions'));
+    hub.send.mockRejectedValueOnce(new SendRefused('Missing Permissions'));
     await postHook(hub, { event: 'test', severity: 'info', title: 'Hi' });
     await vi.waitFor(() => expect(hub.db.getMessage(1)!.status).toBe('failed'));
 

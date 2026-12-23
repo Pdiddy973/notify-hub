@@ -13,9 +13,9 @@ The hub is one self-hosted Node service that receives every webhook from your ho
 - A searchable log showing the raw incoming payload, the formatted message, and any error.
 - Room to add bot slash commands later without a rewrite.
 
-**Also in scope:** new services added as a single adapter file you write (or have Claude write), automatic updates from GitHub releases with a backup first and rollback if something breaks, and remote access to the web UI through an outbound-only Cloudflare Tunnel with nothing opened inbound. Every source gets its own automatically generated token, and requests with a wrong token are discarded and logged.
+**Also in scope:** new services added as a single adapter file you write (or have Claude write), and automatic updates from GitHub releases with a backup first and rollback if something breaks. Every source gets its own automatically generated token, and requests with a wrong token are discarded and logged.
 
-**Sources to support at launch:** Sonarr, Radarr, Prowlarr, Plex, SABnzbd, Proxmox, Dockhand, Uptime Kuma, and health-check scripts running on your VMs.
+**Sources to support at launch:** Sonarr, Radarr, Prowlarr, Plex, SABnzbd, Proxmox, Uptime Kuma, and health-check scripts running on your VMs.
 
 **Not a goal:** replicating Notifiarr's TRaSH Guides sync or library stat reporting.
 
@@ -148,7 +148,6 @@ An adapter is a small module that takes one raw request and returns zero or more
 | Plex | Webhooks (you have Plex Pass) | Multipart form with a JSON `payload` field | Parse the form, handle play, stop, new library item; ignore the thumbnail upload |
 | SABnzbd | Notification script or Apprise | Depends on method | A short script POSTs JSON to the hub; map job complete and failed |
 | Proxmox | Notification target of type webhook | Templated body you define | Provide a recommended body template to paste into Proxmox; map severity |
-| Dockhand | To verify in its notification settings | Unknown | Check what it supports first; fall back to an adapter file or the health-check script |
 | Health-check script | `curl` POST from the script | Fixed JSON contract | Built-in adapter plus a ready-made example script for VMs and anything without a built-in adapter (see below) |
 | Anything else | Any JSON POST | Any | Your own adapter file |
 
@@ -313,7 +312,7 @@ curl -fsS -X POST "$HUB_URL" -H 'Content-Type: application/json' \
 
 ## 8. HTTP API and endpoints
 
-Senders only ever touch the ingest endpoint on the LAN listener (port 8080); the tunnel listener serves only the web UI and admin API, and everything except ingest and health requires a login.
+Senders only ever touch the ingest endpoint on port 8080, and everything except ingest and health requires a login.
 
 **Ingest (called by your services)**
 
@@ -397,8 +396,6 @@ The hub holds your bot token and routing, so it is LAN-first, authenticates ever
 | Admin login | Local admin account with an Argon2 password hash and a secure session cookie |
 | LAN web UI | HTTPS with HTTP/2 and a self-signed certificate the hub makes on first start; plain HTTP serves only webhooks and health and redirects the rest; no HSTS, which would make the certificate warning impossible to pass |
 | Reverse proxies | A Trusted proxies setting (addresses or ranges of at most /24 or /64, empty by default); only from those, and one hop deep, the hub reads `X-Forwarded-For`, `-Proto`, and `-Host` for the client address, HTTPS, and the same-origin check. A forwarded client that is not an IP is refused. Failed logins count per client (IPv6 per /64) and per proxy (20 in 10 minutes) |
-| Remote UI access | Cloudflare Tunnel plus Cloudflare Access in front of a localhost-only UI listener; the hub verifies the Access token on every tunneled request |
-| Public exposure | `/hook/*` is not served on the tunnel listener; no inbound ports or port forwarding are used |
 | Secrets at rest | Bot token and any API keys encrypted with AES-256-GCM using a key from `APP_SECRET` in the environment |
 | Payload redaction | Configurable list of header and field names (authorization, apikey, token, password) masked before storage and display |
 | Request limits | Body size cap, per-source rate limit, and a request timeout to blunt abuse or loops |
@@ -412,12 +409,6 @@ The hub holds your bot token and routing, so it is LAN-first, authenticates ever
 - Updates download only from your own repository's releases and are checked against a SHA-256 checksum; a GitHub token, needed only for a private repo, is stored encrypted and read-only.
 - Every update takes a database backup first.
 
-**Cloudflare setup notes**
-
-- The tunnel points at the localhost-only UI listener, which has no webhook or health routes; the steps are in section 12.
-- The Access policy allows only your email, and the hub verifies the Access token on every tunneled request.
-- Nothing is opened on your router, and webhook senders never go through Cloudflare.
-
 ## 11. Reliability
 
 No message is silently lost: every request is stored first, delivery is retried, and anything that cannot be delivered stays visible in the log.
@@ -426,8 +417,8 @@ No message is silently lost: every request is stored first, delivery is retried,
 | --- | --- |
 | Store first | The raw request is written to SQLite before the 202 response is sent |
 | Queue | A worker reads queued deliveries in order; the queue survives restarts |
-| Retries | Exponential backoff (for example 2s, 10s, 1m, 5m, 30m) up to a set maximum, then status failed |
-| Discord rate limits | Per-channel send pacing; honor `retry-after` headers; discord.js handles the bucket details |
+| Retries | Temporary errors (network, timeout, 408, 429, 5xx) are tried again after 2s, 10s, 1m, 5m, and 30m, then status failed. A refusal (other 4xx) fails at once. Later messages for the channel wait for the retry, which keeps their order. A nonce stops Discord posting a message twice when only its answer was lost |
+| Discord rate limits | One send at a time per channel, up to four channels side by side; discord.js waits out `retry-after` |
 | Bursts | A queue with per-channel pacing absorbs bursts; merging them into one embed is a later feature (grouping, item 3 in TODO.md) |
 | Bot offline | Messages wait in the queue and send when the bot reconnects; status shown on the dashboard |
 | Unrouted messages | Go to a configurable fallback channel, or are logged as unrouted if none is set |
@@ -449,7 +440,6 @@ The hub tests itself every minute, and the bot posts an error to Discord when so
 | Discord connection | Gateway is connected and a REST call to `/users/@me` succeeds | Bot offline, token revoked, or a Discord outage |
 | Channel access | Bot can view and send in each routed channel, checked on start and hourly | A channel was deleted or permissions changed |
 | Adapters | Every adapter file loads and passes its samples | A broken or edited adapter file |
-| Tunnel (if enabled) | The cloudflared service is active and reports a connection | Remote access is down; local access is unaffected |
 
 **Rules**
 
@@ -535,44 +525,18 @@ ReadWritePaths=/opt/notify-hub /var/lib/notify-hub
 WantedBy=multi-user.target
 ```
 
-**Environment variables:** `APP_SECRET` (generated by the installer), `PORT` (default 8080, LAN listener for webhooks and health), `HTTPS_PORT` (default 8443, LAN web UI over HTTPS; 0 serves the UI on `PORT` over plain HTTP), UI\_PORT (default 8081, localhost only, used by the tunnel), `DATA_DIR` (default `/var/lib/notify-hub`), `LOG_LEVEL`. `launcher.sh` also sets `NOTIFY_HUB_LAUNCHER` to its own version; it is not set by the admin.
+**Environment variables:** `APP_SECRET` (generated by the installer), `PORT` (default 8080, LAN listener for webhooks and health), `HTTPS_PORT` (default 8443, LAN web UI over HTTPS; 0 serves the UI on `PORT` over plain HTTP), `DATA_DIR` (default `/var/lib/notify-hub`), `LOG_LEVEL`. `launcher.sh` also sets `NOTIFY_HUB_LAUNCHER` to its own version; it is not set by the admin.
 
-**Remote access with a Cloudflare Tunnel**
-
-The tunnel is outbound-only: `cloudflared` inside the LXC opens a connection out to Cloudflare, so you open no ports and add no port forwarding. Only the web UI is reachable from outside, behind Cloudflare Access; webhooks from your services, the bot, and health checks all stay on the LAN.
-
-The hub runs two listeners, which keeps the outside path small by design:
+**Listeners**
 
 | Listener | Address | Serves |
 | --- | --- | --- |
 | LAN HTTPS | `0.0.0.0:8443` (`HTTPS_PORT`) | Everything over HTTPS and HTTP/2, with a self-signed certificate from `DATA_DIR/tls` |
 | LAN | `0.0.0.0:8080` (`PORT`) | Ingest and health over plain HTTP, and everything a reverse proxy sends (`X-Forwarded-For` or `Forwarded`); every other request redirects to HTTPS. Everything when HTTPS is off |
-| Tunnel | `127.0.0.1:8081` (`UI_PORT`) | Web UI and admin API only; the `/hook` and `/health` routes do not exist on it |
 
-**Setup steps**
-
-1. In Cloudflare Zero Trust, open Networks, then Tunnels, create a tunnel, and copy its token.
-2. Add a public hostname such as `hub.yourdomain.com` that points to `http://localhost:8081`.
-3. In Zero Trust, open Access, then Applications, and add a self-hosted application for that hostname with a policy that allows only your email (one-time PIN or your identity provider).
-4. On the LXC, run the tunnel setup script with the token; it adds Cloudflare's apt repository, installs `cloudflared`, and runs it as a systemd service:
-5. In the hub under Settings, then Remote access, enter the hostname, your Access team domain, and the application AUD tag, and turn on Require Cloudflare Access.
-6. From outside your network, open the hostname and check that the Access login appears, then the hub login, and that `/hook/anything` on that hostname returns 404.
-
-```bash
-sudo /opt/notify-hub/current/scripts/setup-tunnel.sh <token>
-```
-
-The installer accepts the same token, for example `TUNNEL_TOKEN=<token>` in front of the install command, so the tunnel can be set up in the same step as the install.
-
-**How it stays safe**
-
-- Nothing inbound: no port forwarding and no public IP; the LXC firewall can also drop everything except LAN traffic to port 8080.
-- Ingest is not on the tunnel: the tunnel target has no webhook routes at all, so no Cloudflare rule is needed to hide them.
-- Every request on the tunnel listener must carry a valid Cloudflare Access token, which the hub verifies against your team domain and AUD tag; anything else is rejected.
-- The hub login still applies after Access, giving two layers. An option lets you trust the Access identity and skip the second login for tunneled sessions.
+- The hub is for the LAN: it needs no port forwarding and no public IP.
 - Cookies are Secure and SameSite when served over HTTPS.
-- The live log works through the tunnel: the hub sends a keep-alive comment on the event stream every 15 seconds so idle streams are not closed.
-- If the tunnel goes down, the dashboard shows Remote access down, and local access is unaffected. If the token leaks, rotate it in the Cloudflare dashboard.
+- The hub sends a keep-alive comment on the event stream every 15 seconds, so a reverse proxy does not close an idle stream.
 
 **Logs, updates, and backups**
 
@@ -612,7 +576,7 @@ Decision: run it natively in an LXC under systemd. That is the one option where 
   hub.db
   backups/
   adapters/
-/etc/notify-hub.env    APP_SECRET, PORT, UI_PORT
+/etc/notify-hub.env    APP_SECRET, PORT, HTTPS_PORT
 ```
 
 - **Node:** install a pinned major version from NodeSource; each release declares the Node version it needs, and the updater refuses a release your Node cannot run.
@@ -634,7 +598,7 @@ notify-hub/
   README.md
   TODO.md
   docs/            screenshots only
-  scripts/           create-lxc.sh, install.sh, setup-tunnel.sh, launcher.sh, notify-check.sh
+  scripts/           create-lxc.sh, install.sh, launcher.sh, notify-check.sh
   adapters/          _template.js, copied to the data folder on first run
   .github/workflows/ ci.yml, release.yml
   package.json
@@ -761,7 +725,6 @@ To publish a release later, publish it on GitHub's release page with a new versi
 * [ ] Proxmox with a recommended body template
 * [ ] SABnzbd notification script
 * [ ] Health-check adapter with state tracking, the JSON contract, the README health-check section, and the notify-check.sh example script, plus a sample `curl` script
-* [ ] Dockhand, after checking what it can send
 
 - Done when: every service on your list sends through the hub.
 
@@ -777,10 +740,10 @@ To publish a release later, publish it on GitHub's release page with a new versi
 
 - [ ] README screenshots and a final read-through so the setup steps are still accurate
 
-* [ ] Retry and backoff tuning, rate-limit pacing, and a 200-message burst test
+* [x] Retry and backoff tuning, rate-limit pacing, and a 200-message burst test
 * [ ] Payload redaction list and retention job (backups are in Phase 8)
 * [x] Settings export and import as YAML, with a preview and a backup first
-* [ ] Localhost-only UI listener, scripts/setup-tunnel.sh, Cloudflare Access token check, the Remote access settings page, and UI polish for mobile
+* [ ] UI polish for mobile
 
 - [ ] Self-checks with canary, alert channel, recovery messages, fallback notice, and an external Uptime Kuma monitor on `/health`
 
@@ -846,11 +809,9 @@ Several facts should be confirmed before Phase 5, and most risks come from adapt
 - [x] Plex Pass: confirmed, so Plex webhooks are available.
 - [x] Where to run it: native LXC under systemd (decided).
 - [x] Senders: all on the LAN, and ingest is never exposed outside (decided).
-- [ ] What can Dockhand send (webhook, Apprise, script)? Check its notification settings before building its adapter.
 - [ ] Which SABnzbd version do you run, and does it offer Apprise or only notification scripts?
 - [ ] One Discord server or several? One guild is assumed.
 - [ ] Should any messages ping roles or users, and should that be a routing option?
-- [ ] Which domain and email should the tunnel hostname and Access policy use, and is Cloudflare Zero Trust already set up?
 
 **Risks**
 
@@ -1296,7 +1257,6 @@ The repo has one `README.md` that documents everything. Each topic has a short p
 | Routing and formatting | Routing rules; Message format; Embed layout and severity colors |
 | Web UI | Pages; Behavior |
 | Reliability and self-checks | Queue and retries; Retention and backups; Self-checks; If the whole hub is down |
-| Remote access | What it does; Set up the tunnel; How it stays safe |
 | Updates | How it works; Settings; Safety rules |
 | Security | Summary |
 | API reference | Ingest; Admin API |

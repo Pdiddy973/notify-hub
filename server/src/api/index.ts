@@ -13,9 +13,11 @@ export interface DeliveryJob {
 // The backend calls the bot may make. Async so the bot can move to a separate
 // process behind HTTP with the same interface.
 export interface BotApi {
-  claimDelivery(): Promise<DeliveryJob | null>;
+  // The next delivery that is due, leaving out the given channels.
+  claimDelivery(exceptChannels: string[]): Promise<DeliveryJob | null>;
   completeDelivery(deliveryId: number, discordMessageId: string): Promise<void>;
-  failDelivery(deliveryId: number, error: string): Promise<void>;
+  // A retryable failure is tried again later while retries are left.
+  failDelivery(deliveryId: number, error: string, retryable: boolean): Promise<void>;
   saveChannels(guildId: string, channels: Omit<Channel, 'guildId'>[]): Promise<void>;
 }
 
@@ -26,8 +28,8 @@ export interface BotApiDeps {
 
 export function createBotApi({ db, queue }: BotApiDeps): BotApi {
   return {
-    async claimDelivery() {
-      const delivery = queue.claim();
+    async claimDelivery(exceptChannels) {
+      const delivery = queue.claim(exceptChannels);
       return delivery
         ? {
             deliveryId: delivery.id,
@@ -40,8 +42,8 @@ export function createBotApi({ db, queue }: BotApiDeps): BotApi {
     async completeDelivery(deliveryId, discordMessageId) {
       queue.complete(deliveryId, discordMessageId);
     },
-    async failDelivery(deliveryId, error) {
-      queue.fail(deliveryId, error);
+    async failDelivery(deliveryId, error, retryable) {
+      queue.fail(deliveryId, error, retryable);
     },
     async saveChannels(guildId, channels) {
       db.saveChannels(guildId, channels);

@@ -94,7 +94,9 @@ describe('first-run Discord setup', () => {
       payload: { event: 'test', severity: 'info', title: 'From the hook path' },
     });
     expect(posted.statusCode).toBe(202);
-    await vi.waitFor(() => expect(hub.send).toHaveBeenCalledWith(CHANNEL_ID, expect.anything(), undefined));
+    await vi.waitFor(() =>
+      expect(hub.send).toHaveBeenCalledWith(CHANNEL_ID, expect.anything(), undefined, expect.any(String)),
+    );
   });
 
   it('refuses to finish setup again, so the test source and its rules stay as they are', async () => {

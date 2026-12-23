@@ -94,6 +94,10 @@ export const deliveries = sqliteTable(
     content: text('content'),
     embed: text('embed', { mode: 'json' }).$type<Embed>().notNull(),
     attempt: integer('attempt').notNull().default(0),
+    // Automatic retries used since the delivery was last queued by the router or a resend.
+    retries: integer('retries').notNull().default(0),
+    // When a delivery waiting for a retry may be sent again.
+    nextAttemptAt: text('next_attempt_at'),
     status: text('status').notNull(),
     error: text('error'),
     discordMessageId: text('discord_message_id'),

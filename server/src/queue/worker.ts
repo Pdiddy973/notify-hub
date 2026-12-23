@@ -5,6 +5,8 @@ export interface WorkerOptions {
   isReady(): boolean;
   // How long to wait when idle or offline before checking again.
   idleMs?: number;
+  // Deliveries sent at the same time.
+  lanes?: number;
   onError?(error: unknown): void;
 }
 
@@ -16,21 +18,31 @@ export interface Worker {
   stop(): Promise<void>;
 }
 
-// Works through the queue in order, one delivery at a time.
-export function createWorker({ deliverNext, isReady, idleMs = 1000, onError }: WorkerOptions): Worker {
+// Works through the queue with a few loops side by side, so one slow channel does not hold
+// up the others.
+export function createWorker({
+  deliverNext,
+  isReady,
+  idleMs = 1000,
+  lanes = 1,
+  onError,
+}: WorkerOptions): Worker {
   let running = false;
-  let loop: Promise<void> | undefined;
-  let wakeUp: (() => void) | undefined;
+  let loops: Promise<void>[] = [];
+  const sleepers = new Set<() => void>();
+  const wakeAll = () => {
+    for (const wake of [...sleepers]) wake();
+  };
 
   const idle = () =>
     new Promise<void>((resolve) => {
       const timer = setTimeout(done, idleMs);
       function done() {
         clearTimeout(timer);
-        wakeUp = undefined;
+        sleepers.delete(done);
         resolve();
       }
-      wakeUp = done;
+      sleepers.add(done);
     });
 
   async function run() {
@@ -51,15 +63,13 @@ export function createWorker({ deliverNext, isReady, idleMs = 1000, onError }: W
     start() {
       if (running) return;
       running = true;
-      loop = run();
+      loops = Array.from({ length: lanes }, () => run());
     },
-    wake() {
-      wakeUp?.();
-    },
+    wake: wakeAll,
     async stop() {
       running = false;
-      wakeUp?.();
-      await loop;
+      wakeAll();
+      await Promise.all(loops);
     },
   };
 }

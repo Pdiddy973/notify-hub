@@ -345,7 +345,7 @@ describe.skipIf(!hasOpenssl)('web UI over HTTPS', () => {
       expect(api.status).toBe(308);
     });
 
-    it('serves requests through a reverse proxy or tunnel instead of redirecting them', async () => {
+    it('serves requests through a reverse proxy instead of redirecting them', async () => {
       await startPlain();
       const proxyHeaders: Record<string, string>[] = [
         { 'x-forwarded-for': '192.168.1.30' },

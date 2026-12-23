@@ -105,9 +105,11 @@ export function MessageDetail({ id, onClose }: { id: number; onClose: () => void
             .map((delivery) => (
               <ErrorBox key={delivery.id}>
                 <div className="font-semibold">
-                  Discord rejected the message in #{delivery.channelName ?? delivery.channelId}
+                  {delivery.status === 'failed' ? 'Could not post in' : 'Not posted yet in'} #
+                  {delivery.channelName ?? delivery.channelId}
                 </div>
                 <div>{delivery.error}</div>
+                {delivery.nextAttemptAt && <div>Trying again at {formatFull(delivery.nextAttemptAt)}.</div>}
               </ErrorBox>
             ))}
           {query.data.status === 'unrouted' && <ErrorBox>No route matched, so nothing was sent.</ErrorBox>}
@@ -215,6 +217,11 @@ export function MessageDetail({ id, onClose }: { id: number; onClose: () => void
                       <td className="py-1.5 pr-3">
                         {delivery.status}
                         {delivery.error && <div className="text-xs text-bad">{delivery.error}</div>}
+                        {delivery.nextAttemptAt && (
+                          <div className="text-xs text-muted">
+                            next try {formatFull(delivery.nextAttemptAt)}
+                          </div>
+                        )}
                       </td>
                       <td className="py-1.5 pr-3">{delivery.attempt}</td>
                       <td className="py-1.5">{delivery.sentAt ? formatFull(delivery.sentAt) : '—'}</td>

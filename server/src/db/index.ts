@@ -82,11 +82,23 @@ export interface Delivery {
   content?: string;
   embed: Embed;
   attempt: number;
+  // Automatic retries used since the delivery was last queued by the router or a resend.
+  retries: number;
+  // When a delivery waiting for a retry may be sent again.
+  nextAttemptAt?: string;
   status: DeliveryStatus;
   error?: string;
   discordMessageId?: string;
   sentAt?: string;
 }
+
+export type NewDelivery = Omit<Delivery, 'id' | 'retries'>;
+
+// Null clears a value.
+export type DeliveryChanges = Partial<Omit<Delivery, 'id' | 'error' | 'nextAttemptAt'>> & {
+  error?: string | null;
+  nextAttemptAt?: string | null;
+};
 
 export interface DiscardEntry {
   sourceTried: string;
@@ -211,11 +223,13 @@ export interface Database {
   // Deliveries of several messages, in id order.
   listDeliveriesFor(messageIds: number[]): Delivery[];
 
-  insertDelivery(delivery: Omit<Delivery, 'id'>): Delivery;
+  insertDelivery(delivery: NewDelivery): Delivery;
   getDelivery(id: number): Delivery | undefined;
   listDeliveries(messageId: number): Delivery[];
-  oldestQueuedDelivery(): Delivery | undefined;
-  updateDelivery(id: number, changes: Partial<Omit<Delivery, 'id'>>): void;
+  // The next delivery to send, leaving out the given channels and every channel with a
+  // delivery that waits for a retry after now.
+  oldestQueuedDelivery(now: string, exceptChannels?: string[]): Delivery | undefined;
+  updateDelivery(id: number, changes: DeliveryChanges): void;
   // Returns deliveries left in sending by a stopped process to the queue.
   requeueInterrupted(): number;
   // Returns a message's failed deliveries to the queue; returns how many.

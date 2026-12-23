@@ -134,6 +134,8 @@ export interface DeliveryInfo {
   // Mentions sent as the message text next to the embed.
   content?: string;
   attempt: number;
+  // When a delivery that failed is tried again.
+  nextAttemptAt?: string;
   status: DeliveryStatus;
   error?: string;
   discordMessageId?: string;

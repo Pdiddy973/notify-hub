@@ -6,7 +6,7 @@ import type { AdapterRegistry } from '../src/adapters/index.js';
 import { adaptersReady } from '../src/api/adapters.js';
 import type { BotApi } from '../src/api/index.js';
 import { startStallWatch } from '../src/core/diagnostics.js';
-import { createBot, createDiscordRest } from '../src/discord/index.js';
+import { createBot, createDiscordRest, SendRefused } from '../src/discord/index.js';
 import { createRedactor } from '../src/security/index.js';
 import { adapterSource, createAdapterFolder, input } from './support/adapters.js';
 import { adminClient, BOT_TOKEN, createTestHub, GUILD_ID, type TestHub } from './support/hub.js';
@@ -122,12 +122,12 @@ describe('Discord delivery', () => {
       api,
       sender: {
         send: async () => {
-          throw new Error('Missing Access');
+          throw new SendRefused('Missing Access');
         },
       },
     });
     await expect(bot.deliverNext()).resolves.toBe(true);
-    expect(api.failDelivery).toHaveBeenCalledWith(7, 'Missing Access');
+    expect(api.failDelivery).toHaveBeenCalledWith(7, 'Missing Access', false);
     expect(api.completeDelivery).not.toHaveBeenCalled();
   });
 
@@ -182,6 +182,7 @@ describe('form-labeled webhook bodies', () => {
         expect.any(String),
         expect.objectContaining({ title: expect.stringContaining('Disk 90%') }),
         undefined,
+        expect.any(String),
       ),
     );
     await hub.close();

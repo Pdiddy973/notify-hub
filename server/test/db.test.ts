@@ -110,7 +110,7 @@ describe('sqlite database', () => {
     });
     expect(db.requeueInterrupted()).toBe(1);
     expect(db.getDelivery(delivery.id)?.status).toBe('queued');
-    expect(db.oldestQueuedDelivery()?.id).toBe(delivery.id);
+    expect(db.oldestQueuedDelivery(new Date().toISOString())?.id).toBe(delivery.id);
   });
 
   it('answers a health ping, and fails it once the database is closed', () => {
