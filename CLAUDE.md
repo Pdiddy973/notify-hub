@@ -78,7 +78,7 @@ The hub holds the bot token, source tokens, and the admin login, so every change
 
 - Phase 4: adapters run in worker threads with time limits and no access to the database or secrets; network use only with an approved `fetch` permission.
 - Phase 5: redact multipart bodies (Plex) before storage.
-- Phase 6 tunnel: trust proxy headers only from 127.0.0.1 so `request.ip` and `request.protocol` are right; key the login limiter on the real client address; mark cookies Secure (consider the `__Host-` prefix) and send HSTS over HTTPS; verify the Cloudflare Access token on every tunneled request; make the redaction list configurable; exports leave secrets out.
+- Phase 6 tunnel: trust proxy headers only from 127.0.0.1 so `request.ip` and `request.protocol` are right; key the login limiter on the real client address; consider the `__Host-` cookie prefix; send HSTS only where the certificate is publicly trusted, never with the LAN self-signed one; verify the Cloudflare Access token on every tunneled request; make the redaction list configurable; exports leave secrets out.
 - Phase 6 service: test further systemd hardening on the LXC (PrivateDevices, ProtectKernelTunables, ProtectKernelModules, ProtectControlGroups, RestrictNamespaces, an empty CapabilityBoundingSet).
 
 **Backups and updates (done in Phase 8)**
@@ -88,7 +88,7 @@ The hub holds the bot token, source tokens, and the admin login, so every change
 
 **Accepted for now**
 
-- On the LAN the UI is plain HTTP, so the password and session cookie cross the network unencrypted; remote access goes through the tunnel's HTTPS.
+- On the LAN the UI is HTTPS with a self-signed certificate (the session cookie is Secure there); webhooks stay plain HTTP, so source tokens cross the LAN unencrypted. With `HTTPS_PORT=0`, or when the certificate cannot be made, the UI falls back to plain HTTP.
 - Whether a source id exists can be guessed from response timing; ids are names, not secrets.
 - Encrypted values are not bound to the setting they belong to, which matters only to someone who can already write to the database.
 - A downloaded backup holds the admin password hash and the encrypted secrets; only a logged-in admin can download one.
