@@ -431,8 +431,8 @@ No message is silently lost: every request is stored first, delivery is retried,
 | Unrouted messages | Go to a configurable fallback channel, or are logged as unrouted if none is set |
 | Adapter errors | Raw payload is kept; a plain-text fallback embed is sent so nothing is lost |
 | Loop protection | Ignore payloads the hub itself generated and cap per-source rate |
-| Retention | Daily job deletes messages and deliveries older than the retention setting; default 30 days |
-| Database care | WAL mode, periodic vacuum, and a nightly backup copy to a mounted folder |
+| Retention | Hourly job deletes messages and deliveries older than the retention setting, in batches, keeping messages with a delivery still queued or sending; default 30 days |
+| Database care | WAL mode, scheduled backups with `VACUUM INTO`, and compaction of the live database after backups (section 18.2) |
 | Monitoring | `/health` endpoint, plus the self-checks and alerts below |
 
 **Self-checks and alerts**

@@ -33,6 +33,7 @@ export interface TestHubOptions {
   captureLogs?: boolean;
   adaptersDir?: string;
   adapterHost?: HubDeps['adapterHost'];
+  pruneIntervalMs?: number;
 }
 
 // A full hub on an in-memory database, with one source and route and a fake Discord connection.
@@ -45,6 +46,7 @@ export function createTestHub({
   captureLogs = false,
   adaptersDir,
   adapterHost,
+  pruneIntervalMs,
 }: TestHubOptions = {}) {
   const logs: string[] = [];
   const sqlite = openSqlite(':memory:');
@@ -101,6 +103,7 @@ export function createTestHub({
       setupCode: SETUP_CODE,
       ...(adaptersDir ? { adaptersDir } : {}),
       ...(adapterHost ? { adapterHost } : {}),
+      ...(pruneIntervalMs ? { pruneIntervalMs } : {}),
       ...(captureLogs
         ? { logger: { level: 'trace', stream: { write: (line: string) => void logs.push(line) } } }
         : {}),
