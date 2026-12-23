@@ -1,0 +1,33 @@
+{
+  "notification_type": "MEDIA_AUTO_APPROVED",
+  "event": "Series Request Automatically Approved",
+  "subject": "FROM (2022)",
+  "message": "A town traps everyone who enters.",
+  "image": "https://image.tmdb.org/t/p/w600_and_h900_bestv2/poster.jpg",
+  "media": {
+    "media_type": "tv",
+    "imdb_id": "",
+    "tmdb_id": "5678",
+    "tvdb_id": "910",
+    "jellyfin_media_id": "",
+    "status": "PROCESSING",
+    "status4k": "UNKNOWN"
+  },
+  "request": {
+    "request_id": "42",
+    "requested_by_email": "user1@example.com",
+    "requested_by_username": "user1",
+    "requested_by_avatar": "/avatarproxy/user1",
+    "requested_by_jellyfin_user_id": "",
+    "requested_by_settings_discord_id": "",
+    "requested_by_settings_telegram_chat_id": ""
+  },
+  "issue": null,
+  "comment": null,
+  "extra": [
+    {
+      "name": "Requested Seasons",
+      "value": "1, 2"
+    }
+  ]
+}

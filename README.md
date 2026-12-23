@@ -130,7 +130,7 @@ Set the **Webhook address** in Settings (such as `http://192.168.1.20:8080`) so 
 Each source page also has:
 
 - **Preview with recent messages**, shown once you pick another type: how that type would read the source's own messages. Nothing is saved or posted.
-- **Options** that the type offers, such as the Sonarr or Radarr URL, which makes messages link to the series or movie.
+- **Options** that the type offers, such as the Sonarr, Radarr, or Seerr URL, which makes messages link to the series or movie.
 - **Post to Discord**: everything, all but debug, warnings and errors, or errors only. The rest stays in the log as dropped, before any rule is checked.
 
 Turning a source off discards its webhooks; deleting it also deletes its own rules but keeps its messages in the log.
@@ -162,6 +162,7 @@ An adapter turns one service's request into standard messages. Each adapter is a
 | Prowlarr | Settings, Notifications, Webhook | Grab, health, test |
 | Plex | Settings, Webhooks (needs Plex Pass) | Play, pause, resume, stop, watched, library-new, on deck, new device, rating, database backup |
 | SABnzbd | Config, Notifications, Apprise, with the webhook URL's `http://` changed to `json://` | `download-completed`, `download-failed`, `queue-finished`, and the rest under their title |
+| Seerr | Settings, Notifications, Webhook, with the default JSON payload | `media-pending`, `media-approved`, `media-auto-approved`, `media-available`, `media-declined`, `media-failed`, `issue-created`, `issue-comment`, `issue-resolved`, `issue-reopened`, `test` |
 | Proxmox | Datacenter, Notifications, Webhook, with the body from the source page | `backup`, `system-mail`, `mail-returned` |
 | TrueNAS | Alert settings, an alert service of type Slack | `alert`, `alert-cleared`, `test` |
 | Health check | The script below, on each machine | `health-check`, posted only when a check's status changes |

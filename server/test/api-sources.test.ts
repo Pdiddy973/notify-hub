@@ -40,6 +40,7 @@ describe('sources API', () => {
       expect.objectContaining({ id: 'proxmox', name: 'Proxmox' }),
       expect.objectContaining({ id: 'radarr', name: 'Radarr', help: expect.stringContaining('Webhook') }),
       expect.objectContaining({ id: 'sabnzbd', name: 'SABnzbd', help: expect.stringContaining('Apprise') }),
+      expect.objectContaining({ id: 'seerr', name: 'Seerr', help: expect.stringContaining('Webhook') }),
       expect.objectContaining({ id: 'sonarr', name: 'Sonarr', help: expect.stringContaining('Webhook') }),
       expect.objectContaining({
         id: 'standard',
