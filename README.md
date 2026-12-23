@@ -429,14 +429,11 @@ what-was-done/   work log, one file per day
 <details>
 <summary>Releases</summary>
 
-Push a tag from `main`; the release workflow tests, builds, and publishes the tarball, its checksum, and a manifest with the Node.js version, launcher version, and database schema number the hub reads before updating. A tag with a suffix, such as `v0.2.0-beta.1`, becomes a pre-release.
+Publish a release on GitHub's release page, with a new tag such as `v0.3.1` on `main`. The release workflow tests and builds that commit, then attaches the tarball, its checksum, and a manifest with the Node.js version, launcher version, and database schema number the hub reads before updating.
 
-```bash
-git tag v0.1.2
-git push origin v0.1.2
-```
-
-Do not create the release on GitHub's release page: the workflow creates it, and fails if it already exists.
+- **Pre-releases:** a tag with a suffix, such as `v0.4.0-beta.1`, is a pre-release. The workflow sets the pre-release flag to match the tag.
+- **Title and notes:** left empty, the title becomes the tag and the notes are GitHub's generated list of merged pull requests.
+- **While it builds:** the manifest is attached last, and the hub ignores a new release until it has one, so a release is never offered half-uploaded. If the workflow fails, the release stays without files and is never offered; fix the problem and re-run the workflow.
 
 </details>
 

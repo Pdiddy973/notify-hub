@@ -233,7 +233,11 @@ export function createUpdateManager(deps: UpdateManagerDeps): UpdateManager {
     const checkedAt = new Date().toISOString();
     try {
       const all = await listReleases(deps.fetch);
-      const newer = newerReleases(all, version, 'prerelease') as StoredRelease[];
+      // The release workflow attaches the manifest last, so a newer release without one is
+      // still being built and is left out until a later check.
+      const newer = (newerReleases(all, version, 'prerelease') as StoredRelease[]).filter(
+        (release) => release.assets.manifest,
+      );
       const stable = newer.filter((release) => !release.prerelease);
       // The newest releases of both channels, so a stable release stays offered when
       // newer pre-releases exist. `newer` is sorted, so the filtered lists are too.

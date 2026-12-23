@@ -21,6 +21,8 @@ interface FakeRelease {
   checksum?: string;
   // Sends the tarball download to this URL instead of GitHub's asset host.
   redirectTo?: string;
+  // Leaves the manifest off, as while the release workflow is still running.
+  building?: boolean;
 }
 
 // Builds a release tarball from a folder, running tar with relative paths.
@@ -40,6 +42,7 @@ function packRelease(root: string, version: string): Buffer {
 // A fake GitHub: the release list, manifests, checksums, and tarballs.
 function fakeGitHub(root: string, releases: FakeRelease[]) {
   const files = new Map<string, { body: Buffer | string; redirect?: string }>();
+  const pendingManifests = new Map<string, { name: string; size: number; browser_download_url: string }>();
   const list = releases.map((release) => {
     const tag = `v${release.version}`;
     const tarball = packRelease(root, release.version);
@@ -58,6 +61,8 @@ function fakeGitHub(root: string, releases: FakeRelease[]) {
       files.set(`https://objects.githubusercontent.com/assets/${name}`, { body });
       return { name, size: Buffer.byteLength(body), browser_download_url: url };
     };
+    const manifestAsset = asset(`notify-hub-${tag}.manifest.json`, JSON.stringify(manifest));
+    if (release.building) pendingManifests.set(tag, manifestAsset);
     return {
       tag_name: tag,
       draft: false,
@@ -68,7 +73,7 @@ function fakeGitHub(root: string, releases: FakeRelease[]) {
       assets: [
         asset(`notify-hub-${tag}.tar.gz`, tarball, release.redirectTo),
         asset(`notify-hub-${tag}.tar.gz.sha256`, `${release.checksum ?? sha256}  notify-hub-${tag}.tar.gz\n`),
-        asset(`notify-hub-${tag}.manifest.json`, JSON.stringify(manifest)),
+        ...(release.building ? [] : [manifestAsset]),
       ],
     };
   });
@@ -81,7 +86,13 @@ function fakeGitHub(root: string, releases: FakeRelease[]) {
     if (file.redirect) return new Response(null, { status: 302, headers: { location: file.redirect } });
     return new Response(file.body);
   });
-  return { fetch, requested };
+  // Attaches the manifest of a release that was building.
+  const finishBuild = (version: string) => {
+    const tag = `v${version}`;
+    const manifestAsset = pendingManifests.get(tag);
+    if (manifestAsset) list.find((release) => release.tag_name === tag)?.assets.push(manifestAsset);
+  };
+  return { fetch, requested, finishBuild };
 }
 
 describe('updates', () => {
@@ -182,6 +193,22 @@ describe('updates', () => {
     await start({ releases: [{ version: '0.1.0' }, ...betas] });
     const result = await check();
     expect(result.available).toMatchObject({ version: '0.1.0', eligible: true });
+  });
+
+  it('leaves out a release until its manifest is attached, then announces it once', async () => {
+    const github = await start({ releases: [{ version: '0.1.0', building: true }] });
+    hub.db.setSetting('hub.settings', JSON.stringify({ alertChannelId: CHANNEL_ID }));
+    const building = await check();
+    expect(building.latest).toBeUndefined();
+    expect(building.available).toBeUndefined();
+    expect(hubMessages().filter((m) => m.event === 'update-available')).toHaveLength(0);
+
+    github.finishBuild('0.1.0');
+    const built = await check();
+    expect(built.available).toMatchObject({ version: '0.1.0', eligible: true });
+    const announced = hubMessages().filter((m) => m.event === 'update-available');
+    expect(announced).toHaveLength(1);
+    expect(announced[0]?.title).toBe('Notify Hub 0.1.0 is available');
   });
 
   it('refuses a version the checker does not offer', async () => {
