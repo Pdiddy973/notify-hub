@@ -89,6 +89,7 @@ export function useSourceStyle(id: string) {
   return useQuery({
     queryKey: keys.sourceStyle(id),
     queryFn: () => api<SourceStyleInfo>(`/sources/${encodeURIComponent(id)}/style`),
+    enabled: id !== '',
   });
 }
 

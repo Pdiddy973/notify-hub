@@ -1,10 +1,11 @@
-import type {
-  MinSeverity,
-  RouteCheck,
-  RouteConditions,
-  RouteOutcome,
-  RoutePreview,
-  StandardMessage,
+import {
+  normalizeEvent,
+  type MinSeverity,
+  type RouteCheck,
+  type RouteConditions,
+  type RouteOutcome,
+  type RoutePreview,
+  type StandardMessage,
 } from '@notify-hub/shared';
 import type { Mute, Route } from '../db/index.js';
 
@@ -13,8 +14,9 @@ export type RoutableMessage = Pick<StandardMessage, 'event' | 'severity' | 'titl
 
 // Explains why the conditions do not match, or returns null when they do.
 export function conditionsMismatch(conditions: RouteConditions, message: RoutableMessage): string | null {
-  const { events, severities, text } = conditions;
-  if (events?.length && !events.some((event) => event.toLowerCase() === message.event.toLowerCase())) {
+  const { events, severities, text, field } = conditions;
+  const name = normalizeEvent(message.event).toLowerCase();
+  if (events?.length && !events.some((event) => normalizeEvent(event).toLowerCase() === name)) {
     return `event is ${message.event}, not ${events.join(' or ')}`;
   }
   if (severities?.length && !severities.includes(message.severity)) {
@@ -30,7 +32,39 @@ export function conditionsMismatch(conditions: RouteConditions, message: Routabl
       .toLowerCase();
     if (!haystack.includes(text.toLowerCase())) return `text does not contain "${text}"`;
   }
+  if (field) {
+    const values = (message.fields ?? []).filter(
+      ({ name }) => name.toLowerCase() === field.name.toLowerCase(),
+    );
+    if (!values.length) return `there is no field ${field.name}`;
+    if (!values.some(({ value }) => value.toLowerCase().includes(field.contains.toLowerCase()))) {
+      return `${field.name} does not contain "${field.contains}"`;
+    }
+  }
   return null;
+}
+
+// True for a rule for every source that takes every message, so nothing after it is reached.
+function takesEverything(rule: Route): boolean {
+  const { events, severities, text, field } = rule.conditions;
+  const conditional = events?.length || severities?.length || text || field;
+  return (
+    rule.enabled &&
+    rule.sourceId === null &&
+    !conditional &&
+    (rule.action === 'drop' || (rule.channelId !== null && !rule.continueMatching))
+  );
+}
+
+// The full order after a source's rules became `ids`: together, where the first of them was,
+// or else at the end, but always before a rule that takes everything.
+export function placeSourceRules(before: Route[], sourceId: string, ids: number[]): number[] {
+  const others = before.filter((rule) => rule.sourceId !== sourceId);
+  const first = before.findIndex((rule) => rule.sourceId === sourceId);
+  const blocker = others.findIndex(takesEverything);
+  const position = Math.min(first === -1 ? others.length : first, blocker === -1 ? others.length : blocker);
+  const otherIds = others.map(({ id }) => id);
+  return [...otherIds.slice(0, position), ...ids, ...otherIds.slice(position)];
 }
 
 // Answers which active mute, if any, silences a message.

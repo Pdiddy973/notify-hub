@@ -103,6 +103,19 @@ export default {
     'Event names: media-pending (a request waits for approval), media-approved, media-auto-approved, ' +
     'media-available, media-declined, media-failed, issue-created, issue-comment, issue-resolved, ' +
     'issue-reopened, and test.',
+  events: {
+    'media-pending': 'A request waits for approval',
+    'media-approved': 'A request was approved',
+    'media-auto-approved': 'A request was approved automatically',
+    'media-available': 'A request is available',
+    'media-declined': 'A request was declined',
+    'media-failed': 'A request failed',
+    'issue-created': 'An issue was reported',
+    'issue-comment': 'A comment on an issue',
+    'issue-resolved': 'An issue was resolved',
+    'issue-reopened': 'An issue was reopened',
+    test: 'Test message',
+  },
   samples: [
     {
       name: 'media-available',

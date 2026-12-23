@@ -89,6 +89,8 @@ export interface SourceStyleInfo {
   sourceName: string;
   adapterIcon?: string;
   adapterColors?: Partial<Record<Severity, string>>;
+  // Events the adapter declares, with descriptions.
+  events: Record<string, string>;
   // One per event.
   examples: StyleExample[];
 }

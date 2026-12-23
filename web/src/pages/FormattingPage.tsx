@@ -28,7 +28,15 @@ import {
 } from '../components/ui';
 import { api, ApiRequestError, errorMessage } from '../lib/api';
 import { colorHex } from '../lib/format';
-import { cleanStyle, fieldRows, knownFields, layoutForEvent, moveItem, sameStyle } from '../lib/layout';
+import {
+  cleanStyle,
+  fieldRows,
+  knownEvents,
+  knownFields,
+  layoutForEvent,
+  moveItem,
+  sameStyle,
+} from '../lib/layout';
 import { keys, useSources, useSourceStyle } from '../lib/queries';
 
 const severities: Severity[] = ['info', 'success', 'warning', 'error', 'debug'];
@@ -271,7 +279,7 @@ function StyleEditor({ sourceId, info }: { sourceId: string; info: SourceStyleIn
 
   // Known events, and events with a layout that were not seen lately.
   const events = [
-    ...new Set([...examples.map(({ message }) => message.event).sort(), ...Object.keys(style.events ?? {})]),
+    ...new Set([...knownEvents(info).map(({ name }) => name), ...Object.keys(style.events ?? {})]),
   ];
   const example =
     examples.find(({ message }) => message.event === (scope || shown)) ?? (scope ? undefined : examples[0]);

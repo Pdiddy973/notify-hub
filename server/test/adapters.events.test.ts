@@ -1,0 +1,29 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { AdapterRegistry } from '../src/adapters/index.js';
+import { createAdapterFolder, input, type AdapterFolder } from './support/adapters.js';
+
+const fixtures = new URL('fixtures/', import.meta.url);
+
+describe('declared adapter events', () => {
+  let folder: AdapterFolder;
+  let loader: AdapterRegistry;
+  beforeAll(async () => {
+    folder = createAdapterFolder();
+    loader = await folder.open();
+  });
+  afterAll(() => folder.close());
+
+  // standard sends whatever event the sender names.
+  const ids = readdirSync(fixtures).filter((id) => id !== 'standard');
+
+  it.each(ids)('lists every event of the %s fixtures', async (id) => {
+    const declared = Object.keys(loader.get(id)?.events ?? {});
+    for (const file of readdirSync(new URL(`${id}/`, fixtures))) {
+      const text = readFileSync(new URL(`${id}/${file}`, fixtures), 'utf8');
+      const body = id === 'plex' ? { payload: text } : (JSON.parse(text) as unknown);
+      const messages = (await loader.normalize(id, input(body))) as { event: string }[];
+      for (const { event } of messages) expect(declared, file).toContain(event);
+    }
+  });
+});

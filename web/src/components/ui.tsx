@@ -245,16 +245,19 @@ export function ChannelOptions({
   value,
   channels,
   emptyLabel,
+  hidePrompt = false,
 }: {
   value: string;
   channels: { id: string; name: string }[];
   emptyLabel?: string;
+  // Leaves out Pick a channel, for a list with its own empty choice.
+  hidePrompt?: boolean;
 }) {
   const known = channels.some((channel) => channel.id === value);
   return (
     <>
       {emptyLabel !== undefined && <option value="">{emptyLabel}</option>}
-      {emptyLabel === undefined && !value && <option value="">Pick a channel</option>}
+      {emptyLabel === undefined && !hidePrompt && !value && <option value="">Pick a channel</option>}
       {value && !known && <option value={value}>Unknown channel {value}</option>}
       {channels.map((channel) => (
         <option key={channel.id} value={channel.id}>

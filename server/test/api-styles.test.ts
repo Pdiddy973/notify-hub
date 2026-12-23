@@ -53,7 +53,8 @@ describe('source style API', () => {
     await sent(grab([{ name: 'Quality', value: '1080p' }]));
     const response = await api('GET', URL_PATH);
     expect(response.body).not.toContain(SOURCE_TOKEN);
-    const { examples, style } = response.json<SourceStyleInfo>();
+    const { examples, style, events } = response.json<SourceStyleInfo>();
+    expect(events).toEqual({});
     expect(style).toEqual({});
     const grabs = examples.filter(({ message }) => message.event === 'grab');
     expect(grabs).toHaveLength(1);
@@ -125,7 +126,8 @@ describe('source style API', () => {
     const look = { icon: 'https://cdn.example.com/a.png', colors: { info: '#0000ff' } };
     await api('PUT', URL_PATH, { ...look, layout: { otherFields: false }, events: { grab: {} } });
     await api('PATCH', `/api/sources/${SOURCE_ID}`, { type: 'sonarr' });
-    const { style } = await info();
+    const { style, events } = await info();
     expect(style).toEqual(look);
+    expect(Object.keys(events)).toEqual(expect.arrayContaining(['grab', 'import', 'upgrade']));
   });
 });

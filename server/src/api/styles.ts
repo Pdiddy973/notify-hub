@@ -1,6 +1,7 @@
 import {
   ADAPTER_ERROR_EVENT,
   adapterMessageSchema,
+  normalizeEvent,
   sourceParamsSchema,
   sourceStyleSchema,
   type SourceStyle,
@@ -71,15 +72,18 @@ export function registerStyleRoutes(
   api.get('/sources/:id/style', async (request): Promise<SourceStyleInfo> => {
     const source = requireSource(request.params);
     await adaptersReady(adapters);
-    const adapterStyle = adapters.get(source.type)?.style;
+    const adapter = adapters.get(source.type);
+    const adapterStyle = adapter?.style;
     const recent = db
       .listMessages({ source: source.id, limit: EXAMPLE_SCAN })
-      .flatMap(({ normalized }) => normalized ?? []);
+      .flatMap(({ normalized }) => normalized ?? [])
+      .map((message) => ({ ...message, event: normalizeEvent(message.event) }));
     return {
       style: source.style ?? {},
       sourceName: source.name,
       ...(adapterStyle?.icon ? { adapterIcon: adapterStyle.icon } : {}),
       ...(adapterStyle?.colors ? { adapterColors: adapterStyle.colors } : {}),
+      events: adapter?.events ?? {},
       examples: collectExamples(recent, await sampleMessages(source.type, source.id)),
     };
   });

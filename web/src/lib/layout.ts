@@ -4,8 +4,22 @@ import {
   type FieldLayout,
   type MessageField,
   type SourceStyle,
+  type SourceStyleInfo,
   type StyleExample,
 } from '@notify-hub/shared';
+
+// The events the adapter declares, in its order, then others that were seen.
+export function knownEvents(
+  info: Pick<SourceStyleInfo, 'events' | 'examples'> | undefined,
+): { name: string; label?: string }[] {
+  if (!info) return [];
+  const declared = Object.entries(info.events).map(([name, label]) => ({ name, label }));
+  const seen = info.examples
+    .map(({ message }) => message.event)
+    .filter((name) => !Object.hasOwn(info.events, name))
+    .sort();
+  return [...declared, ...seen.map((name) => ({ name }))];
+}
 
 // Every field name seen for the event, or for all events when none is given, in the order seen.
 export function knownFields(examples: StyleExample[], event?: string): MessageField[] {

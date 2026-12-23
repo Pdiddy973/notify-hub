@@ -1,4 +1,4 @@
-import type { StandardMessage } from '@notify-hub/shared';
+import { ONGOING_STATE_FIELD, PREVIOUS_STATE_FIELD, type StandardMessage } from '@notify-hub/shared';
 import type { Database, PostedState } from '../db/index.js';
 
 // Sent by the source page's test button; these messages are always posted and never tracked.
@@ -37,8 +37,8 @@ export function recordState(db: Database, message: KeyedMessage): StandardMessag
   if (!before || (!changed && !isProblem(message))) return message;
   const lasted = formatDuration(elapsed(before.since, timestamp));
   const note = changed
-    ? { name: 'Previously', value: `${before.severity} for ${lasted}` }
-    : { name: 'Ongoing for', value: lasted };
+    ? { name: PREVIOUS_STATE_FIELD, value: `${before.severity} for ${lasted}` }
+    : { name: ONGOING_STATE_FIELD, value: lasted };
   return { ...message, fields: [...(message.fields ?? []), { ...note, inline: true }] };
 }
 

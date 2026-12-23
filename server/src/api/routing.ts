@@ -4,12 +4,15 @@ import {
   reorderRoutesSchema,
   routeParamsSchema,
   routePreviewSchema,
+  sourceParamsSchema,
+  sourceRoutesSchema,
   updateRouteSchema,
   type RouteInfo,
   type RoutePreview,
 } from '@notify-hub/shared';
 import type { FastifyInstance } from 'fastify';
-import { createMuteCheck, route } from '../core/router.js';
+import { isDeepStrictEqual } from 'node:util';
+import { createMuteCheck, placeSourceRules, route } from '../core/router.js';
 import type { SettingsStore } from '../core/settings.js';
 import type { Database, NewRoute, Route } from '../db/index.js';
 import { ApiProblem, fieldProblem, parseWith } from './errors.js';
@@ -65,6 +68,54 @@ export function registerRoutingRoutes(api: FastifyInstance, { db, settings }: Ro
       throw new ApiProblem(409, 'The rules changed since the page loaded; reload and try again');
     }
     db.reorderRoutes(ids);
+    return db.listRoutes();
+  });
+
+  // Replaces the rules made only for one source, all or none.
+  api.put('/sources/:id/routes', async (request): Promise<RouteInfo[]> => {
+    const { id: sourceId } = parseWith(sourceParamsSchema, request.params);
+    const { seen, rules } = parseWith(sourceRoutesSchema, request.body);
+    if (!db.getSource(sourceId)) throw new ApiProblem(404, 'Source not found');
+    const before = db.listRoutes();
+    const own = before.filter((rule) => rule.sourceId === sourceId);
+    const current = new Set(own.map(({ id }) => id));
+    // The schema leaves out the priority, which also changes when rules of other sources do.
+    if (!isDeepStrictEqual(seen, sourceRoutesSchema.shape.seen.parse(own))) {
+      throw new ApiProblem(409, 'The rules changed since the page loaded; check them and try again');
+    }
+    const given = rules.flatMap(({ id }) => (id === undefined ? [] : [id]));
+    if (new Set(given).size !== given.length || !given.every((id) => current.has(id))) {
+      throw fieldProblem('rules', 'A rule is listed twice or belongs to another source');
+    }
+    if (!rules.every(({ mutesFrom }) => mutesFrom === undefined || current.has(mutesFrom))) {
+      throw fieldProblem('rules', 'Mutes can only come from a rule of this source');
+    }
+    const steps = rules.map(({ id, mutesFrom, ...rule }) => ({
+      id,
+      mutesFrom,
+      rule: { ...checked(rule), sourceId },
+    }));
+    db.transaction(() => {
+      const mutes = db.listActiveMutes(new Date().toISOString()).filter(({ scope }) => scope === 'route');
+      const ids = steps.map(({ id, mutesFrom, rule }) => {
+        if (id !== undefined) {
+          db.updateRoute(id, rule);
+          return id;
+        }
+        const added = db.insertRoute(rule).id;
+        for (const { target, scope, until, reason, keepErrors } of mutes) {
+          if (target !== String(mutesFrom)) continue;
+          db.insertMute({ scope, target: String(added), until, reason, keepErrors });
+        }
+        return added;
+      });
+      for (const id of current) {
+        if (ids.includes(id)) continue;
+        db.deleteRoute(id);
+        db.deleteMutesFor('route', String(id));
+      }
+      db.reorderRoutes(placeSourceRules(before, sourceId, ids));
+    });
     return db.listRoutes();
   });
 

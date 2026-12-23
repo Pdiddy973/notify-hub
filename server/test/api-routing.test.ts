@@ -160,6 +160,138 @@ describe('routing API', () => {
     expect(await deliveredTo({ event: 'tick', severity: 'info', title: 'Hi' })).toEqual([FALLBACK]);
   });
 
+  it('matches a field of the message, also in a preview', async () => {
+    await addRule({
+      sourceId: SOURCE_ID,
+      channelId: MEDIA,
+      conditions: { field: { name: 'library', contains: 'movie' } },
+    });
+    await addRule({ sourceId: SOURCE_ID, channelId: ALERTS });
+    const message = { event: 'new', severity: 'info', title: 'A movie' };
+    const library = (value: string) => ({ ...message, fields: [{ name: 'Library', value }] });
+    expect(await deliveredTo(library('4K Movies'))).toEqual([MEDIA]);
+    expect(await deliveredTo(library('Shows'))).toEqual([ALERTS]);
+    expect(await deliveredTo(message)).toEqual([ALERTS]);
+    const preview = (body: object) => api('POST', '/api/routes/preview', { sourceId: SOURCE_ID, ...body });
+    expect((await preview(library('Movies'))).json().deliveries[0].channelId).toBe(MEDIA);
+    expect((await preview(message)).json().checks[0].reason).toBe('there is no field library');
+    const empty = await api('POST', '/api/routes', {
+      sourceId: null,
+      channelId: ALERTS,
+      conditions: { field: { name: 'Library', contains: '' } },
+    });
+    expect(empty.json().issues[0].path).toBe('conditions.field.contains');
+  });
+
+  describe('all rules of one source', () => {
+    const own = () => hub.db.listRoutes().filter((rule) => rule.sourceId === SOURCE_ID);
+    const save = (rules: object[], seen: object[] = own(), id = SOURCE_ID) =>
+      api('PUT', `/api/sources/${id}/routes`, { seen, rules });
+    const ids = () => hub.db.listRoutes().map((rule) => rule.id);
+
+    it('sends each event to its own channel', async () => {
+      const response = await save([
+        { channelId: ALERTS, conditions: { events: ['grab'] } },
+        { channelId: MEDIA, conditions: { events: ['import', 'upgrade'] } },
+        { action: 'drop', conditions: { events: ['rename'] } },
+      ]);
+      expect(response.statusCode).toBe(200);
+      const to = (event: string) => deliveredTo({ event, severity: 'info', title: event });
+      expect(await to('grab')).toEqual([ALERTS]);
+      expect(await to('upgrade')).toEqual([MEDIA]);
+      expect(await to('rename')).toEqual([]);
+    });
+
+    it('needs a session, a source, and rules of that source', async () => {
+      const url = `/api/sources/${SOURCE_ID}/routes`;
+      const payload = { seen: [], rules: [] };
+      expect((await hub.app.inject({ method: 'PUT', url, payload })).statusCode).toBe(401);
+      expect((await save([], [], 'nope')).statusCode).toBe(404);
+      const other = await addRule({ sourceId: null, channelId: ALERTS });
+      const rule = { id: other.id, channelId: MEDIA };
+      expect((await save([rule])).json().issues[0].path).toBe('rules');
+      expect((await save([{ conditions: { events: ['grab'] } }])).json().issues[0].path).toBe('channelId');
+      expect(hub.db.listRoutes()).toHaveLength(1);
+      expect(hub.db.listRoutes()[0]!.channelId).toBe(ALERTS);
+    });
+
+    it('keeps the id and mute of a rule that stays, and ends the mute of one that goes', async () => {
+      const kept = await addRule({ sourceId: SOURCE_ID, channelId: ALERTS });
+      const gone = await addRule({ sourceId: SOURCE_ID, channelId: MEDIA });
+      for (const { id } of [kept, gone]) {
+        await api('POST', '/api/mutes', { scope: 'route', target: String(id), minutes: null });
+      }
+      expect((await save([], own().slice(0, 1))).statusCode).toBe(409);
+      await save([{ channelId: MEDIA }, { id: kept.id, channelId: ALERTS }]);
+      expect(ids()).toEqual([expect.any(Number), kept.id]);
+      expect(hub.db.listActiveMutes(new Date().toISOString()).map(({ target }) => target)).toEqual([
+        String(kept.id),
+      ]);
+    });
+
+    it('copies the mute to a rule split off a muted one', async () => {
+      const rule = await addRule({ sourceId: SOURCE_ID, channelId: ALERTS });
+      const other = await addRule({ sourceId: null, channelId: ALERTS });
+      await api('POST', '/api/mutes', { scope: 'route', target: String(rule.id), minutes: 60 });
+      const split = (mutesFrom: number) =>
+        save([
+          { channelId: ALERTS, conditions: { events: ['grab'] }, mutesFrom },
+          { id: rule.id, channelId: ALERTS },
+        ]);
+      expect((await split(other.id)).json().issues[0].path).toBe('rules');
+      expect((await split(rule.id)).statusCode).toBe(200);
+      const mutes = hub.db.listActiveMutes(new Date().toISOString());
+      expect(mutes.map(({ target }) => target).sort()).toEqual(
+        own()
+          .map(({ id }) => String(id))
+          .sort(),
+      );
+      expect(mutes[0]!.until).toBe(mutes[1]!.until);
+    });
+
+    it('refuses a page that missed an edit, and ignores changes of other sources', async () => {
+      const grab = await addRule({
+        sourceId: SOURCE_ID,
+        channelId: ALERTS,
+        conditions: { events: ['grab'] },
+      });
+      const seen = own();
+      await api('PATCH', `/api/routes/${grab.id}`, { channelId: MEDIA });
+      expect((await save([], seen)).statusCode).toBe(409);
+      expect(own()[0]!.channelId).toBe(MEDIA);
+      const current = own();
+      const other = await addRule({ sourceId: null, channelId: ALERTS, conditions: { events: ['x'] } });
+      await api('PUT', '/api/routes/order', { ids: [other.id, grab.id] });
+      expect((await save([], current)).statusCode).toBe(200);
+    });
+
+    it('goes after conditional rules for every source, and before one that takes everything', async () => {
+      const errors = await addRule({
+        sourceId: null,
+        channelId: ALERTS,
+        conditions: { severities: ['error'] },
+      });
+      const all = await addRule({ sourceId: null, channelId: ALERTS });
+      const [, first] = (await save([{ channelId: MEDIA }])).json();
+      expect(ids()).toEqual([errors.id, first.id, all.id]);
+      // It stays where it was moved.
+      await api('PUT', '/api/routes/order', { ids: [first.id, errors.id, all.id] });
+      await save([{ id: first.id, channelId: ALERTS }]);
+      expect(ids()).toEqual([first.id, errors.id, all.id]);
+    });
+  });
+
+  it('routes event names with outer spaces, and shortens long ones to fit a rule', async () => {
+    await addRule({ sourceId: SOURCE_ID, channelId: MEDIA, conditions: { events: ['backup'] } });
+    await addRule({ sourceId: SOURCE_ID, channelId: ALERTS, conditions: { events: ['x'.repeat(100)] } });
+    const send = (event: string) => deliveredTo({ event, severity: 'info', title: 'Hi' });
+    expect(await send(' backup ')).toEqual([MEDIA]);
+    expect(hub.db.getMessage(hub.count('messages'))!.normalized![0]!.event).toBe('backup');
+    expect(await send('x'.repeat(150))).toEqual([ALERTS]);
+    expect(await send(' ')).toEqual([]);
+    expect(hub.db.getMessage(hub.count('messages'))!.normalized![0]!.event).toBe('unknown');
+  });
+
   it('needs a channel for send rules', async () => {
     const missing = await api('POST', '/api/routes', { sourceId: null });
     expect(missing.json().issues[0].path).toBe('channelId');

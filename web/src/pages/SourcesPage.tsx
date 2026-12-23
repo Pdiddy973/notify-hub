@@ -768,7 +768,7 @@ function SourcePanel({ id, onClose, onDeleted }: { id: string; onClose: () => vo
         {data.type === 'health-check' && <CheckScript source={data} />}
         <p className="text-xs text-muted">
           Messages go where the{' '}
-          <Link to="/routing" className="text-accent hover:underline">
+          <Link to={`/routing?s=${encodeURIComponent(data.id)}`} className="text-accent hover:underline">
             routing rules
           </Link>{' '}
           send them, and look the way{' '}

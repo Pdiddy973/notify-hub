@@ -46,6 +46,9 @@ export default {
     'the list of checks at the bottom. Run it every 5 minutes from cron: */5 * * * * /opt/notify-check.sh. ' +
     'It needs bash, curl, and jq. Any other script can post the same JSON: host, check, and status (ok, ' +
     'warn, or fail), and optionally message, value, unit, and details. Event name: health-check.',
+  events: {
+    'health-check': 'The result of a check',
+  },
   samples: [
     {
       name: 'warn',

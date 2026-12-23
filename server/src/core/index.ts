@@ -2,6 +2,7 @@ import {
   ADAPTER_ERROR_EVENT,
   adapterMessageSchema,
   renderEmbed,
+  withoutStateFields,
   type MessageStatus,
   type StandardMessage,
 } from '@notify-hub/shared';
@@ -153,7 +154,8 @@ export function createPipeline({ db, adapters, queue, settings }: PipelineDeps):
     const shown = messages.map((message) => {
       const { key, severity, timestamp } = message;
       const result = route(
-        message,
+        // A message sent again already has them, and is routed as it was the first time.
+        mode === 'resend' ? withoutStateFields(message) : message,
         source.id,
         routes,
         fallbackChannelId,

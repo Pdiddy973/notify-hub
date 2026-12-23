@@ -260,6 +260,7 @@ export default {
 | `version` | No | Shown on the Adapters page |
 | `config` | No | Per-source fields, each `{ type: 'string' \| 'number' \| 'boolean' \| 'url', label, default?, help?, secret? }`. `secret: true` keeps the value out of settings exports |
 | `onlyChanges` | No | `true` or `false` offers "Only post when the status changes", on or off by default; messages then need a `key` |
+| `events` | No | Event names with a short description, such as `{ grab: 'A download started' }`; the Routing page offers them before the first one arrives |
 | `help` | No | Setup text on the source page |
 | `permissions` | No | Hosts the adapter may call, such as `['fetch:api.example.com']`; each is approved on the Adapters page |
 
@@ -281,13 +282,29 @@ Unknown fields are refused, so a typo shows as an error instead of being ignored
 
 ## Routing
 
-Rules decide which Discord channel gets each message. Every message has the same look until you change it on the Formatting page.
+Pick a source on the Routing page and choose a Discord channel for each of its events. Every message has the same look until you change it on the Formatting page.
 
 <details>
-<summary>Rules</summary>
+<summary>Channels per source</summary>
+
+**Routing, By source** lists the events a source can send, such as `grab` and `import` for Sonarr, also before the first one arrives.
+
+- **Each event:** pick a channel, add more channels with **Also to**, or choose **Do not post**.
+- **Other events:** the channel for everything without its own choice, also events that are new. When it is not set, rules for every source decide, then the fallback channel.
+- **Exceptions** look at more than the event: a field such as Quality contains `2160p`, the severity, or a word in the text, and need at least one of these. They are checked first, from the top. This is also how to split a source with one event, for example health checks by the Host field.
+- An event your own script sends can be added by name.
+
+Changes are saved at once and apply to new messages.
+
+</details>
+
+<details>
+<summary>All rules</summary>
+
+The choices above are stored as rules, which **All rules** shows and edits directly. Use it for rules that apply to every source, such as errors to `#alerts`.
 
 - Rules form one list, checked from the top; drag to reorder.
-- A rule applies to one source or all, and can match event names, severities, and text in the message. Every condition that is set must match.
+- A rule applies to one source or all, and can match event names, severities, a field, and text in the message. Every condition that is set must match.
 - The first match sends to its channel and stops. Turn on **Also check later rules** to send to more channels, such as every error to `#alerts` as well.
 - A **drop** rule posts nothing, for example for debug messages.
 - **Mentions** such as `@here`, `<@&role id>`, or `<@user id>` ping only from the rule, never from message text.
@@ -346,7 +363,7 @@ Setup, monitoring, and every setting live in the web UI, and the log updates liv
 | Dashboard | Today's messages, failures, unrouted and discarded counts, queue depth, and each source's activity |
 | Live log | Streaming list with filters; each message shows its raw payload, embed preview, deliveries, and errors, with Resend |
 | Sources | Add sources, copy URLs, send tests, rotate tokens |
-| Routing | Rules, fallback channel, and the rule tester |
+| Routing | A channel for each event of a source, all rules, the fallback channel, and the rule tester |
 | Formatting | How each source's messages look: fields, order, title, image, icon, and colors, with a preview |
 | Muted | Active mutes |
 | Discarded | Rejected requests, blocked addresses, and their settings |

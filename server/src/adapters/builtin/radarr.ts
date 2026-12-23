@@ -126,6 +126,20 @@ export default {
     'stores each event, and routing rules decide what is posted), then press Test and Save. ' +
     'Event names: grab, import, upgrade, movie-added, rename, health, health-restored, test, and ' +
     'the lowercase eventType for anything else.',
+  events: {
+    grab: 'A release was sent to the download client',
+    import: 'A movie was imported',
+    upgrade: 'A movie was replaced by a better one',
+    'manual-interaction-required': 'A download needs a manual import',
+    'movie-added': 'A movie was added',
+    'movie-delete': 'A movie was removed',
+    'movie-file-delete': 'A movie file was deleted',
+    rename: 'Files were renamed',
+    health: 'A health problem',
+    'health-restored': 'A health problem is over',
+    'application-update': 'The app was updated',
+    test: 'Test message',
+  },
   samples: [
     {
       name: 'grab',
