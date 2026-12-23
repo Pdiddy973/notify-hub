@@ -14,6 +14,7 @@ import {
   type SessionInfo,
   type ResendResult,
   type SetupFinishResult,
+  TEST_SOURCE_ID,
 } from '@notify-hub/shared';
 import type { FastifyInstance } from 'fastify';
 import type { AdapterRegistry } from '../adapters/index.js';
@@ -71,7 +72,7 @@ export interface AdminApiDeps {
   setupCode?: string;
 }
 
-export const TEST_SOURCE_ID = 'test';
+export { TEST_SOURCE_ID };
 
 // True when the Origin header names the same host the request was sent to.
 function sameOrigin(origin: string, host: string | undefined): boolean {
@@ -191,6 +192,9 @@ export function registerAdminApi(app: FastifyInstance, deps: AdminApiDeps) {
 
       api.post('/setup/finish', async (request): Promise<SetupFinishResult> => {
         const { channelId } = parseWith(setupFinishSchema, request.body);
+        if (db.getSetting(settingKeys.setupCompletedAt)) {
+          throw new ApiProblem(409, 'Setup is already finished');
+        }
         if (!db.getSetting(settingKeys.discordToken) || !db.getSetting(settingKeys.discordGuildId)) {
           throw new ApiProblem(409, 'Connect the Discord bot first');
         }

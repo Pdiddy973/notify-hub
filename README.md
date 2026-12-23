@@ -182,7 +182,7 @@ A source is one connected service. Each source has its own adapter, its own sett
 <summary>Add a source</summary>
 
 1. Open Sources and choose Add source.
-2. Pick a type (adapter) and a name. The id is suggested from the name; it is part of the webhook URL and cannot change later. The hub generates a 256-bit random token.
+2. Pick a type (adapter) and a name. The id is suggested from the name; it is part of the webhook URL and cannot change later. The ids `hub` and `test` are reserved for the hub's own alerts and the test source from first-run setup. The hub generates a 256-bit random token.
 3. Choose Copy URL (or the ready-made script for health checks) and paste it into the service, following the setup help shown on the page. URLs start with the **Webhook address** from Settings, such as `http://192.168.1.20:8080`. Without one they use the address in your browser, which is wrong when you browse the hub as `localhost`.
 4. Use Send a test message to confirm a message arrives, then add a [routing rule](#routing-and-formatting) if none covers the source yet.
 

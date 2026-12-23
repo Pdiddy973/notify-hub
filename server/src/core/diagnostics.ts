@@ -16,6 +16,8 @@ export interface StallWatchOptions {
   frozenMs?: number;
   // False skips the watchdog thread.
   watchdog?: boolean;
+  // Replaces the watchdog thread's code; tests use it.
+  watchdogCode?: string;
 }
 
 export interface StallWatch {
@@ -47,6 +49,7 @@ export function startStallWatch({
   blockedMs = 1000,
   frozenMs = 10_000,
   watchdog = true,
+  watchdogCode = watchdogSource,
 }: StallWatchOptions): StallWatch {
   const buffer = new SharedArrayBuffer(8);
   const beat = new Float64Array(buffer);
@@ -65,9 +68,11 @@ export function startStallWatch({
   timer.unref();
 
   const thread = watchdog
-    ? new Worker(watchdogSource, { eval: true, workerData: { buffer, frozenMs } })
+    ? new Worker(watchdogCode, { eval: true, workerData: { buffer, frozenMs } })
     : undefined;
   thread?.unref();
+  // A failing watchdog only turns itself off; without a listener its error would end the process.
+  thread?.on('error', (err) => log.warn({ err }, 'The freeze watchdog stopped'));
 
   return {
     async stop() {
