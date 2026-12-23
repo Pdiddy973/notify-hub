@@ -345,6 +345,19 @@ describe.skipIf(!hasOpenssl)('web UI over HTTPS', () => {
       expect(api.status).toBe(308);
     });
 
+    it('serves requests through a reverse proxy or tunnel instead of redirecting them', async () => {
+      await startPlain();
+      const proxyHeaders: Record<string, string>[] = [
+        { 'x-forwarded-for': '192.168.1.30' },
+        { forwarded: 'for=192.168.1.30;proto=https' },
+      ];
+      for (const proxyHeader of proxyHeaders) {
+        const answer = await plain(plainPort, '/api/session', { host: 'hub.example.com', ...proxyHeader });
+        expect(answer.status).toBe(200);
+        expect(JSON.parse(answer.body)).toMatchObject({ hasAdmin: false });
+      }
+    });
+
     it('refuses a Host header that is not a host name or address', async () => {
       await startPlain();
       expect((await plain(plainPort, '/', { host: 'evil.example.com/path' })).status).toBe(400);

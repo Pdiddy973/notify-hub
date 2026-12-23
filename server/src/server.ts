@@ -5,7 +5,7 @@ import Fastify, {
   type FastifyServerOptions,
 } from 'fastify';
 import { existsSync } from 'node:fs';
-import { createServer, type Server } from 'node:http';
+import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { Http2SecureServer } from 'node:http2';
 import { join, relative, sep } from 'node:path';
 import type { TLSSocket } from 'node:tls';
@@ -143,13 +143,19 @@ const PLAIN_PATH = /^\/(hook|health)(\/|\?|$)/;
 // A host name, IPv4 address, or bracketed IPv6 address, with an optional port.
 const HOST_HEADER = /^(?:[A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])(?::\d{1,5})?$/;
 
-// Builds the plain HTTP listener that runs next to an HTTPS app: /hook and /health go to
-// the app, and every other request is redirected to the same path on the HTTPS port. The
-// listener closes with the app; build it before the app starts.
+// A reverse proxy or tunnel names the client in one of these headers; it serves its own
+// HTTPS, and a redirect to this hub's HTTPS port would send its users to an address they
+// cannot reach.
+const viaProxy = (request: IncomingMessage) =>
+  request.headers['x-forwarded-for'] !== undefined || request.headers.forwarded !== undefined;
+
+// Builds the plain HTTP listener that runs next to an HTTPS app: /hook, /health, and requests
+// through a proxy go to the app, and every other request is redirected to the same path on
+// the HTTPS port. The listener closes with the app; build it before the app starts.
 export function buildPlainListener(app: FastifyInstance, httpsPort: number): Server {
   const server = createServer((request, response) => {
     const url = request.url ?? '/';
-    if (PLAIN_PATH.test(url)) return app.routing(request, response);
+    if (PLAIN_PATH.test(url) || viaProxy(request)) return app.routing(request, response);
     const host = request.headers.host ?? '';
     if (!url.startsWith('/') || !HOST_HEADER.test(host)) {
       response.writeHead(400).end();
