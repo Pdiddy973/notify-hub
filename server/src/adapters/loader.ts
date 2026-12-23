@@ -114,6 +114,10 @@ function bundleBuiltIn(file: string, root: string): Promise<BundleResult> {
   if (cached?.stamp === stamp) return cached.result;
   const result = bundleAdapter(file, root);
   builtInBundles.set(file, { stamp, result });
+  // A failed build is tried again next time.
+  void result.then((built) => {
+    if (!built.ok && builtInBundles.get(file)?.result === result) builtInBundles.delete(file);
+  });
   return result;
 }
 
@@ -172,6 +176,25 @@ export function createAdapterLoader({
     onRestart(reason) {
       log?.warn({ reason }, 'Restarted the adapter worker');
       hostOptions?.onRestart?.(reason);
+    },
+    // The file is loaded again, so it does not stay listed as loaded while the worker lacks it.
+    onDropped(slot, reason) {
+      hostOptions?.onDropped?.(slot, reason);
+      const state = states.get(slot);
+      if (!state || closed) return;
+      log?.warn(
+        { file: state.display, reason },
+        'Adapter was lost when the worker restarted; loading it again',
+      );
+      state.error = `Lost when the adapter worker restarted: ${reason}`;
+      reloading = reloading.then(async () => {
+        if (closed || states.get(slot) !== state) return;
+        await loadFile(state);
+        if (closed) return;
+        report(state);
+        persist();
+        onChange?.();
+      });
     },
   });
   const states = new Map<string, FileState>();

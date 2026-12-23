@@ -1,6 +1,7 @@
 import { build } from 'esbuild';
 import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
+import { BUILD_TIMEOUT_MS, withTimeout } from './build.js';
 import type { WorkerReply, WorkerRequest, WorkerResult } from './worker.js';
 
 // Thrown for requests that were waiting when the host closed.
@@ -17,6 +18,10 @@ export interface AdapterHostOptions {
   memoryMb?: number;
   // Called with the reason after the worker was stopped or crashed.
   onRestart?(reason: string): void;
+  // Called when a loaded slot could not be loaded again into a new worker.
+  onDropped?(slot: string, reason: string): void;
+  // Time limit of building the worker code.
+  buildTimeoutMs?: number;
 }
 
 export interface AdapterHost {
@@ -32,18 +37,29 @@ let workerSource: Promise<string> | undefined;
 
 // The worker entry bundled into one ES module, built once per process. Bundling at run time
 // works the same from TypeScript sources in development and compiled files in a release.
-function workerCode(): Promise<string> {
+// A failed or timed-out build is not kept, so the next request builds again.
+function workerCode(timeoutMs: number): Promise<string> {
   const entry = new URL(import.meta.url.endsWith('.ts') ? './worker.ts' : './worker.js', import.meta.url);
-  workerSource ??= build({
-    entryPoints: [fileURLToPath(entry)],
-    bundle: true,
-    write: false,
-    format: 'esm',
-    platform: 'node',
-    target: 'node22',
-    logLevel: 'silent',
-    tsconfigRaw: '{}',
-  }).then((result) => result.outputFiles[0]!.text);
+  workerSource ??= withTimeout(
+    build({
+      entryPoints: [fileURLToPath(entry)],
+      bundle: true,
+      write: false,
+      format: 'esm',
+      platform: 'node',
+      target: 'node22',
+      logLevel: 'silent',
+      tsconfigRaw: '{}',
+    }),
+    timeoutMs,
+    'Building the adapter worker',
+  ).then(
+    (result) => result.outputFiles[0]!.text,
+    (error: unknown) => {
+      workerSource = undefined;
+      throw error;
+    },
+  );
   return workerSource;
 }
 
@@ -57,6 +73,8 @@ export function createAdapterHost({
   timeoutMs = ADAPTER_TIMEOUT_MS,
   memoryMb = ADAPTER_MEMORY_MB,
   onRestart,
+  onDropped,
+  buildTimeoutMs = BUILD_TIMEOUT_MS,
 }: AdapterHostOptions = {}): AdapterHost {
   let worker: Worker | undefined;
   let pending: Pending | undefined;
@@ -77,7 +95,7 @@ export function createAdapterHost({
   };
 
   const spawn = async (): Promise<Worker> => {
-    const code = await workerCode();
+    const code = await workerCode(buildTimeoutMs);
     const created = new Worker(new URL(`data:text/javascript,${encodeURIComponent(code)}`), {
       env: {},
       execArgv: [],
@@ -103,7 +121,10 @@ export function createAdapterHost({
     created.on('exit', (exitCode) => fail(`The adapter worker stopped with exit code ${exitCode}`));
     worker = created;
     for (const load of [...loaded.values()]) {
-      await send(created, load).catch(() => loaded.delete(load.slot));
+      await send(created, load).catch((error: unknown) => {
+        loaded.delete(load.slot);
+        onDropped?.(load.slot, error instanceof Error ? error.message : String(error));
+      });
       // A replay that broke the worker is dropped, and the rest go to a new one.
       if (worker !== created) return closed ? Promise.reject(new AdapterHostClosed()) : spawn();
     }

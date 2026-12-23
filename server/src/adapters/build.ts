@@ -10,6 +10,18 @@ export interface AdapterBundle {
 
 export type BundleResult = { ok: true; bundle: AdapterBundle } | { ok: false; error: string };
 
+// Time limit of one esbuild run.
+export const BUILD_TIMEOUT_MS = 30_000;
+
+// Rejects when the promise has not settled in time.
+export function withTimeout<T>(promise: Promise<T>, ms: number, what: string): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const limit = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error(`${what} took longer than ${ms / 1000} s`)), ms);
+  });
+  return Promise.race([promise, limit]).finally(() => clearTimeout(timer));
+}
+
 // Adapter files may import only other files inside their own folder: no packages, no
 // Node built-ins, nothing outside.
 function folderOnly(root: string): Plugin {
@@ -50,9 +62,13 @@ function formatMessages(root: string, messages: Message[]): string {
 }
 
 // Bundles one adapter file and the files it imports into a single script.
-export async function bundleAdapter(file: string, root: string): Promise<BundleResult> {
+export async function bundleAdapter(
+  file: string,
+  root: string,
+  timeoutMs = BUILD_TIMEOUT_MS,
+): Promise<BundleResult> {
   try {
-    const result = await build({
+    const running = build({
       entryPoints: [file],
       absWorkingDir: root,
       outfile: join(root, 'adapter.bundle.js'),
@@ -69,6 +85,7 @@ export async function bundleAdapter(file: string, root: string): Promise<BundleR
       loader: { '.js': 'js', '.mjs': 'js', '.cjs': 'js', '.ts': 'ts', '.mts': 'ts', '.json': 'json' },
       plugins: [folderOnly(root)],
     });
+    const result = await withTimeout(running, timeoutMs, 'Building the adapter');
     const code = result.outputFiles.find((output) => output.path.endsWith('.js'))?.text;
     const map = result.outputFiles.find((output) => output.path.endsWith('.map'))?.text;
     if (code === undefined || map === undefined) return { ok: false, error: 'esbuild produced no output' };
