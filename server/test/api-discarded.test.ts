@@ -59,6 +59,17 @@ describe('discarded log API and protection', () => {
     expect((await api('GET', '/api/discarded')).json().total).toBe(0);
   });
 
+  it('resets the dashboard count when the log is cleared', async () => {
+    const discardedToday = async () => (await api('GET', '/api/dashboard')).json().discarded;
+    await badHook();
+    await badHook();
+    expect(await discardedToday()).toBe(2);
+    await api('DELETE', '/api/discarded');
+    expect(await discardedToday()).toBe(0);
+    await badHook();
+    expect(await discardedToday()).toBe(1);
+  });
+
   it('cuts long sender-chosen text before storing it', async () => {
     await hub.app.inject({
       method: 'POST',

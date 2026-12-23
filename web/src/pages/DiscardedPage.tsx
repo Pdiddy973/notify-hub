@@ -14,7 +14,7 @@ import {
 } from '../components/ui';
 import { api, ApiRequestError, errorMessage } from '../lib/api';
 import { formatFull, formatTime } from '../lib/format';
-import { keys, useDiscarded, useDiscardedSettings } from '../lib/queries';
+import { keys, useDashboard, useDiscarded, useDiscardedSettings } from '../lib/queries';
 
 const PAGE_SIZE = 50;
 const reasons: DiscardReason[] = [
@@ -125,7 +125,7 @@ function SettingsCard() {
               hint={
                 <>
                   Within 10 minutes, posted to the alert channel set in{' '}
-                  <Link to="/settings" className="text-accent hover:underline">
+                  <Link to="/settings/discord" className="text-accent hover:underline">
                     Settings
                   </Link>
                   ; 0 turns it off.
@@ -188,6 +188,7 @@ export function DiscardedPage() {
     offset,
     limit: PAGE_SIZE,
   });
+  const dashboard = useDashboard();
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: keys.discarded });
     void queryClient.invalidateQueries({ queryKey: keys.dashboard });
@@ -208,7 +209,10 @@ export function DiscardedPage() {
   return (
     <div className="flex flex-col gap-4">
       <PageHeader title="Discarded requests">
-        <ConfirmButton onConfirm={() => clear.mutate()} disabled={clear.isPending || !data?.total}>
+        <ConfirmButton
+          onConfirm={() => clear.mutate()}
+          disabled={clear.isPending || !(data?.total || dashboard.data?.discarded)}
+        >
           Clear the log
         </ConfirmButton>
       </PageHeader>

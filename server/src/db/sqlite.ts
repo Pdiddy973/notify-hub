@@ -617,7 +617,10 @@ export function createSqliteDatabase({ orm }: SqliteHandle, secrets: SecretBox):
     },
 
     clearDiscarded() {
-      return orm.delete(schema.discarded).run().changes;
+      return orm.transaction((tx) => {
+        tx.delete(schema.discardCounts).run();
+        return tx.delete(schema.discarded).run().changes;
+      });
     },
 
     pruneDiscarded(before, maxRows) {
