@@ -375,7 +375,7 @@ The UI is the control plane: nine pages cover setup, daily monitoring, and every
 | Sources | Add a source by choosing a type; generates a token automatically and shows the full webhook URL, a copy button, setup instructions, test-send, enable toggle, rotate token |
 | Routing | Table of rules with drag-to-reorder priority, conditions (event, severity, text contains), target channel dropdown, and a rule tester |
 | Formatting | Per-source colors, icon, title template, and visible fields, with a live embed preview; adapter-specific options come from the adapter file's config |
-| Settings | A list of sections on the left and the chosen one on the right: General (webhook address, body size limit, retention days), Discord (connection, channels), Security (admin password, trusted proxies), Backups (with export and import), and Updates |
+| Settings | A list of sections on the left and the chosen one on the right: General (webhook address, body size limit, retention days), Discord (connection, channels), Security (admin password, trusted proxies), Backups (export and import come in Phase 7), and Updates. Each form saves from one bar that shows while there are unsaved changes, and leaving a section with unsaved changes asks first |
 
 **Two more pages:** Adapters (loaded files, status and errors, run samples, New adapter, approve permissions) and Discarded (requests rejected for a wrong token or unknown source, with filters, a Clear button, and the retention and blocking settings).
 
