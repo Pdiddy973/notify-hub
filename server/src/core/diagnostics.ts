@@ -23,13 +23,15 @@ export interface StallWatchOptions {
 }
 
 export interface StallWatch {
+  // Turns off killAfterMs; freezes are still logged.
+  stopKilling(): void;
   stop(): Promise<void>;
 }
 
 // Runs in its own thread and writes straight to stderr, so it still logs while the
 // main thread is frozen and cannot.
 const watchdogSource = `
-const { workerData } = process.getBuiltinModule('node:worker_threads');
+const { workerData, parentPort } = process.getBuiltinModule('node:worker_threads');
 const { writeSync } = process.getBuiltinModule('node:fs');
 const beat = new Float64Array(workerData.buffer);
 let reported = false;
@@ -43,7 +45,7 @@ setInterval(() => {
   writeSync(2, JSON.stringify(line) + '\\n');
 }, Math.min(1000, workerData.frozenMs));
 if (workerData.killAfterMs) {
-  setInterval(() => {
+  const killer = setInterval(() => {
     const silentMs = Date.now() - beat[0];
     if (silentMs < workerData.killAfterMs) return;
     const line = { level: 60, time: Date.now(), pid: process.pid, silentMs: Math.round(silentMs),
@@ -51,6 +53,10 @@ if (workerData.killAfterMs) {
     writeSync(2, JSON.stringify(line) + '\\n');
     process.kill(process.pid, 'SIGKILL');
   }, 1000);
+  parentPort.on('message', (message) => {
+    if (message === 'stop-killing') clearInterval(killer);
+  });
+  parentPort.unref();
 }
 `;
 
@@ -88,6 +94,9 @@ export function startStallWatch({
   thread?.on('error', (err) => log.warn({ err }, 'The freeze watchdog stopped'));
 
   return {
+    stopKilling() {
+      thread?.postMessage('stop-killing');
+    },
     async stop() {
       clearInterval(timer);
       await thread?.terminate();

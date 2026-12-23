@@ -46,6 +46,7 @@ const stalls = startStallWatch({
   log,
   ...(confirmingUpdate ? { killAfterMs: UPDATE_FREEZE_KILL_MS } : {}),
 });
+if (confirmingUpdate) void hub.updates?.confirmed.finally(() => stalls.stopKilling());
 
 await hub.app.listen({ host: '0.0.0.0', port: config.port });
 log.info({ version: readVersion(), dataDir: config.dataDir, ms: since() }, 'Notify Hub started');
