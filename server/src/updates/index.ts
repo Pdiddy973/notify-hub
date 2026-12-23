@@ -43,6 +43,8 @@ const HOUR_MS = 60 * 60_000;
 const MAX_TARBALL_BYTES = 200 * 1024 * 1024;
 // Manifests read per check, newest releases first.
 const MANIFESTS_PER_CHECK = 5;
+// Releases kept from a check, for each channel.
+const STORED_PER_CHANNEL = 10;
 const RELEASES_KEPT = 3;
 // How long an operation started from the UI waits for the maintenance lock.
 const MANUAL_WAIT_MS = 30_000;
@@ -232,7 +234,14 @@ export function createUpdateManager(deps: UpdateManagerDeps): UpdateManager {
     try {
       const all = await listReleases(deps.fetch);
       const newer = newerReleases(all, version, 'prerelease') as StoredRelease[];
-      for (const release of newer.slice(0, MANIFESTS_PER_CHECK)) {
+      const stable = newer.filter((release) => !release.prerelease);
+      // The newest releases of both channels, so a stable release stays offered when
+      // newer pre-releases exist. `newer` is sorted, so the filtered lists are too.
+      const newest = (count: number) => {
+        const picked = new Set([...newer.slice(0, count), ...stable.slice(0, count)]);
+        return newer.filter((release) => picked.has(release));
+      };
+      for (const release of newest(MANIFESTS_PER_CHECK)) {
         if (!release.assets.manifest) continue;
         try {
           const text = await downloadText(deps.fetch, release.assets.manifest.url);
@@ -243,7 +252,7 @@ export function createUpdateManager(deps: UpdateManagerDeps): UpdateManager {
           release.manifestError = `The release manifest could not be read: ${describeError(err)}`;
         }
       }
-      saveState({ lastCheckedAt: checkedAt, checkError: '', releases: newer.slice(0, 10) });
+      saveState({ lastCheckedAt: checkedAt, checkError: '', releases: newest(STORED_PER_CHANNEL) });
       log.info({ newer: newer.length }, 'Checked GitHub for releases');
     } catch (err) {
       saveState({ lastCheckedAt: checkedAt, checkError: describeError(err) });
@@ -500,7 +509,19 @@ export function createUpdateManager(deps: UpdateManagerDeps): UpdateManager {
     if (markers.exists(markerFiles.updateResult)) {
       const result = markers.read<UpdateResult>(markerFiles.updateResult);
       markers.remove(markerFiles.updateResult);
-      if (result?.trigger === 'rollback') {
+      if (result?.trigger === 'rollback' && result.status === 'rollback-failed') {
+        const text = `Roll back to ${result.from} failed: ${result.reason ?? 'unknown reason'}; still running ${result.to}`;
+        recordOutcome('rollback', () => true, {
+          status: 'failed',
+          trigger: 'manual',
+          fromVersion: result.to,
+          toVersion: result.from,
+          finishedAt: finished(),
+          error: text,
+        });
+        log.error({ from: result.to, to: result.from }, text);
+        post({ event: 'rollback-failed', severity: 'error', title: 'Roll back failed', body: text });
+      } else if (result?.trigger === 'rollback') {
         const text = `Rolled back from ${result.to} to ${result.from}${result.restoredBackup ? ` and restored ${result.restoredBackup}` : ''}`;
         recordOutcome('rollback', () => true, {
           status: 'ok',

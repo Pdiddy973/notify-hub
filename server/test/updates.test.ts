@@ -177,6 +177,13 @@ describe('updates', () => {
     expect((await status()).applyBlocked).toBe('The hub is restarting');
   });
 
+  it('offers a stable release that has more than five newer pre-releases', async () => {
+    const betas = [1, 2, 3, 4, 5, 6].map((n) => ({ version: `0.2.0-beta.${n}` }));
+    await start({ releases: [{ version: '0.1.0' }, ...betas] });
+    const result = await check();
+    expect(result.available).toMatchObject({ version: '0.1.0', eligible: true });
+  });
+
   it('refuses a version the checker does not offer', async () => {
     await start();
     await check();
@@ -292,6 +299,28 @@ describe('updates', () => {
       const latest = (await status()).lastResult;
       expect(latest).toMatchObject({ action: 'update', status: 'rolled-back', toVersion: '0.1.0' });
       expect(latest?.error).toMatch(/restored the database from hub-pre-update-x\.db/);
+    });
+
+    it('records a roll back the launcher could not do as failed', async () => {
+      await start({ version: '0.1.0' });
+      hub.db.setSetting('hub.settings', JSON.stringify({ alertChannelId: CHANNEL_ID }));
+      writeFileSync(
+        join(dataDir, markerFiles.updateResult),
+        JSON.stringify({
+          status: 'rollback-failed',
+          trigger: 'rollback',
+          from: '0.0.0',
+          to: '0.1.0',
+          reason: 'the previous release folder is missing',
+        }),
+      );
+      await hub.restart();
+      const [entry] = hub.db.listHistory({ action: 'rollback' });
+      expect(entry).toMatchObject({ status: 'failed', fromVersion: '0.1.0', toVersion: '0.0.0' });
+      expect(entry?.error).toMatch(/folder is missing; still running 0\.1\.0/);
+      const events = hubMessages().map((m) => m.event);
+      expect(events).toContain('rollback-failed');
+      expect(events).not.toContain('rollback');
     });
 
     it('does not refresh the launcher while a marker is present', async () => {
