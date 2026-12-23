@@ -8,7 +8,7 @@ import { api, errorMessage } from '../lib/api';
 import { filtersFromParams, mergeRow, messagesQuery, type LogFilters, type LogPages } from '../lib/filters';
 import { formatTime } from '../lib/format';
 import { keys, useSources } from '../lib/queries';
-import { useMessageStream, type StreamState } from '../lib/stream';
+import { useMessageStream, useStreamResume, type StreamState } from '../lib/stream';
 
 const statuses = ['received', 'normalized', 'queued', 'delivered', 'failed', 'unrouted', 'dropped', 'muted'];
 const severities = ['info', 'success', 'warning', 'error', 'debug'];
@@ -22,7 +22,7 @@ function StreamIndicator({ state }: { state: StreamState }) {
   return (
     <span className="flex items-center gap-2 text-xs text-muted" role="status">
       <span className={`size-2 rounded-full ${live ? 'animate-pulse bg-ok' : 'bg-warn'}`} />
-      {live ? 'Live' : state === 'connecting' ? 'Connecting' : 'Reconnecting'}
+      {live ? 'Live' : { connecting: 'Connecting', reconnecting: 'Reconnecting', paused: 'Paused' }[state]}
     </span>
   );
 }
@@ -160,6 +160,8 @@ export function LogPage() {
     }
     if (row.id === selected) void queryClient.invalidateQueries({ queryKey: keys.message(row.id) });
   });
+  // Rows that arrived while the tab was hidden were not streamed.
+  useStreamResume(() => void queryClient.invalidateQueries({ queryKey: keys.messages }));
 
   const sendTest = useMutation({
     mutationFn: () => api(`/sources/${TEST_SOURCE_ID}/test`, { method: 'POST' }),
