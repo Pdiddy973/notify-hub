@@ -22,6 +22,7 @@ import { formatBytes, formatFull, formatTime } from '../../lib/format';
 import { keys, useBackups } from '../../lib/queries';
 import { Group, Groups, Loading, NumberRow, SettingsForm, ToggleRow, useSettingsForm } from './parts';
 import { ScheduleRows } from './ScheduleRows';
+import { TransferGroup } from './TransferGroup';
 
 const kindLabel: Record<BackupKind, string> = {
   scheduled: 'Scheduled',
@@ -419,6 +420,7 @@ export function BackupsSettings() {
             <BackupTable data={backups.data} onRestored={() => setRestarting(true)} />
           </Group>
           <BackupForm data={backups.data} />
+          <TransferGroup />
         </Groups>
       )}
       {restarting && (
