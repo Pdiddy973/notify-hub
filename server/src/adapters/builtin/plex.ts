@@ -11,6 +11,7 @@ const EVENTS: Record<string, { severity: ArrMessage['severity']; label: string }
   'media.resume': { severity: 'debug', label: 'Resumed' },
   'media.stop': { severity: 'info', label: 'Stopped' },
   'media.scrobble': { severity: 'debug', label: 'Watched' },
+  'media.rate': { severity: 'info', label: 'Rated' },
   'playback.started': { severity: 'debug', label: 'Playback started' },
   'library.new': { severity: 'success', label: 'Added' },
   'library.on.deck': { severity: 'debug', label: 'On deck' },
@@ -48,15 +49,27 @@ function normalize(payload: Json): ArrMessage {
     };
   }
 
+  if (name === 'admin.database.backup') {
+    return {
+      event,
+      severity: 'success',
+      title: 'Plex database backed up',
+      fields: fields(['Server', text(obj(payload.Server).title)]),
+    };
+  }
+
   const media = obj(payload.Metadata);
+  // Trailers and other extras.
+  const isClip = media.type === 'clip';
+  const isShow = media.type === 'show';
   const subject = mediaTitle(media);
   const known = Object.hasOwn(EVENTS, name) ? EVENTS[name] : undefined;
   const isLibrary = name.startsWith('library.');
   const location = typeof player.local === 'boolean' ? (player.local ? 'Local' : 'Remote') : '';
   return {
     event,
-    severity: known?.severity ?? 'info',
-    title: `${known?.label ?? `Plex ${name}`}${subject ? `: ${subject}` : ''}`,
+    severity: isClip ? 'debug' : (known?.severity ?? 'info'),
+    title: `${known?.label ?? `Plex ${name}`}${isClip ? ' extra' : ''}${subject ? `: ${subject}` : ''}`,
     ...(name === 'library.new' ? optional('body', text(media.summary)) : {}),
     fields: fields(
       // Library events name the server owner, not a viewer.
@@ -64,7 +77,10 @@ function normalize(payload: Json): ArrMessage {
       ['Player', text(player.title)],
       ['Location', location],
       ['Library', text(media.librarySectionTitle)],
-      ['Runtime', runtime(media.duration)],
+      ['Rating', name === 'media.rate' && text(payload.rating) ? `${text(payload.rating)}/10` : ''],
+      ['Seasons', isShow ? text(media.childCount) : ''],
+      ['Episodes', isShow ? text(media.leafCount) : ''],
+      ['Runtime', isShow ? '' : runtime(media.duration)],
     ),
   };
 }
@@ -86,8 +102,8 @@ export default {
     'In Plex Web, open Settings, Webhooks (needs Plex Pass), choose Add Webhook, and paste the webhook URL ' +
     'from this page. Plex sends every event; routing rules decide what is posted. Event names: media-play, ' +
     'media-pause, media-resume, media-stop, media-scrobble (watched), playback-started, library-new, ' +
-    'library-on-deck, device-new, and the Plex event with dashes for anything else. Pause, resume, watched, ' +
-    'on deck, and playback-started (sent together with media-play) are debug messages.',
+    'library-on-deck, device-new, media-rate, admin-database-backup, and the Plex event with dashes for anything else. Pause, resume, watched, ' +
+    'on deck, trailers, and playback-started (sent together with media-play) are debug messages.',
   samples: [
     {
       name: 'play',

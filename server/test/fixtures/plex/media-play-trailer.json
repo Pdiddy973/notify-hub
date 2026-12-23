@@ -1,0 +1,45 @@
+{
+  "event": "media.play",
+  "user": false,
+  "owner": true,
+  "Account": {
+    "id": 1000001,
+    "thumb": "https://plex.tv/users/0000000000000000/avatar?c=1",
+    "title": "viewer"
+  },
+  "Server": {
+    "title": "Plex",
+    "uuid": "0000000000000000000000000000000000000000"
+  },
+  "Player": {
+    "local": false,
+    "publicAddress": "203.0.113.10",
+    "title": "TV",
+    "uuid": "player-1"
+  },
+  "Metadata": {
+    "ratingKey": "5478",
+    "key": "/library/metadata/5478",
+    "guid": "iva://api.internetvideoarchive.com/2.0/DataService/VideoAssets(824473)",
+    "type": "clip",
+    "title": "Rebel Moon (Teaser Trailer)",
+    "summary": "",
+    "index": 1,
+    "year": 2023,
+    "thumb": "/library/metadata/5478/thumb/1692737864",
+    "primaryGuid": "plex://movie/60e57c56671dd2002dc5e043/edition/Directors%20Cut",
+    "art": "/library/metadata/5452/art/1795075312",
+    "subtype": "trailer",
+    "duration": 204000,
+    "originallyAvailableAt": "2023-08-22",
+    "addedAt": 1692737864,
+    "extraType": 1,
+    "Image": [
+      {
+        "alt": "Rebel Moon (Teaser Trailer)",
+        "type": "coverPoster",
+        "url": "/library/metadata/5478/thumb/1692737864"
+      }
+    ]
+  }
+}

@@ -112,12 +112,12 @@ describe('Sonarr, Radarr, and Prowlarr adapters', () => {
     });
 
     it('keeps unknown events as info with their name', async () => {
-      const body = { ...(fixture('sonarr/grab') as object), eventType: 'SeriesDelete' };
+      const body = { ...(fixture('sonarr/grab') as object), eventType: 'SomethingNew' };
       const [message] = await loader.normalize('sonarr', { body, headers: {}, config: {} });
       expect(message).toMatchObject({
-        event: 'series-delete',
+        event: 'something-new',
         severity: 'info',
-        title: 'Sonarr: SeriesDelete · The Witcher S03E01',
+        title: 'Sonarr: SomethingNew · The Witcher S03E01',
       });
     });
   });

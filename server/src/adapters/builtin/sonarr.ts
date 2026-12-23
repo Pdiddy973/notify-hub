@@ -3,8 +3,10 @@ import {
   baseUrl,
   common,
   fields,
+  fileDeleted,
   fileFields,
   list,
+  manualInteraction,
   obj,
   optional,
   other,
@@ -101,6 +103,25 @@ function normalize(body: Json, config: Json): ArrMessage[] {
         },
       ];
     }
+    case 'ManualInteractionRequired':
+      return [{ ...manualInteraction(body, name), ...media, ...key }];
+    case 'EpisodeFileDelete':
+      return [{ ...fileDeleted(body, name, obj(body.episodeFile)), ...media }];
+    case 'SeriesAdd':
+      return [{ event: 'series-add', severity: 'info', title: `Added: ${name}`, ...media }];
+    case 'SeriesDelete':
+      return [
+        {
+          event: 'series-delete',
+          severity: 'info',
+          title: `Removed: ${name}`,
+          fields: fields([
+            'Files deleted',
+            typeof body.deletedFiles === 'boolean' ? (body.deletedFiles ? 'Yes' : 'No') : '',
+          ]),
+          ...optional('imageUrl', poster(series)),
+        },
+      ];
     default:
       return [other('Sonarr', body, name)];
   }
@@ -144,7 +165,8 @@ export default {
     'In Sonarr, open Settings, Connect, add a Webhook, and paste the webhook URL from this page. ' +
     'Method POST, no username or password. Tick the triggers you want (every one is fine: the hub ' +
     'stores each event, and routing rules decide what is posted), then press Test and Save. ' +
-    'Event names: grab, import, upgrade, import-complete, rename, health, health-restored, test, ' +
+    'Event names: grab, import, upgrade, import-complete, rename, episode-file-delete, series-add, ' +
+    'series-delete, manual-interaction-required, application-update, health, health-restored, test, ' +
     'and the lowercase eventType for anything else.',
   samples: [
     {

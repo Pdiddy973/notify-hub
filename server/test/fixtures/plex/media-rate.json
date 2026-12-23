@@ -1,0 +1,114 @@
+{
+  "rating": 10,
+  "event": "media.rate",
+  "user": false,
+  "owner": true,
+  "Account": {
+    "id": 1000001,
+    "thumb": "https://plex.tv/users/0000000000000000/avatar?c=1",
+    "title": "viewer"
+  },
+  "Server": {
+    "title": "Plex",
+    "uuid": "0000000000000000000000000000000000000000"
+  },
+  "Player": {
+    "local": false,
+    "publicAddress": "203.0.113.10",
+    "title": "TV",
+    "uuid": "player-1"
+  },
+  "Metadata": {
+    "librarySectionType": "movie",
+    "ratingKey": "23020",
+    "key": "/library/metadata/23020",
+    "guid": "plex://movie/670cb74204e43056959bd4b3",
+    "slug": "the-odyssey-2026",
+    "studio": "Universal Pictures",
+    "type": "movie",
+    "title": "The Odyssey",
+    "titleSort": "Odyssey",
+    "librarySectionTitle": "Movies",
+    "librarySectionID": 1,
+    "librarySectionKey": "/library/sections/1",
+    "contentRating": "R",
+    "contentRatingAge": 15,
+    "summary": "Odysseus, the legendary King of Ithaca, embarks on a long and perilous journey home following the Trojan War. Throughout his voyage, he is forced to confront the whims of gods, mythological monsters, and trials that stretch both his cunning and his humanity to the breaking point.",
+    "audienceRating": 8.4,
+    "userRating": 10,
+    "viewCount": 1,
+    "lastViewedAt": 1797280067,
+    "lastRatedAt": 1797280970,
+    "year": 2026,
+    "tagline": "Defy the gods.",
+    "thumb": "/library/metadata/23020/thumb/1795507303",
+    "art": "/library/metadata/23020/art/1795507303",
+    "duration": 10380000,
+    "originallyAvailableAt": "2026-07-15",
+    "addedAt": 1794895360,
+    "updatedAt": 1795507303,
+    "audienceRatingImage": "imdb://image.rating",
+    "chapterSource": "media",
+    "loudnessAnalysisVersion": "0.02",
+    "primaryExtraKey": "/library/metadata/23021",
+    "Image": [
+      {
+        "alt": "The Odyssey",
+        "type": "coverPoster",
+        "url": "/library/metadata/23020/thumb/1795507303"
+      },
+      {
+        "alt": "The Odyssey",
+        "type": "background",
+        "url": "/library/metadata/23020/art/1795507303"
+      },
+      {
+        "alt": "The Odyssey",
+        "type": "clearLogo",
+        "url": "/library/metadata/23020/clearLogo/1795507303"
+      },
+      {
+        "alt": "The Odyssey",
+        "type": "backgroundSquare",
+        "url": "/library/metadata/23020/squareArt/1795507303"
+      }
+    ],
+    "Genre": [
+      {
+        "id": 59,
+        "filter": "genre=59",
+        "tag": "Action",
+        "count": 516
+      },
+      {
+        "id": 146,
+        "filter": "genre=146",
+        "tag": "Adventure",
+        "count": 505
+      },
+      {
+        "id": 1371,
+        "filter": "genre=1371",
+        "tag": "Fantasy",
+        "count": 297
+      },
+      {
+        "id": 518,
+        "filter": "genre=518",
+        "tag": "Drama",
+        "count": 369
+      }
+    ],
+    "Guid": [
+      {
+        "id": "imdb://tt33764258"
+      },
+      {
+        "id": "tmdb://1368337"
+      },
+      {
+        "id": "tvdb://362547"
+      }
+    ]
+  }
+}

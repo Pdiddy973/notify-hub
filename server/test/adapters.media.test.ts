@@ -93,6 +93,29 @@ describe('Plex and SABnzbd adapters', () => {
       expect(message.fields).toEqual([{ name: 'Library', value: 'TV Shows', inline: true }]);
     });
 
+    it.each([
+      ['library-new-movie', 'library-new', 'success', 'Added: Wicker (2026)'],
+      ['library-new-show', 'library-new', 'success', 'Added: The Lord of the Rings: The Rings of Power'],
+      ['media-play-trailer', 'media-play', 'debug', 'Playing extra: Rebel Moon (Teaser Trailer)'],
+      ['media-rate', 'media-rate', 'info', 'Rated: The Odyssey (2026)'],
+      ['admin-database-backup', 'admin-database-backup', 'success', 'Plex database backed up'],
+    ])('maps %s', async (name, event, severity, title) => {
+      expect(await plex(fixture(`plex/${name}`))).toMatchObject({ event, severity, title });
+    });
+
+    it('counts the seasons and episodes of a new show, and shows a rating', async () => {
+      expect((await plex(fixture('plex/library-new-show'))).fields).toEqual([
+        { name: 'Library', value: 'TV Shows', inline: true },
+        { name: 'Seasons', value: '3', inline: true },
+        { name: 'Episodes', value: '24', inline: true },
+      ]);
+      expect((await plex(fixture('plex/media-rate'))).fields).toContainEqual({
+        name: 'Rating',
+        value: '10/10',
+        inline: true,
+      });
+    });
+
     it('keeps an event it does not know', async () => {
       expect(await plex({ event: 'some.other', Metadata: { title: 'Thing' } })).toMatchObject({
         event: 'some-other',
@@ -121,6 +144,16 @@ describe('Plex and SABnzbd adapters', () => {
     });
 
     it.each([
+      ['download-failed', 'download-failed', 'error', 'Download Failed'],
+      ['nzb-added-to-queue', 'nzb-added-to-queue', 'debug', 'NZB added to queue'],
+      ['post-processing', 'post-processing', 'debug', 'Post-processing'],
+      ['update-available', 'update-available', 'info', 'Update Available!'],
+      ['started', 'notification', 'info', 'SABnzbd'],
+    ])('maps %s', async (name, event, severity, title) => {
+      expect(await run('sabnzbd', fixture(`sabnzbd/${name}`))).toMatchObject({ event, severity, title });
+    });
+
+    it.each([
       ['warning', 'warning'],
       ['failure', 'error'],
       ['other', 'info'],
@@ -145,6 +178,14 @@ describe('multipart bodies', () => {
     expect(JSON.parse(body.payload!)).toEqual({ event: 'x', apiKey: REDACTED });
     expect(body).not.toHaveProperty('thumb');
   });
+
+  it.each(['multipart/mixed; boundary=x', 'Multipart/Related', 'multipart/form-datax; boundary=x'])(
+    'stores nothing of a %s body',
+    (type) => {
+      const raw = '--x\r\nContent-Type: application/json\r\n\r\n{"apiKey":"k1"}\r\n--x--';
+      expect(redact.body(raw, type)).toBe(UNREADABLE_MULTIPART);
+    },
+  );
 
   it('masks JSON inside a URL-encoded field', () => {
     const raw = new URLSearchParams({ payload: '{"apiKey":"k1","a":1}' }).toString();

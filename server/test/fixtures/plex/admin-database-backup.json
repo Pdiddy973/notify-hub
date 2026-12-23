@@ -1,0 +1,14 @@
+{
+  "event": "admin.database.backup",
+  "user": true,
+  "owner": true,
+  "Account": {
+    "id": 1000001,
+    "thumb": "https://plex.tv/users/0000000000000000/avatar?c=1",
+    "title": "viewer"
+  },
+  "Server": {
+    "title": "Plex",
+    "uuid": "0000000000000000000000000000000000000000"
+  }
+}

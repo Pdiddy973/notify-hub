@@ -1,0 +1,9 @@
+{
+  "title": "Undelivered Mail Returned to Sender",
+  "message": "This is the mail system at host pve.example.com.\n\nI'm sorry to have to inform you that your message could not\nbe delivered to one or more recipients. It's attached below.\n\n<admin@example.com>: host mail.example.com[203.0.113.20] said: 550 5.7.1\n    Service unavailable\n",
+  "severity": "unknown",
+  "fields": {
+    "hostname": "pve",
+    "type": "system-mail"
+  }
+}

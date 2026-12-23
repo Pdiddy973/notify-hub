@@ -1,0 +1,112 @@
+{
+  "event": "library.new",
+  "user": true,
+  "owner": true,
+  "Account": {
+    "id": 1000001,
+    "thumb": "https://plex.tv/users/0000000000000000/avatar?c=1",
+    "title": "viewer"
+  },
+  "Server": {
+    "title": "Plex",
+    "uuid": "0000000000000000000000000000000000000000"
+  },
+  "Metadata": {
+    "librarySectionType": "show",
+    "ratingKey": "19773",
+    "key": "/library/metadata/19773/children",
+    "guid": "plex://show/5d9c09154eefaa001f5e7cd2",
+    "slug": "the-lord-of-the-rings-the-rings-of-power",
+    "studio": "Amazon Studios",
+    "type": "show",
+    "title": "The Lord of the Rings: The Rings of Power",
+    "titleSort": "Lord of the Rings: The Rings of Power",
+    "librarySectionTitle": "TV Shows",
+    "librarySectionID": 2,
+    "librarySectionKey": "/library/sections/2",
+    "contentRating": "TV-14",
+    "contentRatingAge": 12,
+    "summary": "Epic drama set thousands of years before the events of J.R.R. Tolkien's 'The Hobbit' and 'The Lord of the Rings' follows an ensemble cast of characters, both familiar and new, as they confront the long-feared re-emergence of evil to Middle-earth.",
+    "index": 1,
+    "audienceRating": 7.2,
+    "year": 2022,
+    "tagline": "Evil reveals itself.",
+    "thumb": "/library/metadata/19773/thumb/1795520932",
+    "art": "/library/metadata/19773/art/1795520932",
+    "theme": "/library/metadata/19773/theme/1795520932",
+    "duration": 3600000,
+    "originallyAvailableAt": "2022-09-01",
+    "leafCount": 24,
+    "viewedLeafCount": 0,
+    "childCount": 3,
+    "addedAt": 1793561046,
+    "updatedAt": 1795520932,
+    "audienceRatingImage": "themoviedb://image.rating",
+    "primaryExtraKey": "/library/metadata/19783",
+    "Image": [
+      {
+        "alt": "The Lord of the Rings: The Rings of Power",
+        "type": "coverPoster",
+        "url": "/library/metadata/19773/thumb/1795520932"
+      },
+      {
+        "alt": "The Lord of the Rings: The Rings of Power",
+        "type": "background",
+        "url": "/library/metadata/19773/art/1795520932"
+      },
+      {
+        "alt": "The Lord of the Rings: The Rings of Power",
+        "type": "clearLogo",
+        "url": "/library/metadata/19773/clearLogo/1795520932"
+      },
+      {
+        "alt": "The Lord of the Rings: The Rings of Power",
+        "type": "backgroundSquare",
+        "url": "/library/metadata/19773/squareArt/1795520932"
+      }
+    ],
+    "Genre": [
+      {
+        "id": 518,
+        "filter": "genre=518",
+        "tag": "Drama"
+      },
+      {
+        "id": 1371,
+        "filter": "genre=1371",
+        "tag": "Fantasy"
+      },
+      {
+        "id": 59,
+        "filter": "genre=59",
+        "tag": "Action"
+      },
+      {
+        "id": 146,
+        "filter": "genre=146",
+        "tag": "Adventure"
+      },
+      {
+        "id": 51137,
+        "filter": "genre=51137",
+        "tag": "Sci-Fi & Fantasy"
+      },
+      {
+        "id": 145,
+        "filter": "genre=145",
+        "tag": "Mystery"
+      }
+    ],
+    "Guid": [
+      {
+        "id": "imdb://tt7631058"
+      },
+      {
+        "id": "tmdb://84773"
+      },
+      {
+        "id": "tvdb://367506"
+      }
+    ]
+  }
+}

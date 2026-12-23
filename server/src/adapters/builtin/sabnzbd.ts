@@ -1,18 +1,13 @@
 import type { AdapterDefinition } from '../definition.js';
-import { obj, optional, text } from './_arr.js';
+import { obj, optional, slug, text } from './_arr.js';
 
 // Apprise notification types.
 const SEVERITY = { info: 'info', success: 'success', warning: 'warning', failure: 'error' } as const;
 
 const isType = (value: string): value is keyof typeof SEVERITY => Object.hasOwn(SEVERITY, value);
 
-// Download Completed becomes download-completed.
-const slug = (value: string) =>
-  value
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 60);
+// Steps of every download, kept out of the way of its result.
+const STEPS = ['nzb-added-to-queue', 'post-processing'];
 
 // Reads the JSON that SABnzbd sends through Apprise's json:// target.
 export default {
@@ -40,12 +35,21 @@ export default {
         },
       ];
     }
-    return [{ event: slug(title) || 'notification', severity, title, ...optional('body', message) }];
+    const event = slug(title) || 'notification';
+    return [
+      {
+        event,
+        severity: severity === 'info' && STEPS.includes(event) ? 'debug' : severity,
+        title,
+        ...optional('body', message),
+      },
+    ];
   },
   help:
     'In SABnzbd, open Config, Notifications, and turn on Apprise. Paste the webhook URL from this page as ' +
     'the Apprise URL with http:// changed to json://, tick the notifications you want, save, and press ' +
-    'the test button. Event names: download-completed, queue-finished, and the notification title in ' +
+    'the test button. Event names: download-completed, download-failed, queue-finished, update-available, nzb-added-to-queue and ' +
+    'post-processing (both debug), notification (started or shutting down), and the notification title in ' +
     'lowercase with dashes for anything else.',
   samples: [
     {

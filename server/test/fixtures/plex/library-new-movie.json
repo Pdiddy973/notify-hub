@@ -1,0 +1,101 @@
+{
+  "event": "library.new",
+  "user": true,
+  "owner": true,
+  "Account": {
+    "id": 1000001,
+    "thumb": "https://plex.tv/users/0000000000000000/avatar?c=1",
+    "title": "viewer"
+  },
+  "Server": {
+    "title": "Plex",
+    "uuid": "0000000000000000000000000000000000000000"
+  },
+  "Metadata": {
+    "librarySectionType": "movie",
+    "ratingKey": "24675",
+    "key": "/library/metadata/24675",
+    "guid": "plex://movie/653a874258cbd06c8afa9499",
+    "slug": "wicker-2026",
+    "studio": "Topic Studios",
+    "type": "movie",
+    "title": "Wicker",
+    "librarySectionTitle": "Movies",
+    "librarySectionID": 1,
+    "librarySectionKey": "/library/sections/1",
+    "contentRating": "R",
+    "contentRatingAge": 15,
+    "summary": "An ostracized fisherwoman commissions the local basketmaker to weave her a husband, but when her wicker creation proves unexpectedly extraordinary, his presence ignites jealousy and upheaval that threatens their quiet village.",
+    "audienceRating": 7.4,
+    "year": 2026,
+    "tagline": "Marriage material.",
+    "thumb": "/library/metadata/24675/thumb/1795495497",
+    "art": "/library/metadata/24675/art/1795495497",
+    "duration": 6300000,
+    "originallyAvailableAt": "2026-10-23",
+    "addedAt": 1795495496,
+    "updatedAt": 1795495497,
+    "audienceRatingImage": "imdb://image.rating",
+    "chapterSource": "media",
+    "primaryExtraKey": "/library/metadata/24676",
+    "Image": [
+      {
+        "alt": "Wicker",
+        "type": "coverPoster",
+        "url": "/library/metadata/24675/thumb/1795495497"
+      },
+      {
+        "alt": "Wicker",
+        "type": "background",
+        "url": "/library/metadata/24675/art/1795495497"
+      },
+      {
+        "alt": "Wicker",
+        "type": "clearLogo",
+        "url": "/library/metadata/24675/clearLogo/1795495497"
+      },
+      {
+        "alt": "Wicker",
+        "type": "backgroundSquare",
+        "url": "/library/metadata/24675/squareArt/1795495497"
+      }
+    ],
+    "Genre": [
+      {
+        "id": 284,
+        "filter": "genre=284",
+        "tag": "Comedy",
+        "count": 380
+      },
+      {
+        "id": 518,
+        "filter": "genre=518",
+        "tag": "Drama",
+        "count": 360
+      },
+      {
+        "id": 1371,
+        "filter": "genre=1371",
+        "tag": "Fantasy",
+        "count": 294
+      },
+      {
+        "id": 996,
+        "filter": "genre=996",
+        "tag": "Romance",
+        "count": 128
+      }
+    ],
+    "Guid": [
+      {
+        "id": "imdb://tt29611136"
+      },
+      {
+        "id": "tmdb://1195803"
+      },
+      {
+        "id": "tvdb://376442"
+      }
+    ]
+  }
+}

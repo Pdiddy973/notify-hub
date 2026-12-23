@@ -1,0 +1,176 @@
+{
+  "series": {
+    "id": 686,
+    "title": "Blade Runner 2099",
+    "titleSlug": "blade-runner-2099",
+    "path": "/data/TV-Shows/Blade Runner 2099 (2026) {imdb-tt18224594}",
+    "tvdbId": 424855,
+    "tvMazeId": 60458,
+    "tmdbId": 171802,
+    "imdbId": "tt18224594",
+    "type": "standard",
+    "year": 2026,
+    "genres": ["Mini-Series", "Science Fiction"],
+    "images": [
+      {
+        "coverType": "banner",
+        "url": "/MediaCover/686/banner.jpg?lastWrite=639311860719072510",
+        "remoteUrl": "https://artworks.thetvdb.com/banners/v4/series/424855/banners/6b05c36ceccfc.jpg"
+      },
+      {
+        "coverType": "poster",
+        "url": "/MediaCover/686/poster.jpg?lastWrite=639307146881177869",
+        "remoteUrl": "https://artworks.thetvdb.com/banners/v4/series/424855/posters/6aca6e02a975f.jpg"
+      },
+      {
+        "coverType": "fanart",
+        "url": "/MediaCover/686/fanart.jpg?lastWrite=639307146881417867",
+        "remoteUrl": "https://artworks.thetvdb.com/banners/v4/series/424855/backgrounds/6aca6f4c0bf01.jpg"
+      },
+      {
+        "coverType": "clearlogo",
+        "url": "/MediaCover/686/clearlogo.png?lastWrite=639307146881577865",
+        "remoteUrl": "https://artworks.thetvdb.com/banners/v4/series/424855/clearlogo/6af3f1c11b709.png"
+      }
+    ],
+    "tags": [],
+    "originalLanguage": {
+      "id": 1,
+      "name": "English"
+    }
+  },
+  "episodes": [
+    {
+      "id": 44086,
+      "episodeNumber": 1,
+      "seasonNumber": 1,
+      "title": "Hades",
+      "airDate": "2026-11-24",
+      "airDateUtc": "2026-11-25T02:00:00Z",
+      "seriesId": 686,
+      "tvdbId": 9351905
+    },
+    {
+      "id": 44087,
+      "episodeNumber": 2,
+      "seasonNumber": 1,
+      "title": "Birther of Worlds",
+      "airDate": "2026-11-24",
+      "airDateUtc": "2026-11-25T02:00:00Z",
+      "seriesId": 686,
+      "tvdbId": 11899501
+    },
+    {
+      "id": 44088,
+      "episodeNumber": 3,
+      "seasonNumber": 1,
+      "title": "Ho, Ho, Folks",
+      "airDate": "2026-11-24",
+      "airDateUtc": "2026-11-25T02:00:00Z",
+      "seriesId": 686,
+      "tvdbId": 11899502
+    }
+  ],
+  "downloadInfo": {
+    "quality": "WEBDL-1080p",
+    "qualityVersion": 1,
+    "title": "Blade.Runner.2099.S01.1080p.AMZN.WEB-DL.DDP5.1.Atmos.H.264-FLUX",
+    "size": 32104440010
+  },
+  "downloadClient": "SABnzbd",
+  "downloadClientType": "SABnzbd",
+  "downloadId": "00000000-0000-4000-8000-000000000001",
+  "downloadStatus": "Warning",
+  "downloadStatusMessages": [
+    {
+      "title": "One or more episodes expected in this release were not imported or missing from the release",
+      "messages": []
+    },
+    {
+      "title": "29b22ff475a1ce9bb0a604889f500223.mkv",
+      "messages": [
+        "Single episode file contains all episodes in seasons. Review file name or manually import",
+        "Not a Custom Format upgrade for existing episode file(s). New: [Season Pack, WEB Tier 01] (1710) do not improve on Existing: [AMZN, DD+ ATMOS, WEB Tier 01] (4775)"
+      ]
+    },
+    {
+      "title": "4307c2ca6b0c2dd2806a7b57c7c5f997.mkv",
+      "messages": [
+        "Single episode file contains all episodes in seasons. Review file name or manually import",
+        "Not a Custom Format upgrade for existing episode file(s). New: [Season Pack, WEB Tier 01] (1710) do not improve on Existing: [AMZN, DD+ ATMOS, WEB Tier 01] (4775)"
+      ]
+    },
+    {
+      "title": "686f67d4ef964f3fb8b0db3f099b7a13.mkv",
+      "messages": [
+        "Single episode file contains all episodes in seasons. Review file name or manually import",
+        "Not a Custom Format upgrade for existing episode file(s). New: [Season Pack, WEB Tier 01] (1710) do not improve on Existing: [AMZN, DD+ ATMOS, WEB Tier 01] (4775)"
+      ]
+    },
+    {
+      "title": "71bb36391ffa4f88d700b6c091e721b3.mkv",
+      "messages": [
+        "Single episode file contains all episodes in seasons. Review file name or manually import",
+        "Not a Custom Format upgrade for existing episode file(s). New: [Season Pack, WEB Tier 01] (1710) do not improve on Existing: [AMZN, DD+ ATMOS, WEB Tier 01] (4775)"
+      ]
+    },
+    {
+      "title": "76b27de2a2e989e5c921046ee2064bf3.mkv",
+      "messages": [
+        "Single episode file contains all episodes in seasons. Review file name or manually import",
+        "Not a Custom Format upgrade for existing episode file(s). New: [Season Pack, WEB Tier 01] (1710) do not improve on Existing: [AMZN, DD+ ATMOS, WEB Tier 01] (4775)"
+      ]
+    },
+    {
+      "title": "ace8f16bc08aeeadf07a0b927c9ce080.mkv",
+      "messages": [
+        "Single episode file contains all episodes in seasons. Review file name or manually import",
+        "Not a Custom Format upgrade for existing episode file(s). New: [Season Pack, WEB Tier 01] (1710) do not improve on Existing: [AMZN, DD+ ATMOS, WEB Tier 01] (4775)"
+      ]
+    },
+    {
+      "title": "d0603fb33c8c463f02fe368e00040a3f.mkv",
+      "messages": [
+        "Single episode file contains all episodes in seasons. Review file name or manually import",
+        "Not a Custom Format upgrade for existing episode file(s). New: [Season Pack, WEB Tier 01] (1710) do not improve on Existing: [AMZN, DD+ ATMOS, WEB Tier 01] (4775)"
+      ]
+    },
+    {
+      "title": "db130bd3378d2249eafb0291610bcecd.mkv",
+      "messages": [
+        "Single episode file contains all episodes in seasons. Review file name or manually import",
+        "Not a Custom Format upgrade for existing episode file(s). New: [Season Pack, WEB Tier 01] (1710) do not improve on Existing: [AMZN, DD+ ATMOS, WEB Tier 01] (4775)"
+      ]
+    }
+  ],
+  "customFormatInfo": {
+    "customFormats": [
+      {
+        "id": 36,
+        "name": "AMZN"
+      },
+      {
+        "id": 71,
+        "name": "DD+ ATMOS"
+      },
+      {
+        "id": 100,
+        "name": "Season Pack"
+      },
+      {
+        "id": 11,
+        "name": "WEB Tier 01"
+      }
+    ],
+    "customFormatScore": 0
+  },
+  "release": {
+    "releaseTitle": "Blade.Runner.2099.S01.1080p.AMZN.WEB-DL.DDP5.1.Atmos.H.264-FLUX",
+    "indexer": "Indexer A (Prowlarr)",
+    "size": 33709880281,
+    "releaseType": "seasonPack"
+  },
+  "eventType": "ManualInteractionRequired",
+  "instanceName": "Sonarr",
+  "applicationUrl": ""
+}

@@ -142,6 +142,8 @@ export function createRedactor(terms: string[] = defaultRedactTerms): Redactor {
           contentType,
         );
       }
+      // Other multipart kinds are not read, and may hold files and secrets.
+      if (/^\s*multipart\//i.test(contentType)) return UNREADABLE_MULTIPART;
       const type = contentType.split(';')[0]?.trim().toLowerCase() ?? '';
       const json = type === 'application/json' || type.endsWith('+json');
       const form = type === 'application/x-www-form-urlencoded';

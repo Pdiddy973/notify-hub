@@ -3,8 +3,10 @@ import {
   baseUrl,
   common,
   fields,
+  fileDeleted,
   fileFields,
   list,
+  manualInteraction,
   obj,
   optional,
   other,
@@ -76,6 +78,10 @@ function normalize(body: Json, config: Json): ArrMessage[] {
       ];
     case 'Rename':
       return [{ event: 'rename', severity: 'debug', title: `Renamed: ${name || 'movie'}`, ...media }];
+    case 'ManualInteractionRequired':
+      return [{ ...manualInteraction(body, name), ...media, ...key }];
+    case 'MovieFileDelete':
+      return [{ ...fileDeleted(body, name, obj(body.movieFile)), ...media }];
     default:
       return [other('Radarr', body, name)];
   }
