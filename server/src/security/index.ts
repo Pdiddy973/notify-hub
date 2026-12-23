@@ -83,6 +83,8 @@ export const defaultRedactTerms = [
 ];
 
 export interface Redactor {
+  // True when a field with this name is masked.
+  isSecret(name: string): boolean;
   headers(headers: Record<string, string>): Record<string, string>;
   // Masks matching fields in JSON and form bodies; other bodies are returned unchanged.
   body(raw: string, contentType: string): string;
@@ -107,6 +109,7 @@ export function createRedactor(terms: string[] = defaultRedactTerms): Redactor {
   };
 
   return {
+    isSecret,
     headers(headers) {
       return Object.fromEntries(
         Object.entries(headers).map(([key, value]) => [key, isSecret(key) ? REDACTED : value]),

@@ -338,6 +338,8 @@ command on the Sources page. Test with a mock server.
 
 - [ ] Export settings as files you can version and restore.
 
+Export and import as one YAML file, with a preview, are done. Left: the nightly export into a git folder.
+
 **Scope**
 
 - Export sources, routes, outputs, and non-secret settings as YAML files in a folder, with secrets replaced by named placeholders.

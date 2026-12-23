@@ -210,7 +210,7 @@ export default {
 | `normalize` or `map` | Yes | `normalize({ body, headers, config, fetch })` returns an array of messages, or a promise of one. `map` is a declarative version with `{{body.x}}` placeholders |
 | `samples` | Yes | At least one `{ name, body, headers? }` |
 | `version` | No | Shown on the Adapters page |
-| `config` | No | Per-source fields, each `{ type: 'string' \| 'number' \| 'boolean', label, default?, help? }` |
+| `config` | No | Per-source fields, each `{ type: 'string' \| 'number' \| 'boolean', label, default?, help?, secret? }`. `secret: true` keeps the value out of settings exports |
 | `help` | No | Setup text on the source page |
 | `permissions` | No | Hosts the adapter may call, such as `['fetch:api.example.com']`; each is approved on the Adapters page |
 
@@ -287,7 +287,7 @@ Setup, monitoring, and every setting live in the web UI, and the log updates liv
 | Settings, General | Webhook address, body size limit, and message retention |
 | Settings, Discord | Bot connection, alert and fallback channels |
 | Settings, Security | Admin password and trusted proxies |
-| Settings, Backups | Back up now, the backup schedule and keep counts, download, restore, delete, and database compaction |
+| Settings, Backups | Back up now, the backup schedule and keep counts, download, restore, delete, database compaction, and settings export and import |
 | Settings, Updates | Running and latest version, release notes, Update now, roll back, automatic updates, and history |
 
 <details>
@@ -341,6 +341,20 @@ The hub backs up its database on a schedule and updates itself from this reposit
 - **What is in them:** everything except login sessions. Secrets stay encrypted with `APP_SECRET`, so a backup restored on another machine needs the same `/etc/notify-hub.env`.
 - **Restore:** takes a backup of the current database first, then restarts; the launcher swaps the file in while the hub is stopped. You log in again afterwards. A backup from a newer version is refused.
 - **Compact:** deleted messages leave free space in `hub.db`. Compact now moves data into that space in small steps and shrinks the file, after a manual backup; with the switch on, the hub also compacts after a scheduled backup when at least 25% and 10 MB are free. Webhooks keep arriving while it runs.
+
+</details>
+
+<details>
+<summary>Export and import settings</summary>
+
+**Settings, Backups, Export** downloads the settings, sources, and routing rules as one YAML file you can read, edit, and keep in version control. It is not a backup: messages are left out.
+
+- **Left out:** the bot token, webhook tokens, the admin login, mutes, adapter files and their permissions, and the choice of Discord server. Source options are written as `[redacted]` when the adapter marks them `secret` or does not declare them, when their name looks secret (such as `apiKey`), or when they are a URL with a login; importing the file on the same hub keeps their values. The file still holds addresses of your network, so check it before sharing.
+- **Preview first:** Import a file lists every change before anything happens. Back up and import then takes a backup and makes exactly those changes, all or none. If the hub changed since the preview, it asks you to preview again.
+- **Settings:** values in the file are set; anything missing from it stays as it is.
+- **Sources:** new ones are added with a new webhook URL, which you copy into the service. Existing ones are updated and keep their URL. Sources that are not in the file stay.
+- **Rules:** the file's list replaces every rule, since their order matters. An edited rule keeps its mute, and the preview warns when a mute would end. Leave `rules` out of the file to keep the hub's rules.
+- **Another Discord server:** channels are found by name when their id is unknown, and the preview warns about any that are missing.
 
 </details>
 
@@ -504,7 +518,7 @@ Planned next, with full designs in [PLAN.md](PLAN.md) and [TODO.md](TODO.md):
 - Remote access to the UI through a Cloudflare Tunnel
 - Self-checks with alerts, and automatic retries for failed deliveries
 - Adapters for Plex, SABnzbd, Proxmox, Uptime Kuma, and Dockhand, plus a health-check script
-- A formatting editor and settings export
+- A formatting editor
 
 ## License
 

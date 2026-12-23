@@ -23,7 +23,7 @@ export interface BackupRouteDeps {
 }
 
 // Turns backup and lock errors into API answers.
-async function answer<T>(run: () => Promise<T> | T): Promise<T> {
+export async function answerBackup<T>(run: () => Promise<T> | T): Promise<T> {
   try {
     return await run();
   } catch (error) {
@@ -58,7 +58,7 @@ export function registerBackupRoutes(api: FastifyInstance, { backups, settings, 
 
   api.post('/backups', async (request, reply) => {
     const { note } = parseWith(createBackupSchema, request.body);
-    const backup: BackupInfo = await answer(() => manager().backUpNow(note || undefined));
+    const backup: BackupInfo = await answerBackup(() => manager().backUpNow(note || undefined));
     return reply.code(201).send(backup);
   });
 
@@ -71,11 +71,13 @@ export function registerBackupRoutes(api: FastifyInstance, { backups, settings, 
     return next;
   });
 
-  api.post('/backups/compact', async (): Promise<CompactResult> => answer(() => manager().compactNow()));
+  api.post('/backups/compact', async (): Promise<CompactResult> =>
+    answerBackup(() => manager().compactNow()),
+  );
 
   api.get('/backups/:name/download', async (request, reply) => {
     const { name } = parseWith(backupParamsSchema, request.params);
-    const file = await answer(() => manager().service.filePath(name));
+    const file = await answerBackup(() => manager().service.filePath(name));
     request.log.info({ backup: name }, 'Backup downloaded');
     return reply
       .header('content-type', 'application/vnd.sqlite3')
@@ -86,14 +88,14 @@ export function registerBackupRoutes(api: FastifyInstance, { backups, settings, 
 
   api.post('/backups/:name/restore', async (request, reply) => {
     const { name } = parseWith(backupParamsSchema, request.params);
-    const started: RestoreStarted = await answer(() => manager().startRestore(name));
+    const started: RestoreStarted = await answerBackup(() => manager().startRestore(name));
     request.log.info({ backup: name }, 'Backup restore started');
     return reply.code(202).send(started);
   });
 
   api.delete('/backups/:name', async (request, reply) => {
     const { name } = parseWith(backupParamsSchema, request.params);
-    await answer(() => manager().remove(name));
+    await answerBackup(() => manager().remove(name));
     return reply.code(204).send();
   });
 }
