@@ -319,8 +319,9 @@ To reach the UI on a name of your own with a certificate your browsers trust, ru
 Settings, **Trusted proxies**, lists the addresses or ranges of reverse proxies and tunnels in front of the hub, such as Caddy, or `127.0.0.1` for `cloudflared` on the hub's LXC. It starts empty.
 
 - For a request that comes from one of these, the hub uses `X-Forwarded-For` for the client address, `X-Forwarded-Proto` for HTTPS, and `X-Forwarded-Host` for the same-origin check. Login blocks, webhook blocks, the Discarded log, and the hub log then name the real client.
-- Only the proxy that connected to the hub is trusted: the client address is the last entry of `X-Forwarded-For`, the one the proxy added, so an address a client puts in front is ignored.
-- List only proxies you run. Anything at a listed address can claim to be any client, and so dodge the login and webhook blocks.
+- Only the proxy that connected to the hub is trusted: the client address is the last entry of `X-Forwarded-For`. A listed proxy must add that entry itself, as Caddy and `cloudflared` do; one that passes the client's own header along lets the client choose its address. A forwarded value that is not an IP address is refused.
+- Failed logins are counted per client, with IPv6 clients counted per /64, and also per proxy: 20 failures through one proxy within 10 minutes block logins through it, so guesses spread over many addresses are still stopped.
+- List only proxies you run, as single addresses or ranges of at most /24 (IPv6 /64). Anything at a listed address can claim to be any client, and so dodge the per-client blocks.
 
 </details>
 

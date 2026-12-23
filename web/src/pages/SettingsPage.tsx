@@ -198,7 +198,9 @@ function ProxySection({ settings }: { settings: SettingsInfo }) {
             Addresses of reverse proxies or tunnels in front of the hub, such as Caddy, or 127.0.0.1 for
             cloudflared on this LXC. One per line. For requests from these, the hub uses the client address,
             HTTPS, and host name the proxy forwards, so login blocks and the Discarded log name the real
-            client. List only proxies you run: anything at these addresses can claim any client address.
+            client. List only proxies you run that add the client address themselves, as Caddy and cloudflared
+            do: anything at these addresses can claim any client address. Ranges can be at most /24 (IPv6
+            /64).
           </p>
         )}
         {save.error && !error && <ErrorBox>{save.error.message}</ErrorBox>}
