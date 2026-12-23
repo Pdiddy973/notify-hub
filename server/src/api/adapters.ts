@@ -10,8 +10,21 @@ import {
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { AdapterRegistry } from '../adapters/index.js';
+import { withTimeout } from '../adapters/build.js';
 import { renderEmbed } from '../core/index.js';
 import { ApiProblem, fieldProblem, parseWith } from './errors.js';
+
+// How long a request waits for the adapters to finish loading.
+export const ADAPTERS_WAIT_MS = 15_000;
+
+// Waits for the adapters, answering 503 in place of hanging when loading is stuck.
+export async function adaptersReady(adapters: AdapterRegistry, ms = ADAPTERS_WAIT_MS): Promise<void> {
+  try {
+    await withTimeout(adapters.ready, ms, 'Loading the adapters');
+  } catch {
+    throw new ApiProblem(503, 'The adapters are still loading; try again in a moment, or see the hub log');
+  }
+}
 
 export interface AdapterRouteDeps {
   adapters: AdapterRegistry;
@@ -24,14 +37,14 @@ export function registerAdapterRoutes(
 ) {
   const loaded = async (params: unknown) => {
     const { id } = parseWith(adapterParamsSchema, params);
-    await adapters.ready;
+    await adaptersReady(adapters);
     const adapter = adapters.get(id);
     if (!adapter) throw new ApiProblem(404, 'Adapter not found');
     return adapter;
   };
 
   api.get('/adapters', async (): Promise<AdapterList> => {
-    await adapters.ready;
+    await adaptersReady(adapters);
     return adapters.list();
   });
 

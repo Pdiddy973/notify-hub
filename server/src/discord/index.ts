@@ -39,11 +39,20 @@ export function createBot({ api, sender }: BotDeps): Bot {
     async deliverNext() {
       const job = await api.claimDelivery();
       if (!job) return false;
+      let messageId: string;
       try {
-        const { messageId } = await sender.send(job.channelId, job.embed, job.content);
-        await api.completeDelivery(job.deliveryId, messageId);
+        ({ messageId } = await sender.send(job.channelId, job.embed, job.content));
       } catch (error) {
         await api.failDelivery(job.deliveryId, error instanceof Error ? error.message : String(error));
+        return true;
+      }
+      // Discord has the message now, so a failed save is reported but never marks it failed.
+      try {
+        await api.completeDelivery(job.deliveryId, messageId);
+      } catch (error) {
+        throw new Error(`Delivery ${job.deliveryId} was sent as Discord message ${messageId} but not saved`, {
+          cause: error,
+        });
       }
       return true;
     },

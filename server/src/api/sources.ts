@@ -11,6 +11,7 @@ import type { AdapterRegistry } from '../adapters/index.js';
 import type { Database, SourceListing } from '../db/index.js';
 import type { Ingest } from '../ingest/index.js';
 import { generateToken } from '../security/index.js';
+import { adaptersReady } from './adapters.js';
 import { ApiProblem, parseWith } from './errors.js';
 
 // How long the token from before a rotation keeps working.
@@ -66,14 +67,14 @@ export function registerSourceRoutes(
   api.get('/sources', async (): Promise<SourceSummary[]> => db.listSources().map(summary));
 
   api.get('/sources/:id', async (request): Promise<SourceDetail> => {
-    await adapters.ready;
+    await adaptersReady(adapters);
     return detail(sourceId(request.params));
   });
 
   // The token is generated here and never accepted from the browser.
   api.post('/sources', async (request, reply) => {
     const { id, name, type } = parseWith(createSourceSchema, request.body);
-    await adapters.ready;
+    await adaptersReady(adapters);
     if (!adapters.get(type)) {
       throw new ApiProblem(400, 'Pick a type', [{ path: 'type', message: `There is no ${type} adapter` }]);
     }
@@ -123,7 +124,7 @@ export function registerSourceRoutes(
     if (!source) throw new ApiProblem(404, 'Source not found');
     if (!source.enabled)
       throw new ApiProblem(409, 'Turn the source on first; it discards webhooks while off');
-    await adapters.ready;
+    await adaptersReady(adapters);
     const adapter = adapters.get(source.type);
     const sample = adapter?.samples[0];
     if (!adapter || !sample) throw new ApiProblem(409, `The ${source.type} adapter has no sample to send`);

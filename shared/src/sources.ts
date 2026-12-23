@@ -2,13 +2,16 @@ import { z } from 'zod';
 
 // Reserved for messages the hub posts itself, such as alerts.
 export const HUB_SOURCE_ID = 'hub';
+// Reserved for the test source that the first-run setup creates.
+export const TEST_SOURCE_ID = 'test';
 
 // Source ids appear in webhook URLs, so they are short lowercase slugs.
 export const sourceIdSchema = z
   .string()
   .trim()
   .regex(/^[a-z0-9][a-z0-9-]{0,47}$/, 'Use up to 48 lowercase letters, numbers, and dashes')
-  .refine((id) => id !== HUB_SOURCE_ID, `"${HUB_SOURCE_ID}" is reserved for the hub itself`);
+  .refine((id) => id !== HUB_SOURCE_ID, `"${HUB_SOURCE_ID}" is reserved for the hub itself`)
+  .refine((id) => id !== TEST_SOURCE_ID, `"${TEST_SOURCE_ID}" is reserved for the setup test source`);
 
 // The :id path parameter of source routes; looser than sourceIdSchema so older ids still work.
 export const sourceParamsSchema = z.object({ id: z.string().min(1).max(64) });

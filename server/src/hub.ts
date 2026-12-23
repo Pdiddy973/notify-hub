@@ -166,8 +166,17 @@ export function createHub(deps: HubDeps): Hub {
     app.log.info({ ms: elapsed(started) }, 'Discord connection stopped');
   }
 
+  // Starts and stops run one at a time, so overlapping saves cannot leave a connection behind.
+  let discordTurn: Promise<void> = Promise.resolve();
+  function inDiscordTurn(run: () => Promise<void>): Promise<void> {
+    const job = discordTurn.then(run);
+    discordTurn = job.catch(() => {});
+    return job;
+  }
+
   // Connects with the saved token and guild, replacing any current connection.
-  async function startDiscord() {
+  async function connectNow() {
+    if (closing) return;
     await stopDiscord();
     const token = db.getSetting(settingKeys.discordToken);
     const guildId = db.getSetting(settingKeys.discordGuildId);
@@ -202,7 +211,7 @@ export function createHub(deps: HubDeps): Hub {
         ...(guildName ? { guildName } : {}),
       };
     },
-    restart: startDiscord,
+    restart: () => inDiscordTurn(connectNow),
     async syncChannels() {
       if (!connection) throw new Error('The bot is not connected');
       return connection.syncChannels();
@@ -225,7 +234,7 @@ export function createHub(deps: HubDeps): Hub {
     keepAliveMs,
     setupCode: deps.setupCode,
   });
-  void startDiscord().catch((err: unknown) => app.log.error({ err }, 'Discord start failed'));
+  void inDiscordTurn(connectNow).catch((err: unknown) => app.log.error({ err }, 'Discord start failed'));
 
   // Adding a source and opening a source page wait for the adapters, so a slow load shows up here.
   const loadStarted = performance.now();
@@ -267,7 +276,7 @@ export function createHub(deps: HubDeps): Hub {
       clearInterval(pruneTimer);
       clearTimeout(slowLoad);
       await step('web server', () => app.close());
-      await step('discord', stopDiscord);
+      await step('discord', () => inDiscordTurn(stopDiscord));
       await step('adapters', () => adapters.close());
     },
   };

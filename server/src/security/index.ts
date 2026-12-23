@@ -114,18 +114,21 @@ export function createRedactor(terms: string[] = defaultRedactTerms): Redactor {
     },
     body(raw, contentType) {
       const type = contentType.split(';')[0]?.trim().toLowerCase() ?? '';
-      if (type === 'application/json' || type.endsWith('+json')) {
+      const json = type === 'application/json' || type.endsWith('+json');
+      const form = type === 'application/x-www-form-urlencoded';
+      // curl -d sends JSON labeled as a form, so a form body that parses as JSON is treated as JSON.
+      if (json || form) {
         try {
           return JSON.stringify(redactValue(JSON.parse(raw)));
         } catch {
-          return raw;
+          if (json) return raw;
         }
       }
-      if (type === 'application/x-www-form-urlencoded') {
+      if (form) {
         const params = new URLSearchParams(raw);
-        for (const key of new Set(params.keys())) {
-          if (isSecret(key)) params.set(key, REDACTED);
-        }
+        const secret = [...new Set(params.keys())].filter(isSecret);
+        if (secret.length === 0) return raw;
+        for (const key of secret) params.set(key, REDACTED);
         return params.toString();
       }
       return raw;

@@ -97,12 +97,13 @@ describe('first-run Discord setup', () => {
     await vi.waitFor(() => expect(hub.send).toHaveBeenCalledWith(CHANNEL_ID, expect.anything(), undefined));
   });
 
-  it('keeps the test source token when setup is finished again', async () => {
+  it('refuses to finish setup again, so the test source and its rules stay as they are', async () => {
     hub = createTestHub();
     await request('POST', '/api/setup/finish', { channelId: CHANNEL_ID });
     const first = hub.db.getSource('test')!.token;
-    await request('POST', '/api/setup/finish', { channelId: CHANNEL_ID });
+    const again = await request('POST', '/api/setup/finish', { channelId: '333333333333333333' });
+    expect(again.statusCode).toBe(409);
     expect(hub.db.getSource('test')!.token).toBe(first);
-    expect(hub.db.listRoutes('test')).toHaveLength(1);
+    expect(hub.db.listRoutes('test')).toEqual([expect.objectContaining({ channelId: CHANNEL_ID })]);
   });
 });
