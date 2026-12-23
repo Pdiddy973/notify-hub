@@ -9,6 +9,7 @@ import {
 import type { FastifyInstance } from 'fastify';
 import type { SettingsStore } from '../core/settings.js';
 import { settingKeys, type Database } from '../db/index.js';
+import { rangeProblem } from '../ingest/guard.js';
 import { hashPassword, verifyPassword } from '../security/password.js';
 import type { Auth, LoginLimiter } from './auth.js';
 import { ApiProblem, fieldProblem, parseWith } from './errors.js';
@@ -36,7 +37,12 @@ export function registerSettingsRoutes(api: FastifyInstance, deps: SettingsRoute
   api.get('/settings', async (): Promise<SettingsInfo> => info());
 
   api.put('/settings', async (request): Promise<SettingsInfo> => {
-    settings.updateHub(parseWith(updateHubSettingsSchema, request.body));
+    const changes = parseWith(updateHubSettingsSchema, request.body);
+    changes.trustedProxies?.forEach((range, index) => {
+      const problem = rangeProblem(range);
+      if (problem) throw fieldProblem(`trustedProxies.${index}`, problem);
+    });
+    settings.updateHub(changes);
     return info();
   });
 

@@ -26,6 +26,8 @@ export interface ServerOptions {
   requestWatch?: RequestWatchOptions | false;
   // Serves HTTPS with HTTP/2, and HTTP/1.1 for older clients, instead of plain HTTP.
   tls?: TlsFiles;
+  // True for the address of a reverse proxy whose forwarded headers are believed.
+  isTrustedProxy?: (address: string) => boolean;
 }
 
 export { maskHookToken };
@@ -55,6 +57,7 @@ export function buildServer({
   webRoot,
   requestWatch = {},
   tls,
+  isTrustedProxy = () => false,
 }: ServerOptions = {}): FastifyInstance {
   // HTTP/2 sends every request of a tab over one connection, so the browser's limit of six
   // HTTP/1.1 connections per host cannot hold requests back.
@@ -73,6 +76,9 @@ export function buildServer({
           }
         : logger,
     bodyLimit: ADMIN_BODY_LIMIT,
+    // Only the proxy that connected to the hub is checked: request.ip is then the address
+    // it forwarded for, the last entry of X-Forwarded-For, which a client cannot forge.
+    trustProxy: (address: string, hop: number) => hop === 0 && isTrustedProxy(address),
     // Live log streams stay open; closing the server ends them.
     forceCloseConnections: true,
   };

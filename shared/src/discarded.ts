@@ -19,7 +19,7 @@ export const discardedQuerySchema = z.object({
 export type DiscardedQuery = z.input<typeof discardedQuerySchema>;
 
 // An IPv4 or IPv6 address with an optional prefix length; checked again on the server.
-const addressRangeSchema = z
+export const addressRangeSchema = z
   .string()
   .trim()
   .regex(/^[0-9a-fA-F:.]+(\/\d{1,3})?$/, 'Use an address or a range such as 192.168.1.0/24');

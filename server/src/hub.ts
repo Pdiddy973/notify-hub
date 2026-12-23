@@ -21,7 +21,13 @@ import {
   type DiscordConnection,
   type DiscordRest,
 } from './discord/index.js';
-import { createAddressBlocker, createIngest, createSpikeWatcher, GUARD_WINDOW_MS } from './ingest/index.js';
+import {
+  createAddressBlocker,
+  createAddressMatcher,
+  createIngest,
+  createSpikeWatcher,
+  GUARD_WINDOW_MS,
+} from './ingest/index.js';
 import { createQueue, createWorker, type Worker } from './queue/index.js';
 import { createRedactor, createSecretBox } from './security/index.js';
 import type { TlsFiles } from './security/tls.js';
@@ -178,7 +184,16 @@ export function createHub(deps: HubDeps): Hub {
   const lock = createMaintenanceLock();
   const schema = schemaVersion();
   const version = deps.version ?? '0.0.0';
+  // Rebuilt only when the list of trusted proxies changes.
+  let proxies: { key: string; matches: (address: string) => boolean } = { key: '', matches: () => false };
+  const isTrustedProxy = (address: string) => {
+    const ranges = settings.hub().trustedProxies;
+    const key = ranges.join(',');
+    if (key !== proxies.key) proxies = { key, matches: createAddressMatcher(ranges) };
+    return proxies.matches(address);
+  };
   const app = buildServer({
+    isTrustedProxy,
     logger,
     ingest,
     ingestBodyLimitBytes: bodyLimitBytes,

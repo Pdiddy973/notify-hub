@@ -32,6 +32,7 @@ describe('settings API', () => {
       version: '0.0.0',
       activeBodyLimitKb: 4,
       webhookPort: null,
+      trustedProxies: [],
     });
     const saved = await api('PUT', '/api/settings', { alertChannelId: ALERTS, bodyLimitKb: 2048 });
     expect(saved.json()).toMatchObject({

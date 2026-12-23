@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { passwordSchema, snowflakeSchema } from './api.js';
+import { addressRangeSchema } from './discarded.js';
 
 // An http(s) address without a trailing slash, such as http://192.168.1.20:8080.
 const baseUrlSchema = z
@@ -17,6 +18,8 @@ export const hubSettingsSchema = z.object({
   messageRetentionDays: z.number().int().min(1).max(3650),
   // Largest webhook body accepted; applies after a restart.
   bodyLimitKb: z.number().int().min(16).max(16_384),
+  // Reverse proxies whose X-Forwarded-For, -Proto, and -Host headers the hub believes.
+  trustedProxies: z.array(addressRangeSchema).max(20),
 });
 export type HubSettings = z.infer<typeof hubSettingsSchema>;
 
@@ -26,6 +29,7 @@ export const defaultHubSettings: HubSettings = {
   alertChannelId: null,
   messageRetentionDays: 30,
   bodyLimitKb: 1024,
+  trustedProxies: [],
 };
 
 export const updateHubSettingsSchema = hubSettingsSchema.partial();
