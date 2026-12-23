@@ -122,7 +122,7 @@ function AccountStep() {
   );
 }
 
-// Also used on the Settings page to change the bot token or server.
+// Also used in the Discord settings to change the bot token or server.
 export function DiscordStep({ onSaved }: { onSaved: () => void }) {
   const queryClient = useQueryClient();
   const [botToken, setBotToken] = useState('');

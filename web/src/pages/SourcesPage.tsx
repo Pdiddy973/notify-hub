@@ -224,7 +224,7 @@ function WebhookUrl({ source }: { source: SourceDetail }) {
         <Notice>
           This URL uses this computer's own address, which other machines cannot reach. Set the hub's LAN
           address under{' '}
-          <Link to="/settings" className="text-accent hover:underline">
+          <Link to="/settings/general" className="text-accent hover:underline">
             Settings, Webhook address
           </Link>
           .

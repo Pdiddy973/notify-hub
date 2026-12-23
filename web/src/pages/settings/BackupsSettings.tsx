@@ -7,24 +7,23 @@ import type {
   RestoreStarted,
 } from '@notify-hub/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState, type FormEvent, type ReactNode } from 'react';
-import { ScheduleEditor } from '../components/ScheduleEditor';
+import { useState, type FormEvent } from 'react';
+import { ScheduleEditor } from '../../components/ScheduleEditor';
 import {
   Badge,
   Button,
-  Card,
   ConfirmDialog,
   ErrorBox,
   Notice,
-  PageHeader,
   RestartOverlay,
   Spinner,
   TextField,
   Toggle,
-} from '../components/ui';
-import { api, ApiRequestError, errorMessage } from '../lib/api';
-import { formatBytes, formatFull, formatTime } from '../lib/format';
-import { keys, useBackups } from '../lib/queries';
+} from '../../components/ui';
+import { api, errorMessage } from '../../lib/api';
+import { formatBytes, formatFull, formatTime } from '../../lib/format';
+import { keys, useBackups } from '../../lib/queries';
+import { fieldErrors, Group, Groups } from './parts';
 
 const kindLabel: Record<BackupKind, string> = {
   scheduled: 'Scheduled',
@@ -32,15 +31,6 @@ const kindLabel: Record<BackupKind, string> = {
   'pre-update': 'Before update',
   'pre-restore': 'Before restore',
 };
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <Card className="space-y-4 p-4">
-      <h2 className="font-semibold text-white">{title}</h2>
-      {children}
-    </Card>
-  );
-}
 
 type Draft = Omit<Record<keyof BackupSettings, string>, 'scheduleEnabled' | 'compactAfterBackup'> & {
   scheduleEnabled: boolean;
@@ -58,14 +48,14 @@ const toDraft = (settings: BackupSettings): Draft => ({
   compactThresholdPercent: String(settings.compactThresholdPercent),
 });
 
-function SettingsCard({ data }: { data: BackupList }) {
+function ScheduleGroup({ data }: { data: BackupList }) {
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<Draft>(() => toDraft(data.settings));
   const save = useMutation({
     mutationFn: (body: BackupSettings) => api<BackupSettings>('/backups/settings', { method: 'PUT', body }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.backups }),
   });
-  const fields = save.error instanceof ApiRequestError ? save.error.fieldErrors() : {};
+  const fields = fieldErrors(save.error);
   const set = (key: keyof Draft) => (value: string | boolean) => {
     save.reset();
     setDraft((d) => ({ ...d, [key]: value }));
@@ -86,7 +76,10 @@ function SettingsCard({ data }: { data: BackupList }) {
   };
 
   return (
-    <Section title="Schedule and keep counts">
+    <Group
+      title="Schedule and keep counts"
+      description="Backups taken before a restore are kept until you delete them. The backup a pending update needs is never removed."
+    >
       <form onSubmit={submit} className="space-y-4">
         {save.error && !Object.keys(fields).length && <ErrorBox>{save.error.message}</ErrorBox>}
         <Toggle
@@ -132,10 +125,6 @@ function SettingsCard({ data }: { data: BackupList }) {
             hint="0 keeps them until you delete them."
           />
         </div>
-        <p className="text-xs text-muted">
-          Backups taken before a restore are kept until you delete them. The backup a pending update needs is
-          never removed.
-        </p>
         <Toggle
           label="Compact the database after a scheduled backup"
           checked={draft.compactAfterBackup}
@@ -160,11 +149,11 @@ function SettingsCard({ data }: { data: BackupList }) {
           {save.isSuccess && <span className="text-xs text-ok">Saved</span>}
         </div>
       </form>
-    </Section>
+    </Group>
   );
 }
 
-function DatabaseCard({ data }: { data: BackupList }) {
+function DatabaseGroup({ data }: { data: BackupList }) {
   const queryClient = useQueryClient();
   const [confirming, setConfirming] = useState(false);
   const compact = useMutation({
@@ -178,7 +167,10 @@ function DatabaseCard({ data }: { data: BackupList }) {
   const share = database.size > 0 ? Math.round((database.reclaimable / database.size) * 100) : 0;
 
   return (
-    <Section title="Database">
+    <Group
+      title="Database"
+      description="Old messages are deleted by the Message history setting, but the file keeps the freed space until it is compacted."
+    >
       <dl className="grid grid-cols-[10rem_1fr] gap-y-1 text-sm">
         <dt className="text-muted">Size</dt>
         <dd>{formatBytes(database.size)}</dd>
@@ -195,10 +187,6 @@ function DatabaseCard({ data }: { data: BackupList }) {
         <dt className="text-muted">Free disk space</dt>
         <dd>{formatBytes(data.disk.free)}</dd>
       </dl>
-      <p className="text-xs text-muted">
-        Old messages are deleted by the retention setting, but the file keeps the freed space until it is
-        compacted.
-      </p>
       {compact.isSuccess && (
         <p className="text-sm text-ok">
           Compacted from {formatBytes(compact.data.before)} to {formatBytes(compact.data.after)}.
@@ -228,7 +216,7 @@ function DatabaseCard({ data }: { data: BackupList }) {
           their answer a little later.
         </p>
       </ConfirmDialog>
-    </Section>
+    </Group>
   );
 }
 
@@ -243,7 +231,7 @@ function BackUpNow({ busy }: { busy?: string }) {
     },
   });
   return (
-    <Card className="p-4">
+    <div>
       <form
         className="flex flex-wrap items-end gap-3"
         onSubmit={(e) => {
@@ -271,7 +259,7 @@ function BackUpNow({ busy }: { busy?: string }) {
         </div>
       )}
       {create.isSuccess && <p className="mt-2 text-xs text-ok">Backup {create.data.name} created.</p>}
-    </Card>
+    </div>
   );
 }
 
@@ -297,7 +285,7 @@ function BackupTable({ data, onRestored }: { data: BackupList; onRestored: () =>
   const blocked = data.maintenance.restoreBlocked;
 
   return (
-    <Card className="overflow-x-auto">
+    <div className="overflow-x-auto rounded border border-line">
       {blocked && (
         <div className="p-3">
           <Notice>Restore is not available: {blocked}</Notice>
@@ -434,33 +422,59 @@ function BackupTable({ data, onRestored }: { data: BackupList; onRestored: () =>
           </p>
         )}
       </ConfirmDialog>
-    </Card>
+    </div>
   );
 }
 
-export function BackupsPage() {
+function ExportGroup() {
+  return (
+    <Group
+      title="Export and import"
+      description="Not active yet: export and import come in Phase 7. Exports will leave secrets out."
+    >
+      <div className="flex flex-wrap gap-2">
+        <Button variant="secondary" disabled>
+          Export settings
+        </Button>
+        <Button variant="secondary" disabled>
+          Import settings
+        </Button>
+      </div>
+    </Group>
+  );
+}
+
+export function BackupsSettings() {
   const backups = useBackups();
   const [restarting, setRestarting] = useState(false);
 
   return (
-    <div className="space-y-4">
-      <PageHeader title="Backups" />
-      {backups.isPending && <Spinner />}
-      {backups.error && <ErrorBox>{errorMessage(backups.error)}</ErrorBox>}
+    <>
+      {(backups.isPending || backups.error) && (
+        <div className="p-4 sm:p-6">
+          {backups.error ? <ErrorBox>{errorMessage(backups.error)}</ErrorBox> : <Spinner />}
+        </div>
+      )}
       {backups.data && (
-        <>
-          <p className="text-sm text-muted">
-            Backups are copies of the hub's database in the data folder&apos;s backups folder. Secrets in them
-            stay encrypted with this hub&apos;s APP_SECRET, so restoring one on another machine needs the same{' '}
-            <code className="text-xs">/etc/notify-hub.env</code>. Login sessions are left out.
-          </p>
-          <BackUpNow busy={backups.data.maintenance.busy} />
-          <BackupTable data={backups.data} onRestored={() => setRestarting(true)} />
-          <div className="grid gap-4 lg:grid-cols-2">
-            <SettingsCard data={backups.data} />
-            <DatabaseCard data={backups.data} />
-          </div>
-        </>
+        <Groups>
+          <Group
+            title="Backups"
+            wide
+            description={
+              <p>
+                Backups are copies of the hub's database in the data folder's backups folder. Secrets in them
+                stay encrypted with this hub's APP_SECRET, so restoring one on another machine needs the same{' '}
+                <code>/etc/notify-hub.env</code>. Login sessions are left out.
+              </p>
+            }
+          >
+            <BackUpNow busy={backups.data.maintenance.busy} />
+            <BackupTable data={backups.data} onRestored={() => setRestarting(true)} />
+          </Group>
+          <ScheduleGroup data={backups.data} />
+          <DatabaseGroup data={backups.data} />
+          <ExportGroup />
+        </Groups>
       )}
       {restarting && (
         <RestartOverlay
@@ -473,9 +487,9 @@ export function BackupsPage() {
             const data = (await response.json()) as BackupList;
             return data.maintenance.busy !== 'restart';
           }}
-          onDone={() => window.location.assign('/backups')}
+          onDone={() => window.location.assign('/settings/backups')}
         />
       )}
-    </div>
+    </>
   );
 }

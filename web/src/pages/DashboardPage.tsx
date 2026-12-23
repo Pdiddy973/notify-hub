@@ -79,7 +79,7 @@ export function DashboardPage() {
                       : 'Not set up'}
                 </span>
               }
-              to="/settings"
+              to="/settings/discord"
               tone={discord.data && !discord.data.connected ? 'bad' : undefined}
             />
           </div>

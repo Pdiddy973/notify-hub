@@ -7,39 +7,27 @@ import type {
   UpdateStatus,
 } from '@notify-hub/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState, type FormEvent, type ReactNode } from 'react';
-import { ScheduleEditor } from '../components/ScheduleEditor';
+import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router';
+import { ScheduleEditor } from '../../components/ScheduleEditor';
 import {
   Badge,
   Button,
-  Card,
   ChannelSelect,
   ConfirmDialog,
   ErrorBox,
   Notice,
-  PageHeader,
   RestartOverlay,
   SelectField,
   Spinner,
   TextField,
   Toggle,
-} from '../components/ui';
-import { api, ApiRequestError, errorMessage } from '../lib/api';
-import { formatFull, formatTime } from '../lib/format';
-import { keys, useChannels, useUpdates } from '../lib/queries';
-import { useStreamEvent } from '../lib/stream';
-
-function Section({ title, children, actions }: { title: string; children: ReactNode; actions?: ReactNode }) {
-  return (
-    <Card className="space-y-4 p-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 className="font-semibold text-white">{title}</h2>
-        {actions && <div className="ml-auto flex flex-wrap gap-2">{actions}</div>}
-      </div>
-      {children}
-    </Card>
-  );
-}
+} from '../../components/ui';
+import { api, errorMessage } from '../../lib/api';
+import { formatFull, formatTime } from '../../lib/format';
+import { keys, useChannels, useUpdates } from '../../lib/queries';
+import { useStreamEvent } from '../../lib/stream';
+import { fieldErrors, Group, Groups } from './parts';
 
 const stepLabel: Record<UpdateProgress['step'], string> = {
   download: 'Downloading',
@@ -146,7 +134,13 @@ function UpdateDialog({
   );
 }
 
-function ReleaseCard({ status, onRestart }: { status: UpdateStatus; onRestart: (restart: Restart) => void }) {
+function ReleaseGroup({
+  status,
+  onRestart,
+}: {
+  status: UpdateStatus;
+  onRestart: (restart: Restart) => void;
+}) {
   const queryClient = useQueryClient();
   const [confirming, setConfirming] = useState(false);
   const skip = useMutation({
@@ -157,17 +151,17 @@ function ReleaseCard({ status, onRestart }: { status: UpdateStatus; onRestart: (
   const release = status.available ?? status.latest;
   if (!release) {
     return (
-      <Section title="Latest release">
+      <Group title="Latest release">
         <p className="text-sm text-muted">
           {status.lastCheckedAt ? `${status.running} is the newest version.` : 'Not checked yet.'}
         </p>
-      </Section>
+      </Group>
     );
   }
   const shownIsLatest = release.version === status.latest?.version;
 
   return (
-    <Section
+    <Group
       title={`Version ${release.version}`}
       actions={
         <a
@@ -223,11 +217,11 @@ function ReleaseCard({ status, onRestart }: { status: UpdateStatus; onRestart: (
           }}
         />
       )}
-    </Section>
+    </Group>
   );
 }
 
-function RollbackCard({
+function RollbackGroup({
   status,
   onRestart,
 }: {
@@ -246,7 +240,7 @@ function RollbackCard({
   });
   if (!target) return null;
   return (
-    <Section title="Roll back">
+    <Group title="Roll back">
       <p className="text-sm">
         Go back to {target.version}, the version that ran before this one, and restore the backup taken before
         the update.
@@ -272,7 +266,7 @@ function RollbackCard({
         </p>
         <p>A backup of the database as it is now is taken first. The hub restarts, and you log in again.</p>
       </ConfirmDialog>
-    </Section>
+    </Group>
   );
 }
 
@@ -282,7 +276,7 @@ type Draft = Omit<UpdateSettings, 'timezone' | 'pinnedVersion' | 'notifyChannelI
   notifyChannelId: string;
 };
 
-function AutoUpdateCard({ status }: { status: UpdateStatus }) {
+function AutoUpdateGroup({ status }: { status: UpdateStatus }) {
   const queryClient = useQueryClient();
   const channels = useChannels();
   const [draft, setDraft] = useState<Draft>(() => ({
@@ -296,7 +290,7 @@ function AutoUpdateCard({ status }: { status: UpdateStatus }) {
       api<UpdateSettings>('/updates/settings', { method: 'PUT', body }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.updates }),
   });
-  const fields = save.error instanceof ApiRequestError ? save.error.fieldErrors() : {};
+  const fields = fieldErrors(save.error);
   const set =
     <K extends keyof Draft>(key: K) =>
     (value: Draft[K]) => {
@@ -320,7 +314,18 @@ function AutoUpdateCard({ status }: { status: UpdateStatus }) {
   };
 
   return (
-    <Section title="Automatic updates">
+    <Group
+      title="Automatic updates"
+      description={
+        <>
+          How many backups are kept is set under{' '}
+          <Link to="/settings/backups" className="text-accent hover:underline">
+            Backups
+          </Link>
+          .
+        </>
+      }
+    >
       <form onSubmit={submit} className="space-y-4">
         {save.error && !Object.keys(fields).length && <ErrorBox>{save.error.message}</ErrorBox>}
         <SelectField
@@ -395,7 +400,6 @@ function AutoUpdateCard({ status }: { status: UpdateStatus }) {
             </button>
           </p>
         )}
-        <p className="text-xs text-muted">How many backups are kept is set on the Backups page.</p>
         <div className="flex items-center gap-2">
           <Button type="submit" disabled={save.isPending}>
             Save
@@ -403,7 +407,7 @@ function AutoUpdateCard({ status }: { status: UpdateStatus }) {
           {save.isSuccess && <span className="text-xs text-ok">Saved</span>}
         </div>
       </form>
-    </Section>
+    </Group>
   );
 }
 
@@ -418,9 +422,8 @@ const statusTone: Record<HistoryEntry['status'], 'muted' | 'ok' | 'warn' | 'bad'
 
 function HistoryTable({ history }: { history: HistoryEntry[] }) {
   return (
-    <Card className="overflow-x-auto">
-      <h2 className="px-4 pt-4 font-semibold text-white">History</h2>
-      <table className="mt-2 w-full text-sm">
+    <div className="overflow-x-auto rounded border border-line">
+      <table className="w-full text-sm">
         <thead className="border-b border-line text-left text-xs tracking-wide text-muted uppercase">
           <tr>
             <th className="px-3 py-2 font-semibold">When</th>
@@ -460,7 +463,7 @@ function HistoryTable({ history }: { history: HistoryEntry[] }) {
           ))}
         </tbody>
       </table>
-    </Card>
+    </div>
   );
 }
 
@@ -479,7 +482,7 @@ function ResultBanner({ status }: { status: UpdateStatus }) {
   );
 }
 
-export function UpdatesPage() {
+export function UpdatesSettings() {
   const queryClient = useQueryClient();
   const progress = useUpdateProgress();
   const [restart, setRestart] = useState<Restart>();
@@ -492,19 +495,24 @@ export function UpdatesPage() {
   const shownProgress = progress ?? status?.progress;
 
   return (
-    <div className="space-y-4">
-      <PageHeader title="Updates">
-        <Button variant="secondary" onClick={() => check.mutate()} disabled={check.isPending}>
-          {check.isPending ? 'Checking…' : 'Check now'}
-        </Button>
-      </PageHeader>
-      {updates.isPending && <Spinner />}
-      {updates.error && <ErrorBox>{errorMessage(updates.error)}</ErrorBox>}
-      {check.error && <ErrorBox>{errorMessage(check.error)}</ErrorBox>}
+    <>
+      {(updates.isPending || updates.error) && (
+        <div className="p-4 sm:p-6">
+          {updates.error ? <ErrorBox>{errorMessage(updates.error)}</ErrorBox> : <Spinner />}
+        </div>
+      )}
       {status && (
-        <>
-          <ResultBanner status={status} />
-          <Card className="p-4">
+        <Groups>
+          <Group
+            title="Version"
+            actions={
+              <Button variant="secondary" onClick={() => check.mutate()} disabled={check.isPending}>
+                {check.isPending ? 'Checking…' : 'Check now'}
+              </Button>
+            }
+          >
+            <ResultBanner status={status} />
+            {check.error && <ErrorBox>{errorMessage(check.error)}</ErrorBox>}
             <dl className="grid grid-cols-[10rem_1fr] gap-y-1 text-sm">
               <dt className="text-muted">Running</dt>
               <dd>
@@ -542,16 +550,14 @@ export function UpdatesPage() {
                   : ''}
               </p>
             )}
-          </Card>
-          <div className="grid gap-4 lg:grid-cols-2">
-            <div className="space-y-4">
-              <ReleaseCard status={status} onRestart={setRestart} />
-              <RollbackCard status={status} onRestart={setRestart} />
-            </div>
-            <AutoUpdateCard status={status} />
-          </div>
-          <HistoryTable history={status.history} />
-        </>
+          </Group>
+          <ReleaseGroup status={status} onRestart={setRestart} />
+          <RollbackGroup status={status} onRestart={setRestart} />
+          <AutoUpdateGroup status={status} />
+          <Group title="History" wide>
+            <HistoryTable history={status.history} />
+          </Group>
+        </Groups>
       )}
       {restart && (
         <RestartOverlay
@@ -569,9 +575,9 @@ export function UpdatesPage() {
               Boolean(data.lastResult && ['rolled-back', 'failed'].includes(data.lastResult.status))
             );
           }}
-          onDone={() => window.location.assign('/updates')}
+          onDone={() => window.location.assign('/settings/updates')}
         />
       )}
-    </div>
+    </>
   );
 }

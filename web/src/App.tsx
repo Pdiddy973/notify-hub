@@ -1,7 +1,6 @@
 import { createBrowserRouter, Navigate, RouterProvider } from 'react-router';
 import { RequireSession } from './components/Layout';
 import { AdaptersPage } from './pages/AdaptersPage';
-import { BackupsPage } from './pages/BackupsPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { DiscardedPage } from './pages/DiscardedPage';
 import { LogPage } from './pages/LogPage';
@@ -11,7 +10,11 @@ import { RoutingPage } from './pages/RoutingPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SetupPage } from './pages/SetupPage';
 import { SourcesPage } from './pages/SourcesPage';
-import { UpdatesPage } from './pages/UpdatesPage';
+import { BackupsSettings } from './pages/settings/BackupsSettings';
+import { DiscordSettings } from './pages/settings/DiscordSettings';
+import { GeneralSettings } from './pages/settings/GeneralSettings';
+import { SecuritySettings } from './pages/settings/SecuritySettings';
+import { UpdatesSettings } from './pages/settings/UpdatesSettings';
 
 const router = createBrowserRouter([
   { path: '/setup', element: <SetupPage /> },
@@ -27,9 +30,21 @@ const router = createBrowserRouter([
       { path: '/discarded', element: <DiscardedPage /> },
       { path: '/muted', element: <MutedPage /> },
       { path: '/adapters', element: <AdaptersPage /> },
-      { path: '/backups', element: <BackupsPage /> },
-      { path: '/updates', element: <UpdatesPage /> },
-      { path: '/settings', element: <SettingsPage /> },
+      { path: '/backups', element: <Navigate to="/settings/backups" replace /> },
+      { path: '/updates', element: <Navigate to="/settings/updates" replace /> },
+      {
+        path: '/settings',
+        element: <SettingsPage />,
+        children: [
+          { index: true, element: <Navigate to="general" replace /> },
+          { path: 'general', element: <GeneralSettings /> },
+          { path: 'discord', element: <DiscordSettings /> },
+          { path: 'security', element: <SecuritySettings /> },
+          { path: 'backups', element: <BackupsSettings /> },
+          { path: 'updates', element: <UpdatesSettings /> },
+          { path: '*', element: <Navigate to="/settings/general" replace /> },
+        ],
+      },
       { path: '*', element: <Navigate to="/dashboard" replace /> },
     ],
   },

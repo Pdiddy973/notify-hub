@@ -18,7 +18,7 @@ const USER_AGENT = 'notify-hub-updater';
 
 export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
 
-// Why a request to GitHub failed, worded for the Updates page.
+// Why a request to GitHub failed, worded for the Updates settings.
 export class GitHubProblem extends Error {}
 
 // Fetches over https from the allowed hosts only, following redirects one hop at a time
