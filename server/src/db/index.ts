@@ -221,6 +221,9 @@ export interface Database {
   // Deliveries queued or being sent.
   queueDepth(): number;
   messageStats(since: string): MessageStats;
+  // Removes up to `limit` of the oldest messages received before the given time, with their
+  // deliveries; messages not yet routed, or with a delivery still queued or sending, are kept.
+  pruneMessages(before: string, limit: number): { messages: number; deliveries: number };
 
   // Adds to the sender's row, then removes the oldest rows beyond maxRows.
   recordDiscard(entry: DiscardEntry, options?: { maxRows?: number }): void;

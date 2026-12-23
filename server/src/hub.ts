@@ -37,7 +37,7 @@ export interface HubDeps {
   keepAliveMs?: number;
   // First-run setup code; generated and logged when not given.
   setupCode?: string;
-  // How often old discarded entries are removed.
+  // How often old messages and discarded entries are removed.
   pruneIntervalMs?: number;
   // Folder of your own adapter files; without it only built-in adapters load.
   adaptersDir?: string;
@@ -48,6 +48,9 @@ export interface HubDeps {
 }
 
 const elapsed = (started: number) => Math.round(performance.now() - started);
+const DAY_MS = 24 * 60 * 60 * 1000;
+// Messages removed per step of the retention job.
+const MESSAGE_PRUNE_BATCH = 500;
 
 export interface Hub {
   app: FastifyInstance;
@@ -130,12 +133,37 @@ export function createHub(deps: HubDeps): Hub {
     isHealthy: () => db.ping() && (connection?.isReady() ?? true),
   });
 
-  // Removes old discarded entries, ended mutes, and expired address blocks.
+  // Removes messages past the retention setting in batches, yielding between them.
+  let pruningMessages = false;
+  const pruneMessages = async () => {
+    if (pruningMessages) return;
+    pruningMessages = true;
+    try {
+      const { messageRetentionDays } = settings.hub();
+      const before = new Date(Date.now() - messageRetentionDays * DAY_MS).toISOString();
+      const removed = { messages: 0, deliveries: 0 };
+      while (!closing) {
+        const batch = db.pruneMessages(before, MESSAGE_PRUNE_BATCH);
+        removed.messages += batch.messages;
+        removed.deliveries += batch.deliveries;
+        if (batch.messages < MESSAGE_PRUNE_BATCH) break;
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      if (removed.messages > 0) app.log.info(removed, 'Pruned old messages');
+    } catch (err) {
+      app.log.error({ err }, 'Pruning messages failed');
+    } finally {
+      pruningMessages = false;
+    }
+  };
+
+  // Removes old messages and discarded entries, ended mutes, and expired address blocks.
   const prune = () => {
+    void pruneMessages();
     try {
       const now = new Date().toISOString();
       const { retentionDays, maxRows } = settings.discarded();
-      const before = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000).toISOString();
+      const before = new Date(Date.now() - retentionDays * DAY_MS).toISOString();
       const removed = db.pruneDiscarded(before, maxRows);
       if (removed > 0) app.log.info({ removed }, 'Pruned the discarded log');
       db.pruneMutes(now);

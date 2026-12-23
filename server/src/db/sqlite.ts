@@ -14,6 +14,8 @@ import {
   lte,
   max,
   ne,
+  notExists,
+  notInArray,
   or,
   sql,
   sum,
@@ -474,6 +476,44 @@ export function createSqliteDatabase({ orm }: SqliteHandle, secrets: SecretBox):
         unrouted: total('unrouted'),
         bySource: rows.map(({ sourceId, count }) => ({ sourceId, count })),
       };
+    },
+
+    pruneMessages(before, limit) {
+      const { messages, deliveries } = schema;
+      return orm.transaction((tx) => {
+        const ids = tx
+          .select({ id: messages.id })
+          .from(messages)
+          .where(
+            and(
+              lt(messages.receivedAt, before),
+              // Messages not yet routed have no deliveries but are still waiting to be processed.
+              notInArray(messages.status, ['received', 'normalized'] satisfies MessageStatus[]),
+              notExists(
+                tx
+                  .select({ id: deliveries.id })
+                  .from(deliveries)
+                  .where(
+                    and(
+                      eq(deliveries.messageId, messages.id),
+                      inArray(deliveries.status, ['queued', 'sending'] satisfies DeliveryStatus[]),
+                    ),
+                  ),
+              ),
+            ),
+          )
+          .orderBy(asc(messages.receivedAt))
+          .limit(limit)
+          .all()
+          .map((row) => row.id);
+        if (ids.length === 0) return { messages: 0, deliveries: 0 };
+        const removedDeliveries = tx
+          .delete(deliveries)
+          .where(inArray(deliveries.messageId, ids))
+          .run().changes;
+        const removedMessages = tx.delete(messages).where(inArray(messages.id, ids)).run().changes;
+        return { messages: removedMessages, deliveries: removedDeliveries };
+      });
     },
 
     recordDiscard(entry, { maxRows } = {}) {

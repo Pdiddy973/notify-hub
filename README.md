@@ -83,6 +83,8 @@ bash -c "$(curl -fsSL -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: appli
 
 Everything else is set in the web UI.
 
+Messages and their deliveries older than **Keep messages for** in Settings (default 30 days) are deleted once an hour; a message with a delivery still waiting to send is kept until it is sent.
+
 ```bash
 systemctl status notify-hub
 journalctl -u notify-hub -f
@@ -281,7 +283,7 @@ Setup, monitoring, and every setting live in the web UI, and the log updates liv
 | Muted | Active mutes |
 | Discarded | Rejected requests, blocked addresses, and their settings |
 | Adapters | Status, errors, samples, and network permissions |
-| Settings | Discord connection, alert and fallback channels, webhook address, body size limit, and password |
+| Settings | Discord connection, alert and fallback channels, webhook address, body size limit, message retention, and password |
 
 ---
 
@@ -428,7 +430,7 @@ Planned next, with full designs in [PLAN.md](PLAN.md) and [TODO.md](TODO.md):
 - Automatic updates from GitHub releases, with rollback
 - Self-checks with alerts, and automatic retries for failed deliveries
 - Adapters for Plex, SABnzbd, Proxmox, Uptime Kuma, and Dockhand, plus a health-check script
-- Message retention cleanup, a formatting editor, and settings export
+- A formatting editor and settings export
 
 ## License
 
