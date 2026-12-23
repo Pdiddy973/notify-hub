@@ -189,6 +189,7 @@ export function DiscardedPage() {
     limit: PAGE_SIZE,
   });
   const dashboard = useDashboard();
+  const filtered = Boolean(applied.source.trim() || applied.address.trim() || applied.reason);
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: keys.discarded });
     void queryClient.invalidateQueries({ queryKey: keys.dashboard });
@@ -211,7 +212,8 @@ export function DiscardedPage() {
       <PageHeader title="Discarded requests">
         <ConfirmButton
           onConfirm={() => clear.mutate()}
-          disabled={clear.isPending || !(data?.total || dashboard.data?.discarded)}
+          confirmLabel={filtered ? 'Click again to clear every entry' : undefined}
+          disabled={clear.isPending || !(data?.total || (!filtered && dashboard.data?.discarded))}
         >
           Clear the log
         </ConfirmButton>
