@@ -152,6 +152,67 @@ function WebhookSection({ settings }: { settings: SettingsInfo }) {
   );
 }
 
+function ProxySection({ settings }: { settings: SettingsInfo }) {
+  const save = useSaveSettings();
+  const saved = settings.trustedProxies.join('\n');
+  const [text, setText] = useState(saved);
+  useEffect(() => setText(saved), [saved]);
+  const error = Object.entries(fieldErrors(save.error)).find(([path]) =>
+    path.startsWith('trustedProxies'),
+  )?.[1];
+  const ranges = text
+    .split(/[\s,]+/)
+    .map((range) => range.trim())
+    .filter(Boolean);
+
+  return (
+    <Section title="Trusted proxies">
+      <form
+        className="space-y-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save.mutate({ trustedProxies: ranges });
+        }}
+      >
+        <label htmlFor="trusted-proxies" className="sr-only">
+          Trusted proxies
+        </label>
+        <textarea
+          id="trusted-proxies"
+          rows={3}
+          value={text}
+          onChange={(e) => {
+            save.reset();
+            setText(e.target.value);
+          }}
+          placeholder={'192.168.1.30\n127.0.0.1'}
+          spellCheck={false}
+          className={`w-full rounded border bg-page px-3 py-2 font-mono text-xs text-ink focus:border-accent focus:outline-none ${
+            error ? 'border-bad' : 'border-line'
+          }`}
+        />
+        {error ? (
+          <p className="text-sm text-bad">{error}</p>
+        ) : (
+          <p className="text-xs text-muted">
+            Addresses of reverse proxies or tunnels in front of the hub, such as Caddy, or 127.0.0.1 for
+            cloudflared on this LXC. One per line. For requests from these, the hub uses the client address,
+            HTTPS, and host name the proxy forwards, so login blocks and the Discarded log name the real
+            client. List only proxies you run: anything at these addresses can claim any client address.
+          </p>
+        )}
+        {save.error && !error && <ErrorBox>{save.error.message}</ErrorBox>}
+        <div className="flex items-center gap-2">
+          <Button type="submit" disabled={save.isPending || ranges.join('\n') === saved}>
+            Save
+          </Button>
+          {save.isSuccess && <span className="text-xs text-ok">Saved</span>}
+        </div>
+      </form>
+    </Section>
+  );
+}
+
 function LimitsSection({ settings }: { settings: SettingsInfo }) {
   const save = useSaveSettings();
   const [retention, setRetention] = useState(String(settings.messageRetentionDays));
@@ -301,6 +362,7 @@ export function SettingsPage() {
           <DiscordSection />
           <ChannelsSection settings={settings.data} />
           <WebhookSection settings={settings.data} />
+          <ProxySection settings={settings.data} />
           <LimitsSection settings={settings.data} />
           <PasswordSection />
           <BackupSection version={settings.data.version} />
