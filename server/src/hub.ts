@@ -43,7 +43,11 @@ export interface HubDeps {
   adaptersDir?: string;
   // Worker time and memory limits.
   adapterHost?: AdapterLoaderOptions['host'];
+  // A warning is logged when the adapters take longer than this to load.
+  adapterLoadWarnMs?: number;
 }
+
+const elapsed = (started: number) => Math.round(performance.now() - started);
 
 export interface Hub {
   app: FastifyInstance;
@@ -153,10 +157,13 @@ export function createHub(deps: HubDeps): Hub {
   const botApi = createBotApi({ db, queue });
 
   async function stopDiscord() {
+    if (!worker && !connection) return;
+    const started = performance.now();
     await worker?.stop();
     await connection?.destroy();
     worker = undefined;
     connection = undefined;
+    app.log.info({ ms: elapsed(started) }, 'Discord connection stopped');
   }
 
   // Connects with the saved token and guild, replacing any current connection.
@@ -168,6 +175,7 @@ export function createHub(deps: HubDeps): Hub {
       app.log.warn('Discord is not configured; messages stay queued until setup is finished');
       return;
     }
+    app.log.info({ guildId }, 'Discord connecting');
     const current = connect({ token, guildId, api: botApi, log: app.log });
     connection = current;
     const bot = createBot({ api: botApi, sender: current.sender });
@@ -217,7 +225,38 @@ export function createHub(deps: HubDeps): Hub {
     keepAliveMs,
     setupCode: deps.setupCode,
   });
-  void startDiscord();
+  void startDiscord().catch((err: unknown) => app.log.error({ err }, 'Discord start failed'));
+
+  // Adding a source and opening a source page wait for the adapters, so a slow load shows up here.
+  const loadStarted = performance.now();
+  const slowLoad = setTimeout(
+    () =>
+      app.log.warn({ ms: elapsed(loadStarted) }, 'Adapters are still loading; source pages wait for them'),
+    deps.adapterLoadWarnMs ?? 30_000,
+  );
+  slowLoad.unref();
+  void adapters.ready.then(
+    () => {
+      clearTimeout(slowLoad);
+      if (closing) return;
+      app.log.info({ ms: elapsed(loadStarted), adapters: adapters.list().adapters.length }, 'Adapters ready');
+    },
+    (err: unknown) => {
+      clearTimeout(slowLoad);
+      app.log.error({ err }, 'Adapters failed to load');
+    },
+  );
+
+  // Runs one shutdown step and logs how long it took.
+  async function step(name: string, run: () => Promise<void>) {
+    const started = performance.now();
+    try {
+      await run();
+      app.log.info({ step: name, ms: elapsed(started) }, 'Shutdown step done');
+    } catch (err) {
+      app.log.error({ err, step: name }, 'Shutdown step failed');
+    }
+  }
 
   return {
     app,
@@ -226,9 +265,10 @@ export function createHub(deps: HubDeps): Hub {
     async close() {
       closing = true;
       clearInterval(pruneTimer);
-      await app.close();
-      await stopDiscord();
-      await adapters.close();
+      clearTimeout(slowLoad);
+      await step('web server', () => app.close());
+      await step('discord', stopDiscord);
+      await step('adapters', () => adapters.close());
     },
   };
 }

@@ -2,6 +2,7 @@ import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { maskHookToken, watchRequests, type RequestWatchOptions } from './core/diagnostics.js';
 import { registerIngestRoutes, sendNotFound, type Ingest } from './ingest/index.js';
 
 export interface ServerOptions {
@@ -13,12 +14,11 @@ export interface ServerOptions {
   ingestBodyLimitBytes?: number;
   // Folder with the built web UI; not served when missing.
   webRoot?: string;
+  // Logs slow and stuck requests; false turns it off.
+  requestWatch?: RequestWatchOptions | false;
 }
 
-// Hides the token segment of webhook URLs in logs.
-export function maskHookToken(url: string): string {
-  return url.replace(/^(\/hook\/[^/?]+\/)[^/?]+/, '$1[redacted]');
-}
+export { maskHookToken };
 
 const securityHeaders = {
   'x-content-type-options': 'nosniff',
@@ -43,6 +43,7 @@ export function buildServer({
   ingest,
   ingestBodyLimitBytes = 1024 * 1024,
   webRoot,
+  requestWatch = {},
 }: ServerOptions = {}): FastifyInstance {
   const app = Fastify({
     logger:
@@ -62,6 +63,8 @@ export function buildServer({
     // Live log streams stay open; closing the server ends them.
     forceCloseConnections: true,
   });
+
+  if (requestWatch) watchRequests(app, { ignore: ['/api/stream'], ...requestWatch });
 
   app.addHook('onSend', async (_request, reply) => {
     for (const [name, value] of Object.entries(securityHeaders)) {
