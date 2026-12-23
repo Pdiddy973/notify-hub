@@ -74,7 +74,7 @@ export function createPipeline({ db, adapters, queue, settings }: PipelineDeps):
           adapter.onlyChanges !== undefined &&
           (source.onlyChanges ?? adapter.onlyChanges) &&
           stored.headers['user-agent'] !== TEST_USER_AGENT;
-        const body = parseBody(stored.rawPayload, adapter.parse);
+        const body = parseBody(stored.rawPayload, adapter.parse, stored.rawContentType);
         const outputs = await adapters.normalize(adapter.id, {
           body,
           headers: stored.headers,

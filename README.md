@@ -152,6 +152,8 @@ An adapter turns one service's request into standard messages. Each adapter is a
 | Sonarr | Settings, Connect, Webhook | Grab, import, upgrade, rename, health, test, and the rest under their own name |
 | Radarr | Settings, Connect, Webhook | Grab, import, upgrade, movie-added, rename, health, test |
 | Prowlarr | Settings, Notifications, Webhook | Grab, health, test |
+| Plex | Settings, Webhooks (needs Plex Pass) | Play, pause, resume, stop, watched, library-new, on deck, new device |
+| SABnzbd | Config, Notifications, Apprise, with the webhook URL's `http://` changed to `json://` | `download-completed`, `queue-finished`, and the rest under their title |
 | Health check | The script below, on each machine | `health-check`, posted only when a check's status changes |
 | Standard message | Any script or service that can send JSON | Whatever you send, in the format below |
 
@@ -241,7 +243,7 @@ export default {
 | Field | Required | Meaning |
 | --- | --- | --- |
 | `id`, `name` | Yes | Identifier and display name |
-| `parse` | Yes | `json`, `form`, or `text` |
+| `parse` | Yes | `json`, `form` (URL-encoded or multipart, without uploaded files), or `text` |
 | `normalize` or `map` | Yes | `normalize({ body, headers, config, fetch })` returns an array of messages, or a promise of one. `map` is a declarative version with `{{body.x}}` placeholders |
 | `samples` | Yes | At least one `{ name, body, headers? }` |
 | `version` | No | Shown on the Adapters page |
@@ -472,7 +474,7 @@ The hub holds your bot token and source tokens, so every admin action needs a lo
 | Web UI | HTTPS with a self-signed certificate; plain HTTP only redirects, apart from webhooks and `/health` |
 | Reverse proxies | Forwarded headers are believed only from addresses listed under Trusted proxies, and only one hop deep |
 | Secrets at rest | AES-256-GCM with a key from `APP_SECRET`; the bot token is never shown again after saving |
-| Stored payloads | Headers and fields named like authorization, cookie, password, secret, token, or API key are masked before storage |
+| Stored payloads | Headers and fields named like authorization, cookie, password, secret, token, or API key are masked before storage; uploaded files are not stored |
 | Service | Runs as the unprivileged `notifyhub` user with systemd hardening |
 | Backups and updates | Backups leave out login sessions and are served with `no-store`; updates download only from this repository's releases, over https from GitHub hosts, and must match the release checksum |
 
@@ -554,7 +556,7 @@ The admin API under `/api` serves the web UI and needs a login. Its routes are i
 Planned next, with full designs in [PLAN.md](PLAN.md) and [TODO.md](TODO.md):
 
 - Self-checks with alerts
-- Adapters for Plex, SABnzbd, Proxmox, and Uptime Kuma
+- Adapters for Proxmox and Uptime Kuma
 - A formatting editor
 
 ## License
