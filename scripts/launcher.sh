@@ -109,7 +109,7 @@ handle_update() {
   if [[ "$from" =~ $version_pattern ]]; then target="$(release_dir_for "$from")"; fi
   if [[ -z "$target" ]]; then
     log "the previous release $from is missing; staying on $to"
-    json_write "$update_result" "" status=rollback-failed "from=$from" "to=$to" \
+    json_write "$update_result" "$update_marker" status=rollback-failed attempts= \
       "reason=the previous release folder is missing" "finishedAt=$(now)"
     rm -f "$update_marker"
     return 0
@@ -124,7 +124,7 @@ handle_update() {
     restored="$backup"
     log "restored the database from $backup"
   fi
-  json_write "$update_result" "" status=rolled-back "from=$from" "to=$to" \
+  json_write "$update_result" "$update_marker" status=rolled-back attempts= \
     "restoredBackup=$restored" "finishedAt=$(now)"
   rm -f "$update_marker"
 }

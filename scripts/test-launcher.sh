@@ -97,6 +97,17 @@ test_rollback_without_previous_release() {
   expect_no_file "$work/data/update-pending.json" "marker removed after a failed rollback"
 }
 
+test_rollback_requested_from_the_ui() {
+  setup v1.1.0
+  printf '{"from":"1.0.0","to":"1.1.0","backup":"%s","attempts":2,"startedAt":"","trigger":"rollback"}' \
+    "$backup_name" >"$work/data/update-pending.json"
+  expect_eq "$(start)" 0 "first start after a requested rollback runs the old release"
+  expect_eq "$(readlink "$work/app/current")" releases/v1.0.0 "current after a requested rollback"
+  expect_eq "$(cat "$work/data/hub.db")" backup "database after a requested rollback"
+  expect_eq "$(json_field "$work/data/update-result.json" trigger)" rollback "result keeps the trigger"
+  expect_eq "$(json_field "$work/data/update-result.json" attempts)" "" "result drops the attempts"
+}
+
 test_good_update_is_not_rolled_back() {
   setup v1.0.0
   pending_update "\"backup\":\"$backup_name\","
@@ -142,7 +153,7 @@ test_both_markers_leave_the_database_alone() {
 }
 
 for test in test_rollback_with_backup test_rollback_without_backup test_rollback_without_previous_release \
-  test_good_update_is_not_rolled_back test_restore test_restore_refuses_other_paths \
+  test_rollback_requested_from_the_ui test_good_update_is_not_rolled_back test_restore test_restore_refuses_other_paths \
   test_both_markers_leave_the_database_alone; do
   before=$failures
   "$test"
