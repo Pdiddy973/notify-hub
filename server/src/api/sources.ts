@@ -12,7 +12,7 @@ import {
 } from '@notify-hub/shared';
 import type { FastifyInstance } from 'fastify';
 import type { AdapterRegistry } from '../adapters/index.js';
-import type { ConfigField } from '../adapters/definition.js';
+import { optionProblem, type ConfigField } from '../adapters/definition.js';
 import { describeError, readStored, renderEmbed } from '../core/index.js';
 import { TEST_USER_AGENT } from '../core/states.js';
 import { isOpenOption } from '../core/transfer.js';
@@ -43,18 +43,11 @@ function mergeOptions(
       delete merged[name];
       continue;
     }
-    const wanted = field.type === 'url' ? 'string' : field.type;
-    if (typeof value !== wanted) throw fieldProblem(`options.${name}`, `Enter a ${wanted}`);
-    if (field.type === 'url' && value !== '' && !isHttpUrl(String(value))) {
-      throw fieldProblem(`options.${name}`, 'Enter a full address, such as http://10.0.0.5:8989');
-    }
+    const problem = optionProblem(field, value);
+    if (problem) throw fieldProblem(`options.${name}`, problem);
     merged[name] = value;
   }
   return merged;
-}
-
-function isHttpUrl(value: string): boolean {
-  return /^https?:\/\//i.test(value) && URL.canParse(value);
 }
 
 export interface SourceRouteDeps {

@@ -92,6 +92,21 @@ export const adapterFileSchema = z
   });
 
 export type ConfigField = z.infer<typeof configFieldSchema>;
+
+// What is wrong with a value for an option, or undefined when it fits the field.
+export function optionProblem(field: ConfigField, value: unknown): string | undefined {
+  const wanted = field.type === 'url' ? 'string' : field.type;
+  if (typeof value !== wanted) return `Enter a ${wanted}`;
+  if (field.type === 'url' && value !== '' && !isHttpUrl(String(value))) {
+    return 'Enter a full address, such as http://10.0.0.5:8989';
+  }
+  return undefined;
+}
+
+function isHttpUrl(value: string): boolean {
+  return /^https?:\/\//i.test(value) && URL.canParse(value);
+}
+
 export type AdapterStyle = z.infer<typeof styleSchema>;
 export type AdapterSample = z.infer<typeof sampleSchema>;
 export type ParseFormat = 'json' | 'form' | 'text';

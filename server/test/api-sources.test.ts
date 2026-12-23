@@ -229,8 +229,13 @@ describe('sources API', () => {
       expect(hub.db.getSource('tv')?.config).toEqual({});
     });
 
-    it('never returns a value that may be secret, and does not log it', async () => {
-      const appUrl = 'http://admin:hidden-pass@10.0.0.5:8989';
+    it.each([
+      'http://admin:hidden-pass@10.0.0.5:8989',
+      'http://admin:my hidden-pass@10.0.0.5:8989',
+      'http:///admin:hidden-pass@10.0.0.5',
+      'http://\\admin:hidden-pass@10.0.0.5',
+      'http://admin:12/hidden-pass@10.0.0.5',
+    ])('never returns or logs a value that may be secret: %s', async (appUrl) => {
       const saved = await api('PATCH', url, { options: { appUrl } });
       expect(saved.statusCode).toBe(200);
       expect(await option()).toMatchObject({ hidden: true });

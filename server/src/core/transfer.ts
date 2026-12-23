@@ -17,7 +17,7 @@ import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { parseDocument, stringify } from 'yaml';
 import { settingKeys, type Channel, type Database, type Route } from '../db/index.js';
-import type { ConfigField } from '../adapters/definition.js';
+import { optionProblem, type ConfigField } from '../adapters/definition.js';
 import { createRedactor, defaultRedactTerms, generateToken } from '../security/index.js';
 import type { SettingsStore } from './settings.js';
 
@@ -36,10 +36,16 @@ export interface TransferDeps {
 // Wider than for payloads: hiding a harmless option costs less than exporting a key.
 const secretNames = createRedactor([...defaultRedactTerms, 'key', 'pass', 'auth', 'login', 'pin']);
 
-// True for a URL with a login or a secret-looking query parameter.
+// True for a URL that may hold a login, or that has a secret-looking query parameter. Any @
+// after the scheme counts, because URL parsing accepts logins in many malformed addresses.
 function hasUrlSecret(value: string): boolean {
-  if (/:\/\/[^/?#\s]*@/.test(value)) return true;
-  const query = value.split('?').slice(1).join('&');
+  if (/(:\/\/|https?:).*@/is.test(value)) return true;
+  // URL parsing ignores tabs and line breaks.
+  const query = value
+    .replace(/[\t\r\n]/g, '')
+    .split('?')
+    .slice(1)
+    .join('&');
   return [...new URLSearchParams(query).keys()].some((name) => secretNames.isSecret(name));
 }
 
@@ -154,7 +160,7 @@ export function exportSettings({ db, settings, adapterOptions }: TransferDeps): 
         enabled,
         ...(onlyChanges === undefined ? {} : { onlyChanges }),
         ...(remindMinutes === undefined ? {} : { remindMinutes }),
-        ...(minSeverity === undefined ? {} : { minSeverity }),
+        minSeverity: minSeverity ?? DEFAULT_MIN_SEVERITY,
         ...(Object.keys(config).length ? { config } : {}),
       };
     });
@@ -226,7 +232,8 @@ const show = (value: unknown): string => {
   return String(value);
 };
 
-// Posting settings a file leaves out while a source uses the default.
+// Posting settings of a source.
+const DEFAULT_MIN_SEVERITY: MinSeverity = 'debug';
 const postingFields = ['onlyChanges', 'remindMinutes', 'minSeverity'] as const;
 
 const ruleFields = [
@@ -315,6 +322,13 @@ export function planImport(file: ExportFile, { db, settings, adapterOptions }: T
       );
     }
     const oldConfig = db.getSource(source.id)?.config ?? {};
+    for (const [key, value] of Object.entries(source.config ?? {})) {
+      const field = options && Object.hasOwn(options, key) ? options[key] : undefined;
+      // A value the hub already has never blocks an import.
+      if (!field || value === SECRET_PLACEHOLDER || value === oldConfig[key]) continue;
+      const problem = optionProblem(field, value);
+      if (problem) issues.push({ path: `sources.${index}.config.${key}`, message: problem });
+    }
     const config: Record<string, unknown> = source.config ? {} : { ...oldConfig };
     for (const [key, value] of Object.entries(source.config ?? {})) {
       if (value !== SECRET_PLACEHOLDER) config[key] = value;
@@ -343,7 +357,11 @@ export function planImport(file: ExportFile, { db, settings, adapterOptions }: T
           { field: 'type', after: source.type },
           { field: 'enabled', after: show(source.enabled) },
           ...postingFields
-            .filter((field) => source[field] !== undefined)
+            .filter(
+              (field) =>
+                source[field] !== undefined &&
+                !(field === 'minSeverity' && source[field] === DEFAULT_MIN_SEVERITY),
+            )
             .map((field) => ({ field, after: show(source[field]) })),
           ...(Object.keys(config).length ? [{ field: 'config', after: masked(config) }] : []),
         ],
@@ -356,10 +374,11 @@ export function planImport(file: ExportFile, { db, settings, adapterOptions }: T
         }
       }
       for (const field of postingFields) {
-        if (source[field] === undefined || source[field] === before[field]) continue;
+        const old = field === 'minSeverity' ? (before[field] ?? DEFAULT_MIN_SEVERITY) : before[field];
+        if (source[field] === undefined || source[field] === old) continue;
         fields.push({
           field,
-          before: before[field] === undefined ? 'default' : show(before[field]),
+          before: old === undefined ? 'default' : show(old),
           after: show(source[field]),
         });
       }

@@ -377,7 +377,7 @@ function SourceOptions({
   options: SourceOption[];
   busy: boolean;
   errors: Record<string, string>;
-  onSave: (options: Record<string, OptionValue | null>) => void;
+  onSave: (options: Record<string, OptionValue | null>, onSaved?: () => void) => void;
 }) {
   const [edits, setEdits] = useState<Record<string, string>>({});
   const changed = options.filter(
@@ -385,20 +385,44 @@ function SourceOptions({
   );
   const save = (event: FormEvent) => {
     event.preventDefault();
+    const sent = Object.fromEntries(changed.map((option) => [option.name, edits[option.name]!]));
     onSave(
       Object.fromEntries(
         changed.map((option) => {
-          const text = edits[option.name]!.trim();
+          const text = sent[option.name]!.trim();
           return [option.name, text === '' ? null : option.type === 'number' ? Number(text) : text];
         }),
       ),
+      // Text typed while the save was running stays.
+      () =>
+        setEdits((now) =>
+          Object.fromEntries(Object.entries(now).filter(([option, text]) => sent[option] !== text)),
+        ),
     );
   };
   return (
     <form onSubmit={save} className="space-y-3">
       <div className="text-xs font-semibold tracking-wide text-muted uppercase">Options</div>
       {options.map((option) =>
-        option.type === 'boolean' ? (
+        option.type === 'boolean' && option.secret ? (
+          <div key={option.name} className="space-y-1">
+            <SelectField
+              label={option.label}
+              value=""
+              disabled={busy}
+              onChange={(e) =>
+                onSave({ [option.name]: e.target.value === 'clear' ? null : e.target.value === 'on' })
+              }
+              error={errors[`options.${option.name}`]}
+            >
+              <option value="">{option.hidden ? 'Saved, not shown' : 'Default'}</option>
+              <option value="on">On</option>
+              <option value="off">Off</option>
+              {option.hidden && <option value="clear">Clear</option>}
+            </SelectField>
+            {option.help && <p className="text-xs text-muted">{option.help}</p>}
+          </div>
+        ) : option.type === 'boolean' ? (
           <Toggle
             key={option.name}
             label={option.label}
@@ -513,12 +537,14 @@ const reminders = [
 function SourcePanel({ id, onClose, onDeleted }: { id: string; onClose: () => void; onDeleted: () => void }) {
   const source = useSource(id);
   const invalidate = useInvalidateSources();
+  const queryClient = useQueryClient();
   const [name, setName] = useState<string>();
 
   const update = useMutation({
     mutationFn: (body: UpdateSourceRequest) =>
       api<SourceDetail>(`/sources/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
-    onSuccess: (_data, body) => {
+    onSuccess: (saved, body) => {
+      queryClient.setQueryData(keys.source(id), saved);
       if (body.name !== undefined) setName(undefined);
       if (body.type !== undefined) test.reset();
       invalidate(id);
@@ -633,11 +659,11 @@ function SourcePanel({ id, onClose, onDeleted }: { id: string; onClose: () => vo
 
       {data.options.length > 0 && (
         <SourceOptions
-          key={JSON.stringify([data.type, data.options])}
+          key={`${data.id}/${data.type}`}
           options={data.options}
           busy={update.isPending}
           errors={updateErrors}
-          onSave={(options) => update.mutate({ options })}
+          onSave={(options, onSaved) => update.mutate({ options }, { onSuccess: onSaved })}
         />
       )}
 
