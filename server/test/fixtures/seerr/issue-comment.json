@@ -1,0 +1,36 @@
+{
+  "notification_type": "ISSUE_COMMENT",
+  "event": "New Comment on Subtitle Issue",
+  "subject": "FROM (2022)",
+  "message": "The subtitles are out of sync.",
+  "image": "https://image.tmdb.org/t/p/w600_and_h900_bestv2/poster.jpg",
+  "media": {
+    "media_type": "tv",
+    "imdb_id": "",
+    "tmdb_id": "5678",
+    "tvdb_id": "910",
+    "jellyfin_media_id": "",
+    "status": "AVAILABLE",
+    "status4k": "UNKNOWN"
+  },
+  "request": null,
+  "issue": {
+    "issue_id": "7",
+    "issue_type": "SUBTITLES",
+    "issue_status": "OPEN",
+    "reported_by_email": "user1@example.com",
+    "reported_by_username": "user1",
+    "reported_by_avatar": "/avatarproxy/user1",
+    "reported_by_settings_discord_id": "",
+    "reported_by_settings_telegram_chat_id": ""
+  },
+  "comment": {
+    "comment_message": "A new file is downloading.",
+    "commented_by_email": "user2@example.com",
+    "commented_by_username": "user2",
+    "commented_by_avatar": "/avatarproxy/user2",
+    "commented_by_settings_discord_id": "",
+    "commented_by_settings_telegram_chat_id": ""
+  },
+  "extra": []
+}

@@ -677,6 +677,7 @@ To publish a release later, publish it on GitHub's release page with a new versi
 * [x] Proxmox with a recommended body template
 * [x] TrueNAS alerts
 * [x] SABnzbd through Apprise
+* [x] Seerr requests and issues
 * [x] Health-check adapter with state tracking, the JSON contract, the README health-check section, and the notify-check.sh example script, plus a sample `curl` script
 
 - Done when: every service on your list sends through the hub.

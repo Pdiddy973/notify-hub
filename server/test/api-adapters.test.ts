@@ -40,6 +40,7 @@ describe('adapters API', () => {
       'proxmox',
       'radarr',
       'sabnzbd',
+      'seerr',
       'sonarr',
       'standard',
       'truenas',

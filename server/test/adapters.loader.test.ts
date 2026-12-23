@@ -254,6 +254,7 @@ describe('adapter loader', () => {
       { id: 'proxmox', status: 'ok', error: null },
       { id: 'radarr', status: 'ok', error: null },
       { id: 'sabnzbd', status: 'ok', error: null },
+      { id: 'seerr', status: 'ok', error: null },
       { id: 'sonarr', status: 'ok', error: null },
       { id: 'standard', status: 'ok', error: null },
       { id: 'truenas', status: 'ok', error: null },

@@ -1,0 +1,28 @@
+{
+  "notification_type": "MEDIA_PENDING",
+  "event": "New 4K Movie Request",
+  "subject": "The Dog Stars (2026)",
+  "message": "A pilot and his dog look for other survivors.",
+  "image": "https://image.tmdb.org/t/p/w600_and_h900_bestv2/poster.jpg",
+  "media": {
+    "media_type": "movie",
+    "imdb_id": "",
+    "tmdb_id": "1234",
+    "tvdb_id": "",
+    "jellyfin_media_id": "",
+    "status": "PENDING",
+    "status4k": "UNKNOWN"
+  },
+  "request": {
+    "request_id": "41",
+    "requested_by_email": "user1@example.com",
+    "requested_by_username": "user1",
+    "requested_by_avatar": "/avatarproxy/user1",
+    "requested_by_jellyfin_user_id": "",
+    "requested_by_settings_discord_id": "",
+    "requested_by_settings_telegram_chat_id": ""
+  },
+  "issue": null,
+  "comment": null,
+  "extra": []
+}
