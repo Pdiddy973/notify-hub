@@ -24,12 +24,16 @@ import {
 import { drizzle, type BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { HistoryEntry } from '@notify-hub/shared';
 import type { SecretBox } from '../security/index.js';
 import type {
   Database,
   Delivery,
   DeliveryStatus,
+  HistoryChanges,
   DiscardFilter,
   DiscardReason,
   DiscardRow,
@@ -42,6 +46,14 @@ import * as schema from './schema.js';
 
 const migrationsFolder = fileURLToPath(new URL('../../migrations', import.meta.url));
 
+// Number of migrations this release ships; a database migrated by it has the same number.
+export function schemaVersion(): number {
+  const journal = JSON.parse(readFileSync(join(migrationsFolder, 'meta', '_journal.json'), 'utf8')) as {
+    entries: unknown[];
+  };
+  return journal.entries.length;
+}
+
 export interface SqliteHandle {
   sqlite: BetterSqlite3.Database;
   orm: BetterSQLite3Database<typeof schema>;
@@ -50,12 +62,26 @@ export interface SqliteHandle {
 // Opens the database file (or ':memory:') and applies pending migrations.
 export function openSqlite(file: string): SqliteHandle {
   const sqlite = new BetterSqlite3(file);
+  // Takes effect at once on a new file; an existing file is converted below.
+  sqlite.pragma('auto_vacuum = INCREMENTAL');
   sqlite.pragma('journal_mode = WAL');
   sqlite.pragma('foreign_keys = ON');
   sqlite.pragma('busy_timeout = 5000');
   const orm = drizzle(sqlite, { schema });
   migrate(orm, { migrationsFolder });
+  useIncrementalVacuum(sqlite);
   return { sqlite, orm };
+}
+
+const AUTO_VACUUM_INCREMENTAL = 2;
+
+// Compaction frees pages in small steps, which needs incremental auto-vacuum. A file
+// made without it is rewritten once, before the hub starts serving.
+function useIncrementalVacuum(sqlite: BetterSqlite3.Database) {
+  if (sqlite.memory) return;
+  if (sqlite.pragma('auto_vacuum', { simple: true }) === AUTO_VACUUM_INCREMENTAL) return;
+  sqlite.exec('VACUUM');
+  sqlite.pragma('wal_checkpoint(TRUNCATE)');
 }
 
 const isoNow = () => new Date().toISOString();
@@ -85,6 +111,35 @@ export function createSqliteDatabase({ orm }: SqliteHandle, secrets: SecretBox):
   const toDelivery = (row: typeof schema.deliveries.$inferSelect): Delivery =>
     compact({ ...row, status: row.status as DeliveryStatus });
   const toMute = (row: typeof schema.mutes.$inferSelect): Mute => row;
+  const toHistory = (row: typeof schema.updates.$inferSelect): HistoryEntry =>
+    compact({
+      id: row.id,
+      action: row.action as HistoryEntry['action'],
+      status: row.status as HistoryEntry['status'],
+      startedAt: row.checkedAt,
+      finishedAt: row.finishedAt,
+      version: row.runningVersion,
+      trigger: row.trigger as HistoryEntry['trigger'] | null,
+      fromVersion: row.fromVersion,
+      toVersion: row.toVersion,
+      backup: row.backupPath,
+      result: row.result,
+      error: row.error,
+    });
+  // Maps history fields to their columns; absent fields are left out.
+  const historyColumns = (changes: HistoryChanges) =>
+    Object.fromEntries(
+      Object.entries({
+        status: changes.status,
+        finishedAt: changes.finishedAt,
+        trigger: changes.trigger,
+        fromVersion: changes.fromVersion,
+        toVersion: changes.toVersion,
+        backupPath: changes.backup,
+        result: changes.result,
+        error: changes.error,
+      }).filter(([, value]) => value !== undefined),
+    );
 
   const getRoute = (id: number) => orm.select().from(schema.routes).where(eq(schema.routes.id, id)).get();
 
@@ -703,6 +758,38 @@ export function createSqliteDatabase({ orm }: SqliteHandle, secrets: SecretBox):
         .set({ approvedPermissions: approved, updatedAt: isoNow() })
         .where(eq(schema.adapters.id, id))
         .run();
+    },
+
+    insertHistory({ action, version, startedAt, ...rest }) {
+      const row = orm
+        .insert(schema.updates)
+        .values({
+          action,
+          runningVersion: version,
+          checkedAt: startedAt ?? isoNow(),
+          status: rest.status,
+          ...historyColumns(rest),
+        })
+        .returning()
+        .get();
+      return toHistory(row);
+    },
+
+    updateHistory(id, changes) {
+      const values = historyColumns(changes);
+      if (Object.keys(values).length === 0) return;
+      orm.update(schema.updates).set(values).where(eq(schema.updates.id, id)).run();
+    },
+
+    listHistory({ action, limit = 50 } = {}) {
+      return orm
+        .select()
+        .from(schema.updates)
+        .where(action ? eq(schema.updates.action, action) : undefined)
+        .orderBy(desc(schema.updates.id))
+        .limit(limit)
+        .all()
+        .map(toHistory);
     },
   };
 }

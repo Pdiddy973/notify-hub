@@ -124,14 +124,27 @@ export const adapters = sqliteTable('adapters', {
   updatedAt: text('updated_at').notNull().default(now),
 });
 
+// History of updates, rollbacks, restores, compactions, and skipped scheduled runs.
 export const updates = sqliteTable('updates', {
   id: integer('id').primaryKey({ autoIncrement: true }),
+  // When the operation started.
   checkedAt: text('checked_at').notNull(),
   runningVersion: text('running_version').notNull(),
   latestVersion: text('latest_version'),
+  // Outcome: running, ok, failed, rolled-back, skipped, or cancelled.
   status: text('status').notNull(),
   appliedAt: text('applied_at'),
+  // One line describing the outcome.
   result: text('result'),
+  // update, rollback, restore, compact, or skip.
+  action: text('action').notNull().default('update'),
+  // manual, scheduled, or launcher.
+  trigger: text('trigger'),
+  fromVersion: text('from_version'),
+  toVersion: text('to_version'),
+  backupPath: text('backup_path'),
+  error: text('error'),
+  finishedAt: text('finished_at'),
 });
 
 export const healthEvents = sqliteTable(

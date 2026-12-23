@@ -18,7 +18,7 @@ import {
 } from '@notify-hub/shared';
 import type { FastifyInstance } from 'fastify';
 import type { AdapterRegistry } from '../adapters/index.js';
-import type { MessageEvents } from '../core/events.js';
+import type { MessageEvents, StatusEvents } from '../core/events.js';
 import type { Pipeline } from '../core/index.js';
 import type { SettingsStore } from '../core/settings.js';
 import { settingKeys, type Database } from '../db/index.js';
@@ -27,7 +27,9 @@ import type { AddressBlocker, Ingest } from '../ingest/index.js';
 import type { Queue } from '../queue/index.js';
 import { generateSetupCode, generateToken, setupCodesMatch } from '../security/index.js';
 import { hashPassword, verifyPassword } from '../security/password.js';
+import type { BackupManager } from '../backups/index.js';
 import { registerAdapterRoutes } from './adapters.js';
+import { registerBackupRoutes } from './backups.js';
 import { createAuth, createLoginLimiter } from './auth.js';
 import { registerDiscardedRoutes } from './discarded.js';
 import { ApiProblem, fieldProblem, parseWith } from './errors.js';
@@ -36,6 +38,8 @@ import { registerMuteRoutes } from './mutes.js';
 import { registerRoutingRoutes } from './routing.js';
 import { registerSettingsRoutes } from './settings.js';
 import { registerSourceRoutes } from './sources.js';
+import { registerUpdateRoutes } from './updates.js';
+import type { UpdateManager } from '../updates/index.js';
 import { openMessageStream } from './stream.js';
 
 declare module 'fastify' {
@@ -70,6 +74,12 @@ export interface AdminApiDeps {
   keepAliveMs?: number;
   // One-time code the first-run setup asks for; generated when not given.
   setupCode?: string;
+  backups?: BackupManager;
+  updates?: UpdateManager;
+  // Named events for the live stream, such as update progress.
+  status?: StatusEvents;
+  // Number of migrations the running release has.
+  schema: number;
 }
 
 export { TEST_SOURCE_ID };
@@ -262,6 +272,12 @@ export function registerAdminApi(app: FastifyInstance, deps: AdminApiDeps) {
       registerAdapterRoutes(api, { adapters });
       registerRoutingRoutes(api, { db, settings });
       registerMuteRoutes(api, { db });
+      registerBackupRoutes(api, {
+        ...(deps.backups ? { backups: deps.backups } : {}),
+        settings,
+        schema: deps.schema,
+      });
+      registerUpdateRoutes(api, { ...(deps.updates ? { updates: deps.updates } : {}), settings });
       registerDiscardedRoutes(api, { db, settings, blocker });
       registerSettingsRoutes(api, {
         db,
@@ -306,7 +322,12 @@ export function registerAdminApi(app: FastifyInstance, deps: AdminApiDeps) {
       });
 
       api.get('/stream', async (request, reply) => {
-        openMessageStream(request, reply, { db, events, keepAliveMs });
+        openMessageStream(request, reply, {
+          db,
+          events,
+          keepAliveMs,
+          ...(deps.status ? { status: deps.status } : {}),
+        });
       });
     },
     { prefix: '/api' },

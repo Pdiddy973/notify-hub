@@ -1,6 +1,7 @@
 import { createBrowserRouter, Navigate, RouterProvider } from 'react-router';
 import { RequireSession } from './components/Layout';
 import { AdaptersPage } from './pages/AdaptersPage';
+import { BackupsPage } from './pages/BackupsPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { DiscardedPage } from './pages/DiscardedPage';
 import { LogPage } from './pages/LogPage';
@@ -10,6 +11,7 @@ import { RoutingPage } from './pages/RoutingPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SetupPage } from './pages/SetupPage';
 import { SourcesPage } from './pages/SourcesPage';
+import { UpdatesPage } from './pages/UpdatesPage';
 
 const router = createBrowserRouter([
   { path: '/setup', element: <SetupPage /> },
@@ -25,6 +27,8 @@ const router = createBrowserRouter([
       { path: '/discarded', element: <DiscardedPage /> },
       { path: '/muted', element: <MutedPage /> },
       { path: '/adapters', element: <AdaptersPage /> },
+      { path: '/backups', element: <BackupsPage /> },
+      { path: '/updates', element: <UpdatesPage /> },
       { path: '/settings', element: <SettingsPage /> },
       { path: '*', element: <Navigate to="/dashboard" replace /> },
     ],

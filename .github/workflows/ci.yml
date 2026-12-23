@@ -23,3 +23,5 @@ jobs:
       - run: npm test
       - name: Lint shell scripts
         run: shellcheck scripts/*.sh
+      - name: Test the launcher's restore and rollback
+        run: bash scripts/test-launcher.sh

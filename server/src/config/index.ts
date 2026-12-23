@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { z } from 'zod';
+import { launcherVersion } from '../updates/markers.js';
 
 export type LogLevel = 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace' | 'silent';
 
@@ -13,6 +14,8 @@ export interface Config {
   // Holds hub.db, backups, and adapter files.
   dataDir: string;
   logLevel: LogLevel;
+  // Set by launcher.sh, not by the admin: the launcher's version, 1 when it sets none.
+  launcherVersion: number;
 }
 
 export const defaultConfig: Omit<Config, 'appSecret'> = {
@@ -20,6 +23,7 @@ export const defaultConfig: Omit<Config, 'appSecret'> = {
   tunnelPort: 8081,
   dataDir: '/var/lib/notify-hub',
   logLevel: 'info',
+  launcherVersion: 1,
 };
 
 const port = z.coerce.number().int().min(1).max(65535);
@@ -34,6 +38,7 @@ const envSchema = z.object({
   LOG_LEVEL: z
     .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
     .default(defaultConfig.logLevel),
+  NOTIFY_HUB_LAUNCHER: z.string().optional(),
 });
 
 // Reads the environment variables listed in PLAN.md section 12; throws on invalid values.
@@ -49,6 +54,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     tunnelPort: parsed.data.UI_PORT,
     dataDir: parsed.data.DATA_DIR,
     logLevel: parsed.data.LOG_LEVEL,
+    launcherVersion: launcherVersion(parsed.data.NOTIFY_HUB_LAUNCHER),
   };
 }
 

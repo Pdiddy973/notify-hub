@@ -18,16 +18,20 @@ export interface StallWatchOptions {
   watchdog?: boolean;
   // Replaces the watchdog thread's code; tests use it.
   watchdogCode?: string;
+  // Kills the process after the main thread has been frozen this long; off when unset.
+  killAfterMs?: number;
 }
 
 export interface StallWatch {
+  // Turns off killAfterMs; freezes are still logged.
+  stopKilling(): void;
   stop(): Promise<void>;
 }
 
 // Runs in its own thread and writes straight to stderr, so it still logs while the
 // main thread is frozen and cannot.
 const watchdogSource = `
-const { workerData } = process.getBuiltinModule('node:worker_threads');
+const { workerData, parentPort } = process.getBuiltinModule('node:worker_threads');
 const { writeSync } = process.getBuiltinModule('node:fs');
 const beat = new Float64Array(workerData.buffer);
 let reported = false;
@@ -40,6 +44,20 @@ setInterval(() => {
     msg: 'The server is frozen: the main thread has not run for ' + Math.round(silentMs / 1000) + ' s' };
   writeSync(2, JSON.stringify(line) + '\\n');
 }, Math.min(1000, workerData.frozenMs));
+if (workerData.killAfterMs) {
+  const killer = setInterval(() => {
+    const silentMs = Date.now() - beat[0];
+    if (silentMs < workerData.killAfterMs) return;
+    const line = { level: 60, time: Date.now(), pid: process.pid, silentMs: Math.round(silentMs),
+      msg: 'The server stayed frozen while confirming an update; stopping it so the launcher counts a failed start' };
+    writeSync(2, JSON.stringify(line) + '\\n');
+    process.kill(process.pid, 'SIGKILL');
+  }, 1000);
+  parentPort.on('message', (message) => {
+    if (message === 'stop-killing') clearInterval(killer);
+  });
+  parentPort.unref();
+}
 `;
 
 // Logs when the main thread is blocked, which makes every page and webhook hang.
@@ -50,6 +68,7 @@ export function startStallWatch({
   frozenMs = 10_000,
   watchdog = true,
   watchdogCode = watchdogSource,
+  killAfterMs,
 }: StallWatchOptions): StallWatch {
   const buffer = new SharedArrayBuffer(8);
   const beat = new Float64Array(buffer);
@@ -68,13 +87,16 @@ export function startStallWatch({
   timer.unref();
 
   const thread = watchdog
-    ? new Worker(watchdogCode, { eval: true, workerData: { buffer, frozenMs } })
+    ? new Worker(watchdogCode, { eval: true, workerData: { buffer, frozenMs, killAfterMs } })
     : undefined;
   thread?.unref();
   // A failing watchdog only turns itself off; without a listener its error would end the process.
   thread?.on('error', (err) => log.warn({ err }, 'The freeze watchdog stopped'));
 
   return {
+    stopKilling() {
+      thread?.postMessage('stop-killing');
+    },
     async stop() {
       clearInterval(timer);
       await thread?.terminate();

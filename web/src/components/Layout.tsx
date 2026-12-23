@@ -70,6 +70,8 @@ const pages = [
   { to: '/muted', label: 'Muted' },
   { to: '/discarded', label: 'Discarded' },
   { to: '/adapters', label: 'Adapters' },
+  { to: '/backups', label: 'Backups' },
+  { to: '/updates', label: 'Updates' },
   { to: '/settings', label: 'Settings' },
 ];
 

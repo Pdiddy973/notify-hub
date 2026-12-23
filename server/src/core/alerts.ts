@@ -6,8 +6,8 @@ import { renderEmbed } from './render.js';
 import type { SettingsStore } from './settings.js';
 
 export interface HubAlerts {
-  // Logs the alert and queues it for the alert channel; false when no alert channel is set.
-  post(alert: AdapterMessage): boolean;
+  // Queues the alert for the given channel, or the alert channel; false when neither is set.
+  post(alert: AdapterMessage, channelId?: string | null): boolean;
 }
 
 export function createHubAlerts({
@@ -22,8 +22,8 @@ export function createHubAlerts({
   redact: Redactor;
 }): HubAlerts {
   return {
-    post(alert) {
-      const { alertChannelId } = settings.hub();
+    post(alert, channelId) {
+      const alertChannelId = channelId ?? settings.hub().alertChannelId;
       if (!alertChannelId) return false;
       const receivedAt = new Date().toISOString();
       const message: StandardMessage = { ...alert, source: HUB_SOURCE_ID, timestamp: receivedAt };

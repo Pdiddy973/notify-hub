@@ -45,3 +45,22 @@ export function observeDatabase(db: Database, events: MessageEvents): Database {
     },
   };
 }
+
+// Named events for the live stream other than message rows, such as update progress.
+export interface StatusEvents {
+  onEvent(listener: (event: string, data: unknown) => void): () => void;
+  emit(event: string, data: unknown): void;
+}
+
+export function createStatusEvents(): StatusEvents {
+  const listeners = new Set<(event: string, data: unknown) => void>();
+  return {
+    onEvent(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    emit(event, data) {
+      for (const listener of listeners) listener(event, data);
+    },
+  };
+}

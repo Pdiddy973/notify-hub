@@ -1,8 +1,165 @@
 #!/usr/bin/env bash
 # launcher.sh: starts the current release of Notify Hub. systemd runs it as the
 # notifyhub user with the variables from /etc/notify-hub.env.
+#
+# Before Node starts it acts on the marker files the hub leaves in the data folder:
+#   update-pending.json   counts starts of a new release; on the third start (two
+#                         failed) it points current back at the previous release
+#                         and restores the pre-update backup, if there is one.
+#   restore-pending.json  replaces hub.db with the named backup.
+# The database is only replaced here, while the hub is stopped.
 set -euo pipefail
 
+LAUNCHER_VERSION=2
+export NOTIFY_HUB_LAUNCHER="$LAUNCHER_VERSION"
+
 app_dir="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
+data_dir="${DATA_DIR:-/var/lib/notify-hub}"
+update_marker="$data_dir/update-pending.json"
+update_result="$data_dir/update-result.json"
+restore_marker="$data_dir/restore-pending.json"
+restore_result="$data_dir/restore-result.json"
+backup_pattern='^hub-[a-z-]+-[0-9A-Za-z.-]+-[0-9]{8}T[0-9]{9}Z\.db$'
+version_pattern='^v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
+# Starts of a new release before it is rolled back: the third start rolls back.
+max_attempts=3
+
+log() { printf 'launcher: %s\n' "$*" >&2; }
+
+# Prints one field of a JSON file, or nothing when it is missing.
+json_get() {
+  node -e '
+    const fs = require("fs");
+    try {
+      const value = JSON.parse(fs.readFileSync(process.argv[1], "utf8"))[process.argv[2]];
+      if (value !== undefined && value !== null) process.stdout.write(String(value));
+    } catch {}
+  ' "$1" "$2"
+}
+
+# Writes a JSON file from a base file (or nothing) plus name=value pairs, through a
+# temporary file. Values that are whole numbers are written as numbers.
+json_write() {
+  local target="$1" base="$2"
+  shift 2
+  node -e '
+    const fs = require("fs");
+    const [target, base, ...pairs] = process.argv.slice(1);
+    let out = {};
+    try { if (base) out = JSON.parse(fs.readFileSync(base, "utf8")); } catch {}
+    for (const pair of pairs) {
+      const at = pair.indexOf("=");
+      const key = pair.slice(0, at), value = pair.slice(at + 1);
+      if (value === "") delete out[key];
+      else out[key] = /^[0-9]+$/.test(value) ? Number(value) : value;
+    }
+    fs.writeFileSync(target + ".tmp", JSON.stringify(out, null, 2) + "\n", { mode: 0o600 });
+    fs.renameSync(target + ".tmp", target);
+  ' "$target" "$base" "$@"
+}
+
+now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+
+# Moves hub.db and its -wal and -shm files aside together as hub.db.<suffix>[-wal|-shm].
+set_database_aside() {
+  local suffix="$1" ext
+  for ext in "" -wal -shm; do
+    if [[ -e "$data_dir/hub.db$ext" ]]; then
+      mv -f "$data_dir/hub.db$ext" "$data_dir/hub.db.$suffix$ext"
+    fi
+  done
+}
+
+# Copies a backup into place as hub.db.
+put_backup_in_place() {
+  local backup="$1"
+  cp "$backup" "$data_dir/hub.db.incoming"
+  chmod 600 "$data_dir/hub.db.incoming"
+  mv -f "$data_dir/hub.db.incoming" "$data_dir/hub.db"
+}
+
+# The folder of a release version, such as releases/v1.2.0.
+release_dir_for() {
+  local version="$1"
+  if [[ -d "$app_dir/releases/v${version#v}" ]]; then
+    printf 'releases/v%s' "${version#v}"
+  elif [[ -d "$app_dir/releases/$version" ]]; then
+    printf 'releases/%s' "$version"
+  fi
+}
+
+handle_update() {
+  [[ -f "$update_marker" ]] || return 0
+  local attempts
+  attempts="$(json_get "$update_marker" attempts)"
+  attempts=$((${attempts:-0} + 1))
+  if ((attempts < max_attempts)); then
+    json_write "$update_marker" "$update_marker" "attempts=$attempts"
+    log "update pending: start $attempts of the new release"
+    return 0
+  fi
+
+  local from to backup target restored=""
+  from="$(json_get "$update_marker" from)"
+  to="$(json_get "$update_marker" to)"
+  backup="$(json_get "$update_marker" backup)"
+  log "the release $to did not start twice; rolling back to $from"
+
+  target=""
+  if [[ "$from" =~ $version_pattern ]]; then target="$(release_dir_for "$from")"; fi
+  if [[ -z "$target" ]]; then
+    log "the previous release $from is missing; staying on $to"
+    json_write "$update_result" "$update_marker" status=rollback-failed attempts= \
+      "reason=the previous release folder is missing" "finishedAt=$(now)"
+    rm -f "$update_marker"
+    return 0
+  fi
+
+  ln -sfn "$target" "$app_dir/current.new"
+  mv -fT "$app_dir/current.new" "$app_dir/current"
+
+  if [[ -n "$backup" && "$backup" =~ $backup_pattern && -f "$data_dir/backups/$backup" ]]; then
+    set_database_aside failed
+    put_backup_in_place "$data_dir/backups/$backup"
+    restored="$backup"
+    log "restored the database from $backup"
+  fi
+  json_write "$update_result" "$update_marker" status=rolled-back attempts= \
+    "restoredBackup=$restored" "finishedAt=$(now)"
+  rm -f "$update_marker"
+}
+
+handle_restore() {
+  [[ -f "$restore_marker" ]] || return 0
+  if [[ -f "$update_marker" ]]; then
+    log "an update is pending; the restore is cancelled"
+    json_write "$restore_result" "$restore_marker" status=cancelled "reason=update pending" "finishedAt=$(now)"
+    rm -f "$restore_marker"
+    return 0
+  fi
+  local backup
+  backup="$(json_get "$restore_marker" backup)"
+  if [[ ! "$backup" =~ $backup_pattern || ! -f "$data_dir/backups/$backup" ]]; then
+    log "the backup to restore was not found"
+    json_write "$restore_result" "$restore_marker" status=failed "reason=backup file not found" "finishedAt=$(now)"
+    rm -f "$restore_marker"
+    return 0
+  fi
+  set_database_aside before-restore
+  put_backup_in_place "$data_dir/backups/$backup"
+  json_write "$restore_result" "$restore_marker" status=restored "finishedAt=$(now)"
+  rm -f "$restore_marker"
+  log "restored the database from $backup"
+}
+
+# Both markers at once: the update wins and the database is left alone.
+handle_restore_conflict() {
+  if [[ -f "$restore_marker" && -f "$update_marker" ]]; then handle_restore; fi
+}
+
+handle_restore_conflict
+handle_update
+handle_restore
+
 cd "$app_dir/current"
 exec node server/dist/index.js

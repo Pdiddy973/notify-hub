@@ -6,3 +6,7 @@ export * from './discarded.js';
 export * from './settings.js';
 export * from './mutes.js';
 export * from './adapters.js';
+export * from './schedule.js';
+export * from './backups.js';
+export * from './history.js';
+export * from './updates.js';

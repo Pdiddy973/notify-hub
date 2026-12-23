@@ -9,6 +9,7 @@
     "@node-rs/argon2": "^2.2.2",
     "@notify-hub/shared": "0.0.0",
     "better-sqlite3": "^13.0.3",
+    "croner": "^11.2.0",
     "discord.js": "^14.27.0",
     "drizzle-orm": "^0.45.4",
     "esbuild": "^0.28.2",

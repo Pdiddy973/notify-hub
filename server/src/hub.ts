@@ -1,10 +1,19 @@
 import type { FastifyInstance, FastifyServerOptions } from 'fastify';
+import { fileURLToPath } from 'node:url';
 import { AdapterHostClosed, createAdapterLoader, type AdapterLoaderOptions } from './adapters/index.js';
 import { createBotApi, registerAdminApi, type DiscordControl } from './api/index.js';
+import { createBackupManager, type BackupManager } from './backups/index.js';
 import { createHubAlerts, spikeAlert } from './core/alerts.js';
 import { createPipeline, createSettingsStore } from './core/index.js';
-import { createMessageEvents, observeDatabase } from './core/events.js';
-import { createSqliteDatabase, settingKeys, type Database, type SqliteHandle } from './db/index.js';
+import { createMessageEvents, createStatusEvents, observeDatabase } from './core/events.js';
+import { createMaintenanceLock } from './core/maintenance.js';
+import {
+  createSqliteDatabase,
+  schemaVersion,
+  settingKeys,
+  type Database,
+  type SqliteHandle,
+} from './db/index.js';
 import {
   createBot,
   createDiscordRest,
@@ -16,6 +25,8 @@ import { createAddressBlocker, createIngest, createSpikeWatcher, GUARD_WINDOW_MS
 import { createQueue, createWorker, type Worker } from './queue/index.js';
 import { createRedactor, createSecretBox } from './security/index.js';
 import { buildServer } from './server.js';
+import { createUpdateManager, type UpdateManager, type UpdateManagerDeps } from './updates/index.js';
+import { createMarkers, detectLayout, type ReleaseLayout } from './updates/markers.js';
 
 export interface HubDeps {
   sqlite: SqliteHandle;
@@ -45,7 +56,37 @@ export interface HubDeps {
   adapterHost?: AdapterLoaderOptions['host'];
   // A warning is logged when the adapters take longer than this to load.
   adapterLoadWarnMs?: number;
+  // Folder holding hub.db, backups, and marker files; without it backups are off.
+  dataDir?: string;
+  // NOTIFY_HUB_LAUNCHER of the launcher that started the hub; 1 when unset.
+  launcherVersion?: number;
+  // Stops the hub so systemd starts it again; used by restore and updates. Exit code 1
+  // counts as a failed start of a new release.
+  restart?(reason: string, code?: number): void;
+  // Root of the running release; detected from the files when not given.
+  layout?: ReleaseLayout;
+  // Replaces parts of the update manager; tests use it.
+  updateOptions?: Partial<
+    Pick<
+      UpdateManagerDeps,
+      | 'fetch'
+      | 'switchCurrent'
+      | 'extract'
+      | 'selfCheck'
+      | 'running'
+      | 'checkIntervalMs'
+      | 'confirmMs'
+      | 'confirmEveryMs'
+      | 'busyWaitMs'
+      | 'busyPollMs'
+    >
+  >;
 }
+
+// Root of the running release: server/dist/hub.js is two folders down.
+const RUNNING_RELEASE = fileURLToPath(new URL('../..', import.meta.url));
+// How long the self-check waits for the adapters and the listener before failing.
+const SELF_CHECK_WAIT_MS = 45_000;
 
 const elapsed = (started: number) => Math.round(performance.now() - started);
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -57,6 +98,9 @@ export interface Hub {
   db: Database;
   // Settles once the adapters have loaded.
   ready: Promise<void>;
+  // Present when the hub has a data folder.
+  backups?: BackupManager;
+  updates?: UpdateManager;
   close(): Promise<void>;
 }
 
@@ -64,6 +108,7 @@ export interface Hub {
 export function createHub(deps: HubDeps): Hub {
   const { sqlite, appSecret, logger, connect, webRoot, idleMs, keepAliveMs } = deps;
   const events = createMessageEvents();
+  const statusEvents = createStatusEvents();
   const db = observeDatabase(createSqliteDatabase(sqlite, createSecretBox(appSecret)), events);
   const settings = createSettingsStore(db);
   const adapters = createAdapterLoader({
@@ -125,6 +170,9 @@ export function createHub(deps: HubDeps): Hub {
     onStored: (messageId) => setImmediate(processMessage, messageId),
   });
 
+  const lock = createMaintenanceLock();
+  const schema = schemaVersion();
+  const version = deps.version ?? '0.0.0';
   const app = buildServer({
     logger,
     ingest,
@@ -132,6 +180,78 @@ export function createHub(deps: HubDeps): Hub {
     webRoot,
     isHealthy: () => db.ping() && (connection?.isReady() ?? true),
   });
+
+  const postAlert = (alert: Parameters<typeof alerts.post>[0], channelId?: string | null) => {
+    if (!alerts.post(alert, channelId)) {
+      app.log.info({ event: alert.event }, 'No alert channel is set; not posted');
+    }
+  };
+  const requestRestart = (reason: string, code = 0) => {
+    app.log.info({ reason, code }, 'Restart requested');
+    deps.restart?.(reason, code);
+  };
+  const maintenanceLog = {
+    info: (details: object, message: string) => app.log.info(details, message),
+    warn: (details: object, message: string) => app.log.warn(details, message),
+    error: (details: object, message: string) => app.log.error(details, message),
+  };
+  const backups: BackupManager | undefined = deps.dataDir
+    ? createBackupManager({
+        dataDir: deps.dataDir,
+        sqlite: sqlite.sqlite,
+        db,
+        settings,
+        lock,
+        markers: createMarkers(deps.dataDir),
+        version,
+        schema,
+        launcherVersion: deps.launcherVersion ?? 1,
+        restart: (reason) => requestRestart(reason),
+        notify: postAlert,
+        log: maintenanceLog,
+      })
+    : undefined;
+
+  // Passes once the adapters have loaded, the database takes writes, and the server listens.
+  const selfCheck = async (): Promise<string | undefined> => {
+    const deadline = Date.now() + SELF_CHECK_WAIT_MS;
+    const loaded = await Promise.race([
+      adapters.ready.then(
+        () => true,
+        () => false,
+      ),
+      new Promise<false>((resolve) => setTimeout(() => resolve(false), SELF_CHECK_WAIT_MS).unref()),
+    ]);
+    if (!loaded) return 'The adapters did not load';
+    if (!db.ping()) return 'The database does not take writes';
+    while (!app.server.listening) {
+      if (Date.now() > deadline) return 'The web server is not listening';
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    return undefined;
+  };
+
+  const updates: UpdateManager | undefined = deps.dataDir
+    ? createUpdateManager({
+        db,
+        settings,
+        lock,
+        markers: createMarkers(deps.dataDir),
+        ...(backups ? { backups } : {}),
+        layout: deps.layout ?? detectLayout(RUNNING_RELEASE),
+        launcherVersion: deps.launcherVersion ?? 1,
+        version,
+        schema,
+        fetch: (url, init) => fetch(url, init),
+        log: maintenanceLog,
+        notify: postAlert,
+        status: statusEvents,
+        restart: (reason, code) => requestRestart(reason, code),
+        queueDepth: () => db.queueDepth(),
+        selfCheck,
+        ...deps.updateOptions,
+      })
+    : undefined;
 
   // Removes messages past the retention setting in batches, yielding between them.
   let pruningMessages = false;
@@ -257,8 +377,12 @@ export function createHub(deps: HubDeps): Hub {
     events,
     settings,
     blocker,
-    version: deps.version ?? '0.0.0',
+    version,
     activeBodyLimitBytes: bodyLimitBytes,
+    schema,
+    ...(backups ? { backups } : {}),
+    ...(updates ? { updates } : {}),
+    status: statusEvents,
     keepAliveMs,
     setupCode: deps.setupCode,
   });
@@ -299,9 +423,13 @@ export function createHub(deps: HubDeps): Hub {
     app,
     db,
     ready: adapters.ready,
+    ...(backups ? { backups } : {}),
+    ...(updates ? { updates } : {}),
     async close() {
       closing = true;
       clearInterval(pruneTimer);
+      backups?.close();
+      updates?.close();
       clearTimeout(slowLoad);
       await step('web server', () => app.close());
       await step('discord', () => inDiscordTurn(stopDiscord));
