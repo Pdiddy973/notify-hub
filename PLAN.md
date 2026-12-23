@@ -1141,6 +1141,9 @@ Each step emits `updates.progress` over SSE, with a percentage while downloading
 - A rollback that finds no previous release folder writes `status: "rollback-failed"`, removes the marker, and keeps running the new release.
 - The `updates` table also gets an `action` column (update, rollback, restore, compact, skip).
 - Outcomes recorded across a database swap (restore, rollback with a backup) are added as new history rows on start, because the restored database is older than the row written before the restart.
+- Compaction does not run `VACUUM` in a worker: a writer on the main connection would wait synchronously on the busy timeout and freeze the event loop. The database uses `auto_vacuum = INCREMENTAL`, and compaction runs `PRAGMA incremental_vacuum(256)` on the hub's own connection, yielding between steps, then `wal_checkpoint(TRUNCATE)`. A file made without incremental auto-vacuum is rewritten once with `VACUUM` when it is opened, before the hub listens.
+- Update checks read manifests for the five newest releases of each channel, so a stable release is still offered when more than five newer pre-releases exist.
+- The freeze watchdog's kill timer is switched off once the update is confirmed.
 - The hub's tests use a fake GitHub and inject the symlink switch, since Windows without Developer Mode cannot make symlinks; the real switch and the launcher run in CI on Linux.
 
 ### 18.2 Implementation plan: Backups page

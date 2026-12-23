@@ -300,7 +300,7 @@ The hub backs up its database on a schedule and updates itself from this reposit
 - **Kinds:** scheduled (default daily at 03:30), manual (Back up now), before update, and before restore. Each kind has its own keep count; backups taken before a restore are kept until you delete them.
 - **What is in them:** everything except login sessions. Secrets stay encrypted with `APP_SECRET`, so a backup restored on another machine needs the same `/etc/notify-hub.env`.
 - **Restore:** takes a backup of the current database first, then restarts; the launcher swaps the file in while the hub is stopped. You log in again afterwards. A backup from a newer version is refused.
-- **Compact:** deleted messages leave free space in `hub.db`. Compact now rewrites the file without it, after a manual backup; with the switch on, the hub also compacts after a scheduled backup when at least 25% and 10 MB are free. Webhooks wait a second or two while it runs.
+- **Compact:** deleted messages leave free space in `hub.db`. Compact now moves data into that space in small steps and shrinks the file, after a manual backup; with the switch on, the hub also compacts after a scheduled backup when at least 25% and 10 MB are free. Webhooks keep arriving while it runs.
 
 </details>
 
