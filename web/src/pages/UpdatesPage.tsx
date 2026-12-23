@@ -7,7 +7,7 @@ import type {
   UpdateStatus,
 } from '@notify-hub/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { ScheduleEditor } from '../components/ScheduleEditor';
 import {
   Badge,
@@ -27,6 +27,7 @@ import {
 import { api, ApiRequestError, errorMessage } from '../lib/api';
 import { formatFull, formatTime } from '../lib/format';
 import { keys, useChannels, useUpdates } from '../lib/queries';
+import { useStreamEvent } from '../lib/stream';
 
 function Section({ title, children, actions }: { title: string; children: ReactNode; actions?: ReactNode }) {
   return (
@@ -52,13 +53,7 @@ const stepLabel: Record<UpdateProgress['step'], string> = {
 // Update progress from the live stream.
 function useUpdateProgress(): UpdateProgress | undefined {
   const [progress, setProgress] = useState<UpdateProgress>();
-  useEffect(() => {
-    const source = new EventSource('/api/stream');
-    source.addEventListener('updates.progress', (event) => {
-      setProgress(JSON.parse((event as MessageEvent<string>).data) as UpdateProgress);
-    });
-    return () => source.close();
-  }, []);
+  useStreamEvent<UpdateProgress>('updates.progress', setProgress);
   return progress;
 }
 
