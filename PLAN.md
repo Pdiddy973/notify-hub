@@ -545,7 +545,7 @@ The hub runs two listeners, which keeps the outside path small by design:
 | Listener | Address | Serves |
 | --- | --- | --- |
 | LAN HTTPS | `0.0.0.0:8443` (`HTTPS_PORT`) | Everything over HTTPS and HTTP/2, with a self-signed certificate from `DATA_DIR/tls` |
-| LAN | `0.0.0.0:8080` (`PORT`) | Ingest and health over plain HTTP; every other path redirects to HTTPS. Everything when HTTPS is off |
+| LAN | `0.0.0.0:8080` (`PORT`) | Ingest and health over plain HTTP, and everything a reverse proxy sends (`X-Forwarded-For` or `Forwarded`); every other request redirects to HTTPS. Everything when HTTPS is off |
 | Tunnel | `127.0.0.1:8081` (`UI_PORT`) | Web UI and admin API only; the `/hook` and `/health` routes do not exist on it |
 
 **Setup steps**

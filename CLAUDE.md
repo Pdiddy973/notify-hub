@@ -26,6 +26,7 @@ docs/                screenshots only
 what-was-done/       work log, one file per day (YYYY-MM-DD.md)
 scripts/             create-lxc.sh, install.sh, setup-tunnel.sh, launcher.sh, test-launcher.sh, notify-check.sh
 adapters/            _template.js, copied to the data folder on first run
+examples/            Caddyfile for running Caddy in front of the hub
 .github/workflows/   ci.yml, release.yml
 .github/assets/      logo, README banner, social preview
 server/src/          index.ts, config/, db/, ingest/, adapters/, core/, queue/, discord/, api/, security/

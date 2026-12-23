@@ -294,10 +294,22 @@ Setup, monitoring, and every setting live in the web UI, and the log updates liv
 The web UI is served over HTTPS on port 8443 with a certificate the hub makes for itself on first start. Over HTTPS the browser uses HTTP/2, which sends all of a tab's requests over one connection. Over plain HTTP a browser opens at most six connections to the hub across all its tabs, and with several hub tabs open, pages stop loading until a connection frees up.
 
 - **First visit:** the browser warns that the certificate is not trusted, because the hub signed it itself. Accept it once. The hub logs the certificate's SHA-256 fingerprint on each start, so you can compare it with the one the browser shows.
-- **Webhooks stay on plain HTTP** on port 8080, since most services refuse a self-signed certificate. The URLs on the Sources page use that port. Opening any other page on port 8080 redirects to HTTPS.
+- **Webhooks stay on plain HTTP** on port 8080, since most services refuse a self-signed certificate. The URLs on the Sources page use that port. Opening any other page on port 8080 redirects to HTTPS, except through a reverse proxy or tunnel (a request with `X-Forwarded-For` or `Forwarded`), which serves its own HTTPS.
 - **The certificate** is in `/var/lib/notify-hub/tls/` (`cert.pem`, and `key.pem` readable only by the hub). It is valid for 10 years and names the LXC's host name, `localhost`, and its IPv4 addresses at the time it was made.
 - **A new certificate**, for example after the address changes: delete the `tls` folder and restart the hub. To use your own certificate instead, put your `cert.pem` and `key.pem` there; the hub never replaces existing files.
 - **When HTTPS cannot start**, for example without `openssl` or with a key that does not match the certificate, the hub logs `HTTPS is off` with the reason and serves the UI on port 8080 over plain HTTP.
+
+</details>
+
+<details>
+<summary>Caddy in front of the hub</summary>
+
+To reach the UI on a name of your own with a certificate your browsers trust, run [Caddy](https://caddyserver.com) in front of the hub with [`examples/Caddyfile`](examples/Caddyfile). Replace the name and the hub's address in it.
+
+- Caddy proxies the UI to port 8080; the hub serves those requests itself instead of redirecting them.
+- `tls internal` makes Caddy sign the certificate with its own authority; install Caddy's root certificate on each device once. With a public domain, remove that line and Caddy gets a certificate from Let's Encrypt.
+- Set **Webhook address** in Settings to the hub's own address, such as `http://192.168.1.20:8080`, and keep webhooks going straight there: the sample refuses `/hook` at Caddy.
+- The hub does not read Caddy's forwarded headers yet, so it sees every request as coming from Caddy. Five failed logins through Caddy block Caddy's address for everyone for a while, and the session cookie is not marked Secure.
 
 </details>
 
@@ -437,6 +449,7 @@ web/src/         React UI: pages, components, lib
 shared/          Zod schemas and types used by both
 adapters/        _template.js and examples
 scripts/         create-lxc.sh, install.sh, launcher.sh, test-launcher.sh
+examples/        Caddyfile for running Caddy in front of the hub
 .github/         CI and release workflows, README images
 what-was-done/   work log, one file per day
 ```
