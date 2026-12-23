@@ -20,15 +20,17 @@ export interface SettingsRouteDeps {
   limiter: LoginLimiter;
   version: string;
   activeBodyLimitBytes: number;
+  webhookPort: number | null;
 }
 
 export function registerSettingsRoutes(api: FastifyInstance, deps: SettingsRouteDeps) {
-  const { db, settings, auth, limiter, version, activeBodyLimitBytes } = deps;
+  const { db, settings, auth, limiter, version, activeBodyLimitBytes, webhookPort } = deps;
 
   const info = (): SettingsInfo => ({
     ...settings.hub(),
     version,
     activeBodyLimitKb: Math.round(activeBodyLimitBytes / 1024),
+    webhookPort,
   });
 
   api.get('/settings', async (): Promise<SettingsInfo> => info());

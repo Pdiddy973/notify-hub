@@ -24,6 +24,7 @@ import {
 import { createAddressBlocker, createIngest, createSpikeWatcher, GUARD_WINDOW_MS } from './ingest/index.js';
 import { createQueue, createWorker, type Worker } from './queue/index.js';
 import { createRedactor, createSecretBox } from './security/index.js';
+import type { TlsFiles } from './security/tls.js';
 import { buildServer } from './server.js';
 import { createUpdateManager, type UpdateManager, type UpdateManagerDeps } from './updates/index.js';
 import { createMarkers, detectLayout, type ReleaseLayout } from './updates/markers.js';
@@ -42,6 +43,10 @@ export interface HubDeps {
   discordRest?: DiscordRest;
   // Folder with the built web UI.
   webRoot?: string;
+  // Serves the app over HTTPS with HTTP/2.
+  tls?: TlsFiles;
+  // Plain HTTP port that takes webhooks while the app is on HTTPS.
+  webhookPort?: number;
   // How long the delivery worker waits when the queue is empty.
   idleMs?: number;
   // Keep-alive interval of the live log stream.
@@ -178,6 +183,7 @@ export function createHub(deps: HubDeps): Hub {
     ingest,
     ingestBodyLimitBytes: bodyLimitBytes,
     webRoot,
+    ...(deps.tls ? { tls: deps.tls } : {}),
     isHealthy: () => db.ping() && (connection?.isReady() ?? true),
   });
 
@@ -379,6 +385,7 @@ export function createHub(deps: HubDeps): Hub {
     blocker,
     version,
     activeBodyLimitBytes: bodyLimitBytes,
+    ...(deps.webhookPort ? { webhookPort: deps.webhookPort } : {}),
     schema,
     ...(backups ? { backups } : {}),
     ...(updates ? { updates } : {}),

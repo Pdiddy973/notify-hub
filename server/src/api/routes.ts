@@ -71,6 +71,8 @@ export interface AdminApiDeps {
   version: string;
   // The webhook body limit in use since the hub started.
   activeBodyLimitBytes: number;
+  // Plain HTTP port that takes webhooks while the web UI is on HTTPS.
+  webhookPort?: number;
   keepAliveMs?: number;
   // One-time code the first-run setup asks for; generated when not given.
   setupCode?: string;
@@ -125,8 +127,9 @@ export function registerAdminApi(app: FastifyInstance, deps: AdminApiDeps) {
 
       api.addHook('onRequest', async (request, reply) => {
         // Blocks cross-site form posts: a browser always sends Origin on these methods.
+        // request.host is the Host header, or :authority over HTTP/2.
         const origin = request.headers.origin;
-        if (UNSAFE_METHODS.has(request.method) && origin && !sameOrigin(origin, request.headers.host)) {
+        if (UNSAFE_METHODS.has(request.method) && origin && !sameOrigin(origin, request.host)) {
           return reply.code(403).send({ error: 'Request from another site refused' });
         }
         if (request.routeOptions.config.public) return;
@@ -286,6 +289,7 @@ export function registerAdminApi(app: FastifyInstance, deps: AdminApiDeps) {
         limiter,
         version: deps.version,
         activeBodyLimitBytes: deps.activeBodyLimitBytes,
+        webhookPort: deps.webhookPort ?? null,
       });
 
       // Messages

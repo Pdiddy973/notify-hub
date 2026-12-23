@@ -35,6 +35,8 @@ export interface SettingsInfo extends HubSettings {
   version: string;
   // The body limit in use since the last start.
   activeBodyLimitKb: number;
+  // Plain HTTP port that takes webhooks while the web UI is on HTTPS; null when one port serves both.
+  webhookPort: number | null;
 }
 
 export const changePasswordSchema = z.object({
