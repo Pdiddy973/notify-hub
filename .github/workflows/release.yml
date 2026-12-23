@@ -1,8 +1,11 @@
+# Runs when a release is published on GitHub's release page: tests and builds the tagged
+# commit, then attaches the tarball, its checksum, and the manifest to that release. The
+# manifest goes up last; the hub ignores a new release until it has one.
 name: Release
 
 on:
-  push:
-    tags: ['v*']
+  release:
+    types: [published]
 
 permissions:
   contents: write
@@ -11,9 +14,11 @@ jobs:
   release:
     runs-on: ubuntu-latest
     env:
-      TAG: ${{ github.ref_name }}
+      TAG: ${{ github.event.release.tag_name }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -79,11 +84,38 @@ jobs:
           ' "$TAG" "$(cut -d' ' -f1 "notify-hub-$TAG.tar.gz.sha256")"
           cat "notify-hub-$TAG.manifest.json"
 
-      - name: Publish the GitHub release
+      # A tag with a suffix, such as v0.4.0-beta.1, is a pre-release; the hub's channels
+      # read this flag, so it follows the tag.
+      - name: Match the pre-release flag to the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRERELEASE: ${{ github.event.release.prerelease }}
+        run: |
+          want=false
+          if [[ "$TAG" == *-* ]]; then want=true; fi
+          if [[ "$PRERELEASE" != "$want" ]]; then
+            gh release edit "$TAG" --prerelease="$want"
+            echo "Set pre-release to $want to match $TAG"
+          fi
+
+      - name: Release title from tag
+        if: github.event.release.name == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "$TAG" --title "$TAG"
+
+      # Fills an empty description with GitHub's generated notes (merged pull requests).
+      - name: Release notes
+        if: github.event.release.body == ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          flags=(--title "$TAG" --generate-notes)
-          if [[ "$TAG" == *-* ]]; then flags+=(--prerelease); fi
-          gh release create "$TAG" "notify-hub-$TAG.tar.gz" "notify-hub-$TAG.tar.gz.sha256" \
-            "notify-hub-$TAG.manifest.json" "${flags[@]}"
+          gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$TAG" --jq .body > release-notes.md
+          gh release edit "$TAG" --notes-file release-notes.md
+
+      - name: Attach the tarball, checksum, and manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "$TAG" "notify-hub-$TAG.tar.gz" "notify-hub-$TAG.tar.gz.sha256" --clobber
+          gh release upload "$TAG" "notify-hub-$TAG.manifest.json" --clobber
