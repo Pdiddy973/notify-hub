@@ -116,7 +116,7 @@ export function TransferGroup() {
   return (
     <Group
       title="Export and import"
-      description="Settings, sources, and routing rules as a readable file, without tokens or passwords. Not a backup: messages are left out."
+      description="Settings, sources, and routing rules as a readable file. Tokens and options that may be secret are left out, and so are messages."
       actions={
         <>
           <a
@@ -174,21 +174,21 @@ export function TransferGroup() {
       {plan && plan.changes.length === 0 && (
         <p className="text-sm text-muted">{file.name}: the hub already matches this file.</p>
       )}
+      {plan && plan.warnings.length > 0 && (
+        <Notice>
+          <ul className="space-y-1">
+            {plan.warnings.map((warning) => (
+              <li key={warning}>{warning}</li>
+            ))}
+          </ul>
+        </Notice>
+      )}
       {plan && plan.changes.length > 0 && (
         <div className="space-y-3">
           <p className="text-sm">
             Importing <span className="break-all">{file.name}</span> would make these changes. Nothing has
             changed yet.
           </p>
-          {plan.warnings.length > 0 && (
-            <Notice>
-              <ul className="space-y-1">
-                {plan.warnings.map((warning) => (
-                  <li key={warning}>{warning}</li>
-                ))}
-              </ul>
-            </Notice>
-          )}
           <ul className="max-h-96 divide-y divide-line/50 overflow-y-auto rounded border border-line">
             {plan.changes.map((change, index) => (
               <Change key={index} change={change} />

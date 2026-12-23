@@ -21,6 +21,7 @@ export const sources = sqliteTable('sources', {
   previousToken: text('previous_token'),
   previousTokenExpiresAt: text('previous_token_expires_at'),
   enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+  // Encrypted with the secret box when not empty.
   config: text('config', { mode: 'json' }).$type<Record<string, unknown>>().notNull().default({}),
   style: text('style', { mode: 'json' }).$type<Record<string, unknown>>().notNull().default({}),
   createdAt: text('created_at').notNull().default(now),

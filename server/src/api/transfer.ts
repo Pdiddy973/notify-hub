@@ -17,7 +17,6 @@ import {
   type ImportPlan,
 } from '../core/transfer.js';
 import type { Database } from '../db/index.js';
-import { createRedactor } from '../security/index.js';
 import type { UpdateManager } from '../updates/index.js';
 import { adaptersReady } from './adapters.js';
 import { answerBackup } from './backups.js';
@@ -40,8 +39,7 @@ export function registerTransferRoutes(
   const deps = {
     db,
     settings,
-    redact: createRedactor(),
-    hasAdapter: (type: string) => adapters.get(type) !== undefined,
+    adapterOptions: (type: string) => adapters.get(type)?.config,
   };
 
   const plan = async (yaml: string): Promise<ImportPlan> => {
@@ -58,6 +56,8 @@ export function registerTransferRoutes(
   };
 
   api.get('/export', async (request, reply) => {
+    // Options of an adapter that is not loaded count as secret.
+    await adaptersReady(adapters);
     const yaml = exportSettings(deps);
     request.log.info('Settings exported');
     const day = new Date().toISOString().slice(0, 10);

@@ -15,19 +15,50 @@ import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { parseDocument, stringify } from 'yaml';
 import { settingKeys, type Channel, type Database, type Route } from '../db/index.js';
-import { generateToken, type Redactor } from '../security/index.js';
+import type { ConfigField } from '../adapters/definition.js';
+import { createRedactor, defaultRedactTerms, generateToken } from '../security/index.js';
 import type { SettingsStore } from './settings.js';
 
 const HEADER = ` Notify Hub settings, sources, and routing rules.
- Left out: the bot token, webhook tokens, API keys, the admin login, mutes, adapter files,
- and message history. Secret source options are written as ${SECRET_PLACEHOLDER}.
+ Left out: the bot token, webhook tokens, the admin login, mutes, adapter files, and message
+ history. Source options that may be secret are written as ${SECRET_PLACEHOLDER}.
 `;
 
 export interface TransferDeps {
   db: Database;
   settings: SettingsStore;
-  redact: Redactor;
-  hasAdapter: (type: string) => boolean;
+  // The options an adapter declares; undefined when it is not loaded.
+  adapterOptions: (type: string) => Record<string, ConfigField> | undefined;
+}
+
+// Wider than for payloads: hiding a harmless option costs less than exporting a key.
+const secretNames = createRedactor([...defaultRedactTerms, 'key', 'pass', 'auth', 'login', 'pin']);
+
+// True for a URL with a login or a secret-looking query parameter.
+function hasUrlSecret(value: string): boolean {
+  if (/:\/\/[^/?#\s]*@/.test(value)) return true;
+  const query = value.split('?').slice(1).join('&');
+  return [...new URLSearchParams(query).keys()].some((name) => secretNames.isSecret(name));
+}
+
+// Replaces options that may be secret. Only options the adapter declares, and does not mark
+// as secret, are shown; true and false are never secret.
+function maskOptions(
+  config: Record<string, unknown>,
+  declared: Record<string, ConfigField> = {},
+): Record<string, string | number | boolean> {
+  return Object.fromEntries(
+    Object.entries(config).map(([name, value]) => {
+      const field = Object.hasOwn(declared, name) ? declared[name] : undefined;
+      if (typeof value === 'boolean' && !field?.secret) return [name, value];
+      const open =
+        field &&
+        !field.secret &&
+        !secretNames.isSecret(name) &&
+        (typeof value === 'number' || (typeof value === 'string' && !hasUrlSecret(value)));
+      return [name, open ? value : SECRET_PLACEHOLDER];
+    }),
+  );
 }
 
 // A problem in an import file, with the path of the value.
@@ -96,7 +127,7 @@ function mapChannels(
 }
 
 // Writes the configuration as YAML, without secrets.
-export function exportSettings({ db, settings, redact }: TransferDeps): string {
+export function exportSettings({ db, settings, adapterOptions }: TransferDeps): string {
   // Skipped versions belong to this hub's update history.
   const updates: ExportSettings['updates'] & { skippedVersions?: string[] } = { ...settings.updates() };
   delete updates.skippedVersions;
@@ -104,13 +135,14 @@ export function exportSettings({ db, settings, redact }: TransferDeps): string {
     .listSources()
     .filter((source) => source.id !== HUB_SOURCE_ID)
     .map(({ id, name, type, enabled }) => {
-      const config = JSON.parse(
-        redact.body(JSON.stringify(db.getSource(id)?.config ?? {}), 'application/json'),
-      ) as Record<string, string>;
+      const config = maskOptions(db.getSource(id)?.config ?? {}, adapterOptions(type));
       return { id, name, type, enabled, ...(Object.keys(config).length ? { config } : {}) };
     });
+  const hub: ExportSettings['hub'] = { ...settings.hub() };
+  // Left out rather than masked: a field missing from the file keeps its value on import.
+  if (hub.webhookBaseUrl && hasUrlSecret(hub.webhookBaseUrl)) delete hub.webhookBaseUrl;
   const body = {
-    settings: { hub: settings.hub(), discarded: settings.discarded(), backups: settings.backups(), updates },
+    settings: { hub, discarded: settings.discarded(), backups: settings.backups(), updates },
     rules: db.listRoutes().map(toRule),
   };
   const used = new Set<string>();
@@ -186,7 +218,7 @@ const ruleFields = [
 ] as const satisfies (keyof ExportRule)[];
 
 // Compares a file with the hub: what an import would change, without changing anything.
-export function planImport(file: ExportFile, { db, settings, redact, hasAdapter }: TransferDeps): ImportPlan {
+export function planImport(file: ExportFile, { db, settings, adapterOptions }: TransferDeps): ImportPlan {
   const changes: ImportChange[] = [];
   const warnings = new Set<string>();
   const issues: { path: string; message: string }[] = [];
@@ -253,7 +285,8 @@ export function planImport(file: ExportFile, { db, settings, redact, hasAdapter 
       });
       return;
     }
-    if (!hasAdapter(source.type)) {
+    const options = adapterOptions(source.type);
+    if (!options) {
       warnings.add(
         `There is no ${source.type} adapter, so webhooks for ${source.name} become adapter errors until you add its file.`,
       );
@@ -273,8 +306,7 @@ export function planImport(file: ExportFile, { db, settings, redact, hasAdapter 
       config,
       isNew: !before,
     };
-    const masked = (value: Record<string, unknown>) =>
-      show(JSON.parse(redact.body(JSON.stringify(value), 'application/json')));
+    const masked = (value: Record<string, unknown>) => show(maskOptions(value, options));
     const label = `${source.name} (${source.id})`;
     if (!before) {
       changes.push({
@@ -295,7 +327,8 @@ export function planImport(file: ExportFile, { db, settings, redact, hasAdapter 
         }
       }
       if (!isDeepStrictEqual(oldConfig, config)) {
-        fields.push({ field: 'config', before: masked(oldConfig), after: masked(config) });
+        const [from, to] = [masked(oldConfig), masked(config)];
+        fields.push({ field: 'config', before: from, after: from === to ? `${to} (new value)` : to });
       }
       if (!fields.length) return;
       changes.push({ area: 'source', action: 'change', label, fields });
@@ -331,23 +364,42 @@ export function planImport(file: ExportFile, { db, settings, redact, hasAdapter 
     };
     const label = (rule: ExportRule) =>
       rule.name || `${text('sourceId', rule)} → ${rule.action === 'drop' ? 'drop' : text('channelId', rule)}`;
+    // What a rule does; settings most rules leave alone are listed only when set.
     const describe = (rule: ExportRule) =>
-      (rule.action === 'drop'
-        ? (['sourceId', 'conditions', 'action'] as const)
-        : (['sourceId', 'conditions', 'channelId'] as const)
-      ).map((field) => ({ field, value: text(field, rule) }));
+      ruleFields
+        .filter((field) => {
+          if (field === 'name') return false;
+          if (field === 'action') return rule.action === 'drop';
+          if (field === 'channelId') return rule.action === 'send';
+          if (field === 'mentions') return rule.mentions.length > 0;
+          if (field === 'enabled') return !rule.enabled;
+          if (field === 'continueMatching') return rule.continueMatching;
+          return true;
+        })
+        .map((field) => ({ field, value: text(field, rule) }));
+    const muted = new Set(
+      db
+        .listActiveMutes(new Date().toISOString())
+        .filter((mute) => mute.scope === 'route')
+        .map((mute) => mute.target),
+    );
     const byId = new Map(present.map((route) => [route.id, route]));
-    for (const { id, rule } of rules) {
+    for (const [index, { id, rule }] of rules.entries()) {
       const before = id === undefined ? undefined : toRule(byId.get(id)!);
       if (!before) {
-        const fields = describe(rule).map(({ field, value }) => ({ field, after: value }));
+        const fields = [
+          { field: 'position', after: `${index + 1} of ${rules.length}` },
+          ...describe(rule).map(({ field, value }) => ({ field, after: value })),
+        ];
         changes.push({ area: 'rule', action: 'add', label: label(rule), fields });
         continue;
       }
       const fields = ruleFields
         .filter((field) => !isDeepStrictEqual(before[field], rule[field]))
         .map((field) => ({ field, before: text(field, before), after: text(field, rule) }));
-      if (fields.length) changes.push({ area: 'rule', action: 'change', label: label(rule), fields });
+      if (!fields.length) continue;
+      changes.push({ area: 'rule', action: 'change', label: label(rule), fields });
+      if (muted.has(String(id))) warnings.add(`The rule ${label(rule)} is muted and stays muted.`);
     }
     const kept = rules.flatMap(({ id }) => (id === undefined ? [] : [id]));
     const keptSet = new Set(kept);
@@ -355,6 +407,9 @@ export function planImport(file: ExportFile, { db, settings, redact, hasAdapter 
       const rule = toRule(route);
       const fields = describe(rule).map(({ field, value }) => ({ field, before: value }));
       changes.push({ area: 'rule', action: 'remove', label: label(rule), fields });
+      if (muted.has(String(route.id))) {
+        warnings.add(`The rule ${label(rule)} is muted; removing it also ends its mute.`);
+      }
     }
     const currentOrder = present.map(({ id }) => id).filter((id) => keptSet.has(id));
     if (!isDeepStrictEqual(kept, currentOrder)) {
@@ -377,22 +432,27 @@ export function planImport(file: ExportFile, { db, settings, redact, hasAdapter 
 }
 
 // Pairs the file's rules with existing ones, so a rule that stays keeps its id and mutes:
-// first equal rules, then rules with the same name and source.
+// first equal rules, then rules with the same name and source, then rules where only one on
+// each side has the same source and channel, or the same source and conditions.
 function matchRules(wanted: ExportRule[], present: Route[]): RuleStep[] {
-  const free = [...present];
-  const take = (matches: (route: Route) => boolean): number | undefined => {
-    const index = free.findIndex(matches);
-    return index < 0 ? undefined : free.splice(index, 1)[0]!.id;
+  const free = new Map(present.map((route) => [route.id, toRule(route)]));
+  const steps: RuleStep[] = wanted.map((rule) => ({ rule }));
+  const pair = (matches: (a: ExportRule, b: ExportRule) => boolean, onlyIfUnique: boolean) => {
+    for (const step of steps) {
+      if (step.id !== undefined) continue;
+      const ids = [...free].filter(([, rule]) => matches(rule, step.rule)).map(([id]) => id);
+      const rivals = steps.filter(({ id, rule }) => id === undefined && matches(rule, step.rule));
+      if (!ids.length || (onlyIfUnique && (ids.length > 1 || rivals.length > 1))) continue;
+      step.id = ids[0]!;
+      free.delete(step.id);
+    }
   };
-  const steps = wanted.map((rule): RuleStep => {
-    const id = take((route) => isDeepStrictEqual(toRule(route), rule));
-    return id === undefined ? { rule } : { id, rule };
-  });
-  return steps.map((step) => {
-    if (step.id !== undefined || !step.rule.name) return step;
-    const id = take((route) => route.name === step.rule.name && route.sourceId === step.rule.sourceId);
-    return id === undefined ? step : { ...step, id };
-  });
+  const alike = (a: ExportRule, b: ExportRule) => a.sourceId === b.sourceId && a.action === b.action;
+  pair((a, b) => isDeepStrictEqual(a, b), false);
+  pair((a, b) => a.name !== '' && a.name === b.name && a.sourceId === b.sourceId, false);
+  pair((a, b) => alike(a, b) && a.action === 'send' && a.channelId === b.channelId, true);
+  pair((a, b) => alike(a, b) && isDeepStrictEqual(a.conditions, b.conditions), true);
+  return steps;
 }
 
 // Makes the planned changes in one transaction. New sources get a new token.

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { snowflakeSchema } from './api.js';
 import { backupSettingsSchema } from './backups.js';
 import { discardedSettingsSchema } from './discarded.js';
-import { createRouteSchema } from './routing.js';
+import { createRouteSchema, routeConditionsSchema } from './routing.js';
 import { hubSettingsSchema } from './settings.js';
 import { HUB_SOURCE_ID, sourceNameSchema } from './sources.js';
 import { updateSettingsSchema } from './updates.js';
@@ -10,7 +10,7 @@ import { updateSettingsSchema } from './updates.js';
 export const EXPORT_FORMAT = 'notify-hub-settings';
 export const EXPORT_VERSION = 1;
 
-// Stands in for a secret source option, which an export never contains.
+// Stands in for a source option that may be secret, which an export never contains.
 export const SECRET_PLACEHOLDER = '[redacted]';
 
 // The settings groups of an export file; fields left out of a file keep their value.
@@ -36,7 +36,11 @@ export const exportSourceSchema = z.strictObject({
 export type ExportSource = z.infer<typeof exportSourceSchema>;
 
 export const exportRuleSchema = createRouteSchema
-  .extend({ sourceId: createRouteSchema.shape.sourceId.default(null) })
+  .extend({
+    sourceId: createRouteSchema.shape.sourceId.default(null),
+    // Strict, since a misspelled condition would otherwise widen the rule.
+    conditions: routeConditionsSchema.strict().default({}),
+  })
   .strict();
 export type ExportRule = z.infer<typeof exportRuleSchema>;
 

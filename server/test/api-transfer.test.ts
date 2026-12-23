@@ -79,11 +79,101 @@ describe('settings export and import', () => {
         name: 'Sonarr',
         type: 'standard',
         enabled: true,
-        config: { appUrl: 'http://sonarr.example.com', apiKey: '[redacted]' },
+        config: { appUrl: '[redacted]', apiKey: '[redacted]' },
       },
     ]);
     expect(file.rules[0]).toMatchObject({ sourceId: SOURCE_ID, channelId: CHANNEL_ID });
     expect(file.channels).toEqual([{ id: CHANNEL_ID, name: 'alerts' }]);
+  });
+
+  it('hides every option that may be secret', async () => {
+    const add = (id: string, config: Record<string, unknown>) =>
+      hub.db.createSource({ id, name: id, type: 'sonarr', token: `token-of-${id}`, enabled: true, config });
+    add('plain', { appUrl: 'http://sonarr.example.com:8989/tv' });
+    add('login', { appUrl: 'http://admin:hunter2@sonarr.example.com' });
+    add('query', { appUrl: 'http://sonarr.example.com/?apikey=hunter2' });
+    add('undeclared', { accessKey: 'hunter2', note: 'hunter2', flag: true });
+    await api('PUT', '/api/settings', { webhookBaseUrl: 'http://admin:hunter2@hub.example.com' });
+    const yaml = await exported();
+    expect(yaml).not.toContain('hunter2');
+    const file = parse(yaml);
+    const config = (id: string) => file.sources.find((source: { id: string }) => source.id === id).config;
+    expect(config('plain')).toEqual({ appUrl: 'http://sonarr.example.com:8989/tv' });
+    expect(config('login')).toEqual({ appUrl: '[redacted]' });
+    expect(config('query')).toEqual({ appUrl: '[redacted]' });
+    expect(config('undeclared')).toEqual({ accessKey: '[redacted]', note: '[redacted]', flag: true });
+    expect(file.settings.hub).not.toHaveProperty('webhookBaseUrl');
+    // Hidden values are kept, so the export still matches its own hub.
+    expect((await preview(yaml)).json()).toMatchObject({ changes: [], warnings: [] });
+  });
+
+  it('stores imported source options encrypted', async () => {
+    const yaml = await edit((file) => (file.sources[0].config = { apiKey: 'top-secret-value' }));
+    expect((await preview(yaml)).body).not.toContain('top-secret-value');
+    await importFile(yaml);
+    expect(hub.db.getSource(SOURCE_ID)!.config).toEqual({ apiKey: 'top-secret-value' });
+    const stored = JSON.stringify(hub.sqlite.sqlite.prepare('SELECT config FROM sources').all());
+    expect(stored).toContain('$sealed');
+    expect(stored).not.toContain('top-secret-value');
+    // A changed secret shows as a change without its value.
+    const changed = await edit((file) => (file.sources[0].config.apiKey = 'another-secret'));
+    const response = await preview(changed);
+    expect(response.body).not.toContain('another-secret');
+    expect(response.json<ImportPreview>().changes[0]!.fields[0]!.after).toContain('(new value)');
+  });
+
+  it('shows everything a new rule does and where it goes', async () => {
+    const yaml = await edit((file) =>
+      file.rules.unshift({
+        name: 'Loud',
+        channelId: CHANNEL_ID,
+        mentions: ['@everyone'],
+        enabled: false,
+        continueMatching: true,
+      }),
+    );
+    expect((await preview(yaml)).json<ImportPreview>().changes).toEqual([
+      {
+        area: 'rule',
+        action: 'add',
+        label: 'Loud',
+        fields: [
+          { field: 'position', after: '1 of 2' },
+          { field: 'sourceId', after: 'every source' },
+          { field: 'conditions', after: 'none' },
+          { field: 'channelId', after: '#alerts' },
+          { field: 'mentions', after: '@everyone' },
+          { field: 'enabled', after: 'false' },
+          { field: 'continueMatching', after: 'true' },
+        ],
+      },
+    ]);
+  });
+
+  it('keeps the mute of an edited rule, and warns when a mute would end', async () => {
+    hub.db.replaceRoutes(SOURCE_ID, [{ channelId: CHANNEL_ID }]);
+    const [rule] = hub.db.listRoutes();
+    await api('POST', '/api/mutes', { scope: 'route', target: String(rule!.id), minutes: null });
+    const mutes = () => hub.db.listActiveMutes(new Date().toISOString()).map(({ target }) => target);
+    for (const change of [
+      { conditions: { severities: ['error'] } },
+      { name: 'Now named' },
+      { channelId: OTHER_CHANNEL },
+    ]) {
+      const yaml = await edit((file) => Object.assign(file.rules[0], change));
+      const { changes, warnings } = (await preview(yaml)).json<ImportPreview>();
+      expect(changes).toMatchObject([{ area: 'rule', action: 'change' }]);
+      expect(warnings).toContainEqual(expect.stringContaining('stays muted'));
+      await importFile(yaml);
+      expect(hub.db.listRoutes()).toMatchObject([{ id: rule!.id, ...change }]);
+      expect(mutes()).toEqual([String(rule!.id)]);
+    }
+    const none = await edit((file) => (file.rules = []));
+    expect((await preview(none)).json<ImportPreview>().warnings).toContainEqual(
+      expect.stringContaining('removing it also ends its mute'),
+    );
+    await importFile(none);
+    expect(mutes()).toEqual([]);
   });
 
   it('finds nothing to change in its own export', async () => {
@@ -226,6 +316,7 @@ describe('settings export and import', () => {
         'settings.discarded.exemptRanges.0',
         'not an IP',
       ],
+      [await edit((f) => (f.rules[0].conditions = { event: ['test'] })), 'rules.0.conditions', 'event'],
       [await edit((f) => (f.rules[0].sourceId = 'gone')), 'rules.0.sourceId', 'no source gone'],
       [await edit((f) => delete f.rules[0].channelId), 'rules.0.channelId', 'channel'],
       [await edit((f) => f.sources.push(f.sources[0])), '', 'aliases'],

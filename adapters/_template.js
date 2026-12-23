@@ -21,6 +21,7 @@ export default {
   parse: 'json',
 
   // Settings each source of this type can have; normalize receives them as config.
+  // Add secret: true to one that must not appear in a settings export.
   config: {
     baseUrl: { type: 'string', label: 'Service URL', default: '' },
   },

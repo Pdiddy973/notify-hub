@@ -84,6 +84,9 @@ function useIncrementalVacuum(sqlite: BetterSqlite3.Database) {
   sqlite.pragma('wal_checkpoint(TRUNCATE)');
 }
 
+// Key of the sealed value in the config column; adapter option names never start with $.
+const SEALED_CONFIG = '$sealed';
+
 const isoNow = () => new Date().toISOString();
 
 // Most address blocks kept across restarts; the blocker tracks the same number in memory.
@@ -106,6 +109,15 @@ function compact<T extends Record<string, unknown>>(row: T): { [K in keyof T]: E
 }
 
 export function createSqliteDatabase({ orm }: SqliteHandle, secrets: SecretBox): Database {
+  // Source options can hold keys for the service, so they are stored as one sealed value.
+  const sealConfig = (config: Record<string, unknown>): Record<string, unknown> =>
+    Object.keys(config).length ? { [SEALED_CONFIG]: secrets.encrypt(JSON.stringify(config)) } : {};
+  const openConfig = (stored: Record<string, unknown>): Record<string, unknown> => {
+    const sealed = stored[SEALED_CONFIG];
+    return typeof sealed === 'string'
+      ? (JSON.parse(secrets.decrypt(sealed)) as Record<string, unknown>)
+      : stored;
+  };
   const toMessage = (row: typeof schema.messages.$inferSelect): StoredMessage =>
     compact({ ...row, status: row.status as MessageStatus });
   const toDelivery = (row: typeof schema.deliveries.$inferSelect): Delivery =>
@@ -218,7 +230,7 @@ export function createSqliteDatabase({ orm }: SqliteHandle, secrets: SecretBox):
         type: row.type,
         token: secrets.decrypt(row.token),
         enabled: row.enabled,
-        config: row.config,
+        config: openConfig(row.config),
         ...(row.previousToken && row.previousTokenExpiresAt
           ? {
               previousToken: secrets.decrypt(row.previousToken),
@@ -229,7 +241,11 @@ export function createSqliteDatabase({ orm }: SqliteHandle, secrets: SecretBox):
     },
 
     saveSource(source) {
-      const values = { ...source, token: secrets.encrypt(source.token) };
+      const values = {
+        ...source,
+        token: secrets.encrypt(source.token),
+        config: sealConfig(source.config),
+      };
       orm
         .insert(schema.sources)
         .values(values)
@@ -240,7 +256,11 @@ export function createSqliteDatabase({ orm }: SqliteHandle, secrets: SecretBox):
     createSource(source) {
       const result = orm
         .insert(schema.sources)
-        .values({ ...source, token: secrets.encrypt(source.token) })
+        .values({
+          ...source,
+          token: secrets.encrypt(source.token),
+          config: sealConfig(source.config),
+        })
         .onConflictDoNothing()
         .run();
       return result.changes === 1;
@@ -250,7 +270,14 @@ export function createSqliteDatabase({ orm }: SqliteHandle, secrets: SecretBox):
       const exists = () =>
         orm.select({ id: schema.sources.id }).from(schema.sources).where(eq(schema.sources.id, id)).get();
       if (Object.keys(changes).length === 0) return exists() !== undefined;
-      return orm.update(schema.sources).set(changes).where(eq(schema.sources.id, id)).run().changes === 1;
+      const { config, ...rest } = changes;
+      return (
+        orm
+          .update(schema.sources)
+          .set({ ...rest, ...(config ? { config: sealConfig(config) } : {}) })
+          .where(eq(schema.sources.id, id))
+          .run().changes === 1
+      );
     },
 
     deleteSource(id) {

@@ -15,6 +15,8 @@ const configFieldSchema = z
     label: z.string().min(1),
     default: z.union([z.string(), z.number(), z.boolean()]).optional(),
     help: z.string().optional(),
+    // Never written to a settings export.
+    secret: z.boolean().optional(),
   })
   .strict();
 
