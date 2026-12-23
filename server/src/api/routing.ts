@@ -72,7 +72,8 @@ export function registerRoutingRoutes(api: FastifyInstance, { db, settings }: Ro
   // active mutes, without sending anything.
   api.post('/routes/preview', async (request): Promise<RoutePreview> => {
     const { sourceId, draft, ...message } = parseWith(routePreviewSchema, request.body);
-    if (!db.getSource(sourceId)) throw fieldProblem('sourceId', 'There is no source with this id');
+    const source = db.getSource(sourceId);
+    if (!source) throw fieldProblem('sourceId', 'There is no source with this id');
     let rules = db.listRoutes();
     let replacedId: number | undefined;
     if (draft) {
@@ -94,6 +95,6 @@ export function registerRoutingRoutes(api: FastifyInstance, { db, settings }: Ro
       forRoute: (id: number, routed: Parameters<typeof active.forRoute>[1]) =>
         active.forRoute(id === DRAFT_ROUTE_ID && replacedId !== undefined ? replacedId : id, routed),
     };
-    return route(message, sourceId, rules, settings.hub().fallbackChannelId, mutes);
+    return route(message, sourceId, rules, settings.hub().fallbackChannelId, mutes, source.minSeverity);
   });
 }

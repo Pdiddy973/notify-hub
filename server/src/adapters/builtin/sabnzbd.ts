@@ -15,6 +15,7 @@ export default {
   name: 'SABnzbd',
   version: 1,
   parse: 'json',
+  style: { icon: 'https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/sabnzbd.png' },
   normalize({ body }) {
     const data = obj(body);
     const title = text(data.title).trim();

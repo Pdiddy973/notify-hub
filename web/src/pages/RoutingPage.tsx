@@ -614,7 +614,11 @@ function RuleTester({
                 )
                 .join(', ')
             ) : (
-              <span className="text-warn">{outcomeText[preview.data.outcome]}</span>
+              <span className="text-warn">
+                {preview.data.belowMinimum
+                  ? "nowhere; it is below the source's minimum severity"
+                  : outcomeText[preview.data.outcome]}
+              </span>
             )}
           </div>
           {preview.data.mutedBy && <p className="text-warn">The {preview.data.mutedBy}.</p>}

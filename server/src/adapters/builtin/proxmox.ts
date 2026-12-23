@@ -116,6 +116,7 @@ export default {
   name: 'Proxmox',
   version: 1,
   parse: 'json',
+  style: { icon: 'https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/proxmox.png' },
   normalize({ body }) {
     return [normalize(obj(body))];
   },

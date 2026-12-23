@@ -11,7 +11,8 @@ export const adapterIdSchema = z
 
 const configFieldSchema = z
   .object({
-    type: z.enum(['string', 'number', 'boolean']),
+    // url takes only http(s) addresses.
+    type: z.enum(['string', 'number', 'boolean', 'url']),
     label: z.string().min(1),
     default: z.union([z.string(), z.number(), z.boolean()]).optional(),
     help: z.string().optional(),

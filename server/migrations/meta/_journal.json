@@ -50,6 +50,13 @@
       "when": 1798042250737,
       "tag": "0006_source_states",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1798045972955,
+      "tag": "0007_source_min_severity",
+      "breakpoints": true
     }
   ]
 }

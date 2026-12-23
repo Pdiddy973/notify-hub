@@ -103,7 +103,8 @@ export interface RouteCheck {
   note?: string;
 }
 
-// sent: at least one channel gets the message; dropped: a drop rule stopped it; muted:
+// sent: at least one channel gets the message; dropped: a drop rule or
+// the source's minimum severity stopped it; muted:
 // everything that matched is muted; unrouted: nothing matched and there is no fallback.
 export type RouteOutcome = 'sent' | 'dropped' | 'muted' | 'unrouted';
 
@@ -114,4 +115,6 @@ export interface RoutePreview {
   outcome: RouteOutcome;
   // Set when a source or event mute applies to the whole message.
   mutedBy?: string;
+  // Set when the message is below the source's minimum severity.
+  belowMinimum?: boolean;
 }

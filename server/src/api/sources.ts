@@ -1,22 +1,61 @@
 import {
   createSourceSchema,
   sourceParamsSchema,
+  sourcePreviewSchema,
   updateSourceSchema,
+  type OptionValue,
   type SourceDetail,
+  type SourceOption,
+  type SourcePreview,
   type SourceSummary,
   type SourceUrl,
 } from '@notify-hub/shared';
 import type { FastifyInstance } from 'fastify';
 import type { AdapterRegistry } from '../adapters/index.js';
+import type { ConfigField } from '../adapters/definition.js';
+import { describeError, readStored, renderEmbed } from '../core/index.js';
 import { TEST_USER_AGENT } from '../core/states.js';
+import { isOpenOption } from '../core/transfer.js';
 import type { Database, SourceListing } from '../db/index.js';
 import type { Ingest } from '../ingest/index.js';
 import { generateToken } from '../security/index.js';
 import { adaptersReady } from './adapters.js';
-import { ApiProblem, parseWith } from './errors.js';
+import { ApiProblem, fieldProblem, parseWith } from './errors.js';
 
 // How long the token from before a rotation keeps working.
 export const ROTATION_GRACE_MS = 10 * 60 * 1000;
+
+// A preview shows one message per event, picked from the newest ones.
+const PREVIEW_SCAN = 100;
+const PREVIEW_MESSAGES = 5;
+
+// Checks new option values against what the adapter declares and merges them into the saved ones.
+function mergeOptions(
+  saved: Record<string, unknown>,
+  changes: Record<string, OptionValue | null>,
+  declared: Record<string, ConfigField>,
+): Record<string, unknown> {
+  const merged = { ...saved };
+  for (const [name, value] of Object.entries(changes)) {
+    const field = Object.hasOwn(declared, name) ? declared[name]! : undefined;
+    if (!field) throw fieldProblem(`options.${name}`, 'The adapter has no such option');
+    if (value === null) {
+      delete merged[name];
+      continue;
+    }
+    const wanted = field.type === 'url' ? 'string' : field.type;
+    if (typeof value !== wanted) throw fieldProblem(`options.${name}`, `Enter a ${wanted}`);
+    if (field.type === 'url' && value !== '' && !isHttpUrl(String(value))) {
+      throw fieldProblem(`options.${name}`, 'Enter a full address, such as http://10.0.0.5:8989');
+    }
+    merged[name] = value;
+  }
+  return merged;
+}
+
+function isHttpUrl(value: string): boolean {
+  return /^https?:\/\//i.test(value) && URL.canParse(value);
+}
 
 export interface SourceRouteDeps {
   db: Database;
@@ -40,6 +79,25 @@ export function registerSourceRoutes(
       : {}),
   });
 
+  // The adapter's options with this source's values; one that may be secret is only marked as set.
+  const options = (id: string, declared: Record<string, ConfigField>): SourceOption[] => {
+    const saved = db.getSource(id)?.config ?? {};
+    return Object.entries(declared).map(([name, field]) => {
+      const isSaved = Object.hasOwn(saved, name);
+      const value = isSaved ? saved[name] : field.default;
+      const shown = value !== undefined && isOpenOption(name, value, field);
+      return {
+        name,
+        type: field.type,
+        label: field.label,
+        ...(field.help ? { help: field.help } : {}),
+        ...(field.secret ? { secret: true } : {}),
+        ...(shown ? { value: value as OptionValue } : {}),
+        ...(isSaved && !shown ? { hidden: true } : {}),
+      };
+    });
+  };
+
   const detail = (id: string): SourceDetail => {
     const row = db.listSources().find((source) => source.id === id);
     if (!row) throw new ApiProblem(404, 'Source not found');
@@ -50,6 +108,8 @@ export function registerSourceRoutes(
       ...(adapter ? { adapterName: adapter.name } : {}),
       ...(adapter?.help ? { help: adapter.help } : {}),
       ...(problem ? { adapterProblem: problem } : {}),
+      minSeverity: row.minSeverity ?? 'debug',
+      options: options(id, adapter?.config ?? {}),
       ...(adapter?.onlyChanges === undefined
         ? {}
         : {
@@ -100,7 +160,7 @@ export function registerSourceRoutes(
 
   api.patch('/sources/:id', async (request): Promise<SourceDetail> => {
     const id = sourceId(request.params);
-    const { type, ...changes } = parseWith(updateSourceSchema, request.body);
+    const { type, options: optionChanges, ...changes } = parseWith(updateSourceSchema, request.body);
     await adaptersReady(adapters);
     const source = db.getSource(id);
     if (!source) throw new ApiProblem(404, 'Source not found');
@@ -112,14 +172,60 @@ export function registerSourceRoutes(
         throw new ApiProblem(400, `The ${current} adapter does not track a status`);
       }
     }
+    const config = optionChanges
+      ? mergeOptions(
+          newType ? {} : source.config,
+          optionChanges,
+          adapters.get(newType ?? source.type)?.config ?? {},
+        )
+      : undefined;
     db.transaction(() => {
       // Options and states belong to the adapter that made them.
       const reset = newType ? { type: newType, config: {}, onlyChanges: null, remindMinutes: null } : {};
-      db.updateSource(id, { ...reset, ...changes });
+      db.updateSource(id, { ...reset, ...changes, ...(config ? { config } : {}) });
       // Turning it on again starts fresh instead of comparing with an old state.
       if (newType || changes.onlyChanges === false) db.clearStates(id);
     });
     return detail(id);
+  });
+
+  // Shows how an adapter would read recent messages of the source; nothing is saved or posted.
+  api.post('/sources/:id/preview', async (request): Promise<SourcePreview[]> => {
+    const id = sourceId(request.params);
+    const { type } = parseWith(sourcePreviewSchema, request.body);
+    await adaptersReady(adapters);
+    const source = db.getSource(id);
+    if (!source) throw new ApiProblem(404, 'Source not found');
+    requireAdapter(type);
+    const adapter = adapters.get(type)!;
+    const seen = new Set<string>();
+    const picked = db.listMessages({ source: id, limit: PREVIEW_SCAN }).filter((message) => {
+      const event = message.normalized?.[0]?.event ?? '';
+      if (seen.has(event) || message.headers['user-agent'] === TEST_USER_AGENT) return false;
+      seen.add(event);
+      return seen.size <= PREVIEW_MESSAGES;
+    });
+    const previews: SourcePreview[] = [];
+    for (const stored of picked) {
+      const preview = { messageId: stored.id, receivedAt: stored.receivedAt };
+      try {
+        const messages = await readStored(
+          adapters,
+          adapter,
+          stored,
+          type === source.type ? source.config : {},
+        );
+        const results = messages.map((message) => ({
+          event: message.event,
+          severity: message.severity,
+          embed: renderEmbed(message, { sourceName: source.name, icon: adapter.style?.icon }),
+        }));
+        previews.push({ ...preview, results });
+      } catch (error) {
+        previews.push({ ...preview, results: [], error: describeError(error) });
+      }
+    }
+    return previews;
   });
 
   api.delete('/sources/:id', async (request, reply) => {

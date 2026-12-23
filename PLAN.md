@@ -74,7 +74,7 @@ SQLite tables hold all configuration and history, so the UI is the only place se
 | Table | Purpose | Key fields |
 | --- | --- | --- |
 | settings | Key-value app settings | key, value, encrypted flag (bot token, guild id, retention days) |
-| sources | One row per connected service | id, name, type, encrypted token, previous token and its expiry, enabled, adapter config JSON, embed style JSON |
+| sources | One row per connected service | id, name, type, encrypted token, previous token and its expiry, enabled, minimum severity, adapter config JSON, embed style JSON |
 | channels | Cached Discord channels from the bot | id, guild id, name, type, last synced |
 | routes | Rules that pick a destination | id, source id, priority, match conditions JSON, channel id, enabled |
 | messages | One row per received webhook | id, source id, received at, headers, raw payload, raw content type, status |
@@ -684,7 +684,7 @@ To publish a release later, publish it on GitHub's release page with a new versi
 **Phase 6: Formatting and adapter tools**
 
 - [ ] Per-source style editor with live preview
-- [ ] Adapter scaffold script, New adapter button, README adapter guide, and per-adapter config forms in the UI
+- [ ] Adapter scaffold script, New adapter button, README adapter guide, and per-adapter config forms in the UI (the config forms are done)
 - [ ] Discord-format passthrough endpoint
 
 * Done when: a brand-new service can be added by dropping in one adapter file, with no changes to the hub code.

@@ -10,6 +10,8 @@ import {
   type ImportChange,
   type ImportField,
   type ImportPreview,
+  type MinSeverity,
+  type OptionValue,
 } from '@notify-hub/shared';
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
@@ -41,8 +43,19 @@ function hasUrlSecret(value: string): boolean {
   return [...new URLSearchParams(query).keys()].some((name) => secretNames.isSecret(name));
 }
 
-// Replaces options that may be secret. Only options the adapter declares, and does not mark
-// as secret, are shown; true and false are never secret.
+// True when an option may be shown: the adapter declares it and does not mark it as secret,
+// and neither its name nor its value looks like one. True and false are never secret.
+export function isOpenOption(name: string, value: unknown, field: ConfigField | undefined): boolean {
+  if (typeof value === 'boolean') return !field?.secret;
+  return (
+    field !== undefined &&
+    !field.secret &&
+    !secretNames.isSecret(name) &&
+    (typeof value === 'number' || (typeof value === 'string' && !hasUrlSecret(value)))
+  );
+}
+
+// Replaces options that may be secret. Only options that isOpenOption allows are shown.
 function maskOptions(
   config: Record<string, unknown>,
   declared: Record<string, ConfigField> = {},
@@ -50,13 +63,7 @@ function maskOptions(
   return Object.fromEntries(
     Object.entries(config).map(([name, value]) => {
       const field = Object.hasOwn(declared, name) ? declared[name] : undefined;
-      if (typeof value === 'boolean' && !field?.secret) return [name, value];
-      const open =
-        field &&
-        !field.secret &&
-        !secretNames.isSecret(name) &&
-        (typeof value === 'number' || (typeof value === 'string' && !hasUrlSecret(value)));
-      return [name, open ? value : SECRET_PLACEHOLDER];
+      return [name, isOpenOption(name, value, field) ? (value as OptionValue) : SECRET_PLACEHOLDER];
     }),
   );
 }
@@ -76,6 +83,7 @@ interface SourceStep {
   // Absent keeps the hub's value.
   onlyChanges?: boolean;
   remindMinutes?: number;
+  minSeverity?: MinSeverity;
   config: Record<string, unknown>;
   isNew: boolean;
 }
@@ -137,7 +145,7 @@ export function exportSettings({ db, settings, adapterOptions }: TransferDeps): 
   const sources = db
     .listSources()
     .filter((source) => source.id !== HUB_SOURCE_ID)
-    .map(({ id, name, type, enabled, onlyChanges, remindMinutes }) => {
+    .map(({ id, name, type, enabled, onlyChanges, remindMinutes, minSeverity }) => {
       const config = maskOptions(db.getSource(id)?.config ?? {}, adapterOptions(type));
       return {
         id,
@@ -146,6 +154,7 @@ export function exportSettings({ db, settings, adapterOptions }: TransferDeps): 
         enabled,
         ...(onlyChanges === undefined ? {} : { onlyChanges }),
         ...(remindMinutes === undefined ? {} : { remindMinutes }),
+        ...(minSeverity === undefined ? {} : { minSeverity }),
         ...(Object.keys(config).length ? { config } : {}),
       };
     });
@@ -217,8 +226,8 @@ const show = (value: unknown): string => {
   return String(value);
 };
 
-// Options for sources that track a status.
-const statusFields = ['onlyChanges', 'remindMinutes'] as const;
+// Posting settings a file leaves out while a source uses the default.
+const postingFields = ['onlyChanges', 'remindMinutes', 'minSeverity'] as const;
 
 const ruleFields = [
   'name',
@@ -319,6 +328,7 @@ export function planImport(file: ExportFile, { db, settings, adapterOptions }: T
       enabled: source.enabled,
       ...(source.onlyChanges === undefined ? {} : { onlyChanges: source.onlyChanges }),
       ...(source.remindMinutes === undefined ? {} : { remindMinutes: source.remindMinutes }),
+      ...(source.minSeverity === undefined ? {} : { minSeverity: source.minSeverity }),
       config,
       isNew: !before,
     };
@@ -332,7 +342,7 @@ export function planImport(file: ExportFile, { db, settings, adapterOptions }: T
         fields: [
           { field: 'type', after: source.type },
           { field: 'enabled', after: show(source.enabled) },
-          ...statusFields
+          ...postingFields
             .filter((field) => source[field] !== undefined)
             .map((field) => ({ field, after: show(source[field]) })),
           ...(Object.keys(config).length ? [{ field: 'config', after: masked(config) }] : []),
@@ -345,7 +355,7 @@ export function planImport(file: ExportFile, { db, settings, adapterOptions }: T
           fields.push({ field, before: show(before[field]), after: show(source[field]) });
         }
       }
-      for (const field of statusFields) {
+      for (const field of postingFields) {
         if (source[field] === undefined || source[field] === before[field]) continue;
         fields.push({
           field,

@@ -21,12 +21,13 @@ export default {
   parse: 'json',
 
   // Settings each source of this type can have; normalize receives them as config.
+  // type is 'string', 'number', 'boolean', or 'url', which takes only http(s) addresses.
   // Add secret: true to one that must not appear in a settings export.
   config: {
-    baseUrl: { type: 'string', label: 'Service URL', default: '' },
+    baseUrl: { type: 'url', label: 'Service URL', default: '' },
   },
 
-  // Default look; per-source overrides come with the style editor.
+  // Default look: an https icon that Discord can reach, shown beside the source name.
   style: {
     icon: 'https://example.com/icon.png',
     colors: { error: '#e74c3c' },

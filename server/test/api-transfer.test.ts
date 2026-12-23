@@ -176,6 +176,15 @@ describe('settings export and import', () => {
     expect(mutes()).toEqual([]);
   });
 
+  it('carries the minimum severity of a source', async () => {
+    hub.db.updateSource(SOURCE_ID, { minSeverity: 'warning' });
+    const yaml = await exported();
+    expect(parse(yaml).sources[0].minSeverity).toBe('warning');
+    hub.db.updateSource(SOURCE_ID, { minSeverity: 'debug' });
+    expect((await importFile(yaml)).statusCode).toBe(200);
+    expect(hub.db.getSource(SOURCE_ID)?.minSeverity).toBe('warning');
+  });
+
   it('finds nothing to change in its own export', async () => {
     const yaml = await exported();
     expect((await preview(yaml)).json()).toMatchObject({ changes: [], warnings: [] });

@@ -149,7 +149,7 @@ export default {
   parse: 'json',
   config: {
     appUrl: {
-      type: 'string',
+      type: 'url',
       label: 'Sonarr URL',
       default: '',
       help: 'Such as http://10.0.30.20:8989; messages link to the series page when set.',

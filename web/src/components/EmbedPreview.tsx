@@ -10,7 +10,14 @@ export function EmbedPreview({ embed }: { embed: Embed }) {
       style={{ borderLeft: `4px solid ${colorHex(embed.color)}` }}
     >
       <div className="min-w-0 flex-1 space-y-2 p-3">
-        {embed.author && <div className="text-sm font-semibold text-ink">{embed.author.name}</div>}
+        {embed.author && (
+          <div className="flex items-center gap-2 text-sm font-semibold text-ink">
+            {embed.author.icon_url && (
+              <img src={embed.author.icon_url} alt="" className="size-6 rounded-full object-contain" />
+            )}
+            {embed.author.name}
+          </div>
+        )}
         {embed.title &&
           (embed.url ? (
             <a

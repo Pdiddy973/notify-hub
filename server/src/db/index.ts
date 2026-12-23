@@ -9,6 +9,7 @@ import type {
   RouteInfo,
   Severity,
   StandardMessage,
+  MinSeverity,
 } from '@notify-hub/shared';
 
 export type { DeliveryStatus, DiscardReason, MessageStatus };
@@ -26,6 +27,8 @@ export interface Source {
   onlyChanges?: boolean;
   // Repeats a warning or error that lasts this long; absent or 0 never repeats.
   remindMinutes?: number;
+  // Absent posts every severity.
+  minSeverity?: MinSeverity;
   // The token from before the last rotation and when it stops working.
   previousToken?: string;
   previousTokenExpiresAt?: string;
@@ -42,6 +45,7 @@ export interface SourceListing {
   createdAt: string;
   onlyChanges?: boolean;
   remindMinutes?: number;
+  minSeverity?: MinSeverity;
   previousTokenExpiresAt?: string;
 }
 
@@ -219,7 +223,7 @@ export interface Database {
   updateSource(
     id: string,
     // Null returns a status setting to the adapter's default.
-    changes: Partial<Pick<Source, 'type' | 'name' | 'enabled' | 'config'>> & {
+    changes: Partial<Pick<Source, 'type' | 'name' | 'enabled' | 'config' | 'minSeverity'>> & {
       onlyChanges?: boolean | null;
       remindMinutes?: number | null;
     },
