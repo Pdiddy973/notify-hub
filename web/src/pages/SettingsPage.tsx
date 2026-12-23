@@ -1,5 +1,7 @@
-import { NavLink, Outlet } from 'react-router';
-import { Card, PageHeader } from '../components/ui';
+import { useState } from 'react';
+import { NavLink, Outlet, useBlocker } from 'react-router';
+import { Card, ConfirmDialog, PageHeader } from '../components/ui';
+import { UnsavedContext } from './settings/unsaved';
 
 const sections = [
   { to: 'general', label: 'General' },
@@ -17,6 +19,12 @@ const linkClass = ({ isActive }: { isActive: boolean }) =>
 // The list of sections on the left, above the content on narrow screens, and the chosen
 // section's settings on the right.
 export function SettingsPage() {
+  const [unsaved] = useState(() => new Set<string>());
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      unsaved.size > 0 && currentLocation.pathname !== nextLocation.pathname,
+  );
+
   return (
     <div className="flex flex-col gap-4">
       <PageHeader title="Settings" />
@@ -32,9 +40,20 @@ export function SettingsPage() {
           ))}
         </nav>
         <Card className="min-w-0">
-          <Outlet />
+          <UnsavedContext value={unsaved}>
+            <Outlet />
+          </UnsavedContext>
         </Card>
       </div>
+      <ConfirmDialog
+        open={blocker.state === 'blocked'}
+        title="Leave without saving?"
+        acceptLabel="Discard changes"
+        onAccept={() => blocker.proceed?.()}
+        onCancel={() => blocker.reset?.()}
+      >
+        <p>This section has changes that are not saved yet.</p>
+      </ConfirmDialog>
     </div>
   );
 }

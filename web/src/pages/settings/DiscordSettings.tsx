@@ -1,86 +1,122 @@
 import type { SettingsInfo } from '@notify-hub/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Button, ChannelSelect, ErrorBox } from '../../components/ui';
+import { Button, ChannelOptions, ErrorBox } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { keys, useChannels, useDiscordStatus } from '../../lib/queries';
 import { DiscordStep } from '../SetupPage';
-import { Group, useSaveSettings, WithSettings } from './parts';
+import { Group, SelectRow, SettingsForm, useSettingsForm, WithSettings } from './parts';
 
-function DiscordGroup() {
+function ConnectionGroup() {
   const queryClient = useQueryClient();
-  const status = useDiscordStatus();
+  const { data: status } = useDiscordStatus();
+  const channels = useChannels();
   const [editing, setEditing] = useState(false);
   const sync = useMutation({
     mutationFn: () => api('/discord/sync-channels', { method: 'POST' }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.channels }),
   });
-  const channels = useChannels();
 
-  return (
-    <Group title="Connection" description="The bot token is never shown again after it is saved.">
-      {editing ? (
-        <>
-          <DiscordStep onSaved={() => setEditing(false)} />
+  if (editing) {
+    return (
+      <Group
+        title="Change bot token or server"
+        actions={
           <Button variant="ghost" onClick={() => setEditing(false)}>
             Cancel
           </Button>
-        </>
-      ) : (
+        }
+      >
+        <div className="max-w-xl">
+          <DiscordStep onSaved={() => setEditing(false)} />
+        </div>
+      </Group>
+    );
+  }
+
+  const color = !status ? 'bg-line' : status.connected ? 'bg-ok' : status.configured ? 'bg-bad' : 'bg-warn';
+  const known = channels.data?.length ?? 0;
+  const details = [
+    status?.botUser && `Bot: ${status.botUser}`,
+    (status?.guildName ?? status?.guildId) && `Server: ${status?.guildName ?? status?.guildId}`,
+    `${known} ${known === 1 ? 'channel' : 'channels'}`,
+  ].filter(Boolean);
+  return (
+    <Group
+      title="Connection"
+      actions={
         <>
-          <dl className="grid grid-cols-[8rem_1fr] gap-y-1 text-sm">
-            <dt className="text-muted">Status</dt>
-            <dd>
-              {status.data?.connected ? 'Connected' : status.data?.configured ? 'Offline' : 'Not set up'}
-            </dd>
-            <dt className="text-muted">Bot</dt>
-            <dd>{status.data?.botUser ?? '—'}</dd>
-            <dt className="text-muted">Server</dt>
-            <dd>{status.data?.guildName ?? status.data?.guildId ?? '—'}</dd>
-            <dt className="text-muted">Channels</dt>
-            <dd>{channels.data?.length ?? 0} known</dd>
-          </dl>
-          {sync.error && <ErrorBox>{errorMessage(sync.error)}</ErrorBox>}
-          <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" onClick={() => setEditing(true)}>
-              Change bot token or server
-            </Button>
-            <Button variant="secondary" onClick={() => sync.mutate()} disabled={sync.isPending}>
-              {sync.isPending ? 'Syncing…' : 'Sync channels'}
-            </Button>
-          </div>
+          <Button variant="secondary" onClick={() => sync.mutate()} disabled={sync.isPending}>
+            {sync.isPending ? 'Syncing…' : 'Sync channels'}
+          </Button>
+          <Button variant="secondary" onClick={() => setEditing(true)}>
+            Change bot token or server
+          </Button>
         </>
-      )}
+      }
+    >
+      <p className="flex flex-wrap items-center gap-x-2 text-sm">
+        <span className={`size-2 rounded-full ${color}`} />
+        {!status
+          ? 'Checking…'
+          : status.connected
+            ? 'Connected'
+            : status.configured
+              ? 'Offline'
+              : 'Not set up'}
+        <span className="text-muted">{details.join(' · ')}</span>
+      </p>
+      {sync.error && <ErrorBox>{errorMessage(sync.error)}</ErrorBox>}
     </Group>
   );
 }
 
-function ChannelsGroup({ settings }: { settings: SettingsInfo }) {
-  const channels = useChannels();
-  const save = useSaveSettings();
+function ChannelsForm({ settings }: { settings: SettingsInfo }) {
+  const queryClient = useQueryClient();
+  const channels = useChannels().data ?? [];
+  const form = useSettingsForm({
+    saved: {
+      alertChannelId: settings.alertChannelId ?? '',
+      fallbackChannelId: settings.fallbackChannelId ?? '',
+    },
+    submit: (values) =>
+      api<SettingsInfo>('/settings', {
+        method: 'PUT',
+        body: {
+          alertChannelId: values.alertChannelId || null,
+          fallbackChannelId: values.fallbackChannelId || null,
+        },
+      }),
+    onSaved: (data) => queryClient.setQueryData(keys.settings, data),
+  });
+  const { values, errors, set } = form;
   return (
-    <Group title="Channels" description="Changes save right away.">
-      <ChannelSelect
-        label="Alert channel"
-        value={settings.alertChannelId ?? ''}
-        onChange={(value) => save.mutate({ alertChannelId: value || null })}
-        channels={channels.data ?? []}
-        emptyLabel="None"
-      />
-      <p className="text-xs text-muted">
-        Receives the hub's own alerts, such as a spike in discarded requests. Self-check alerts will use it
-        too.
-      </p>
-      <ChannelSelect
-        label="Fallback channel"
-        value={settings.fallbackChannelId ?? ''}
-        onChange={(value) => save.mutate({ fallbackChannelId: value || null })}
-        channels={channels.data ?? []}
-        emptyLabel="None: log them as unrouted"
-      />
-      <p className="text-xs text-muted">Receives messages that no routing rule matched.</p>
-      {save.error && <ErrorBox>{errorMessage(save.error)}</ErrorBox>}
-    </Group>
+    <SettingsForm form={form}>
+      <Group title="Channels">
+        <SelectRow
+          label="Alert channel"
+          hint="The hub's own alerts, such as a spike in discarded requests."
+          value={values.alertChannelId}
+          onChange={set('alertChannelId')}
+          error={errors.alertChannelId}
+        >
+          <ChannelOptions value={values.alertChannelId} channels={channels} emptyLabel="None" />
+        </SelectRow>
+        <SelectRow
+          label="Fallback channel"
+          hint="Messages that no routing rule matched."
+          value={values.fallbackChannelId}
+          onChange={set('fallbackChannelId')}
+          error={errors.fallbackChannelId}
+        >
+          <ChannelOptions
+            value={values.fallbackChannelId}
+            channels={channels}
+            emptyLabel="None: log them as unrouted"
+          />
+        </SelectRow>
+      </Group>
+    </SettingsForm>
   );
 }
 
@@ -89,8 +125,8 @@ export function DiscordSettings() {
     <WithSettings>
       {(settings) => (
         <>
-          <DiscordGroup />
-          <ChannelsGroup settings={settings} />
+          <ConnectionGroup />
+          <ChannelsForm settings={settings} />
         </>
       )}
     </WithSettings>
