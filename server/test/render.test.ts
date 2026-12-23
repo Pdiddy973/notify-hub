@@ -1,4 +1,4 @@
-import type { StandardMessage } from '@notify-hub/shared';
+import type { EmbedLayout, SourceStyle, StandardMessage } from '@notify-hub/shared';
 import { describe, expect, it } from 'vitest';
 import { embedLength, embedLimits, renderEmbed, severityColors } from '../src/core/index.js';
 
@@ -78,6 +78,83 @@ describe('renderEmbed', () => {
       ],
     });
     expect(embedLength(longBody)).toBeLessThanOrEqual(embedLimits.total);
+  });
+
+  describe('with a style', () => {
+    const fields = [
+      { name: 'Quality', value: '1080p', inline: true },
+      { name: 'Size', value: '2 GB', inline: true },
+      { name: 'Indexer', value: 'Example', inline: true },
+    ];
+    const full = {
+      ...base,
+      body: 'Text',
+      url: 'https://a.example.com/x',
+      imageUrl: 'https://a.example.com/p.jpg',
+      fields,
+    };
+    const styled = (style: SourceStyle, message: StandardMessage = full) =>
+      renderEmbed(message, { sourceName: 'Sonarr', colors: { success: '#000001' }, style });
+    const names = (layout: EmbedLayout) => styled({ layout }).fields?.map(({ name }) => name);
+
+    it('orders, renames, and hides fields, and keeps new ones at the end', () => {
+      const layout: EmbedLayout = {
+        fields: [
+          { name: 'Indexer', show: true, label: 'From', inline: false },
+          { name: 'Gone', show: true },
+          { name: 'Quality', show: false },
+        ],
+      };
+      expect(styled({ layout }).fields).toEqual([
+        { name: 'From', value: 'Example', inline: false },
+        { name: 'Size', value: '2 GB', inline: true },
+      ]);
+      expect(names({ ...layout, otherFields: false })).toEqual(['From']);
+      expect(names({ otherFields: false })).toBeUndefined();
+    });
+
+    it('turns every other part off, but never the title', () => {
+      const off = { author: false, link: false, body: false, footer: false, timestamp: false };
+      expect(styled({ layout: { ...off, image: 'off', otherFields: false } })).toEqual({
+        title: base.title,
+        color: 1,
+      });
+    });
+
+    it('shows the image large or as a thumbnail', () => {
+      expect(styled({ layout: { image: 'thumbnail' } })).toMatchObject({ thumbnail: { url: full.imageUrl } });
+      expect(styled({ layout: { image: 'thumbnail' } }).image).toBeUndefined();
+      expect(styled({}).image).toEqual({ url: full.imageUrl });
+    });
+
+    it('fills the title, and falls back to the message title when nothing is left', () => {
+      const title = (template: string) => styled({ layout: { title: template } }).title;
+      expect(title('{{source}} {{ event }}: {{title}} [{{quality}}]')).toBe(
+        'Sonarr download: Episode downloaded [1080p]',
+      );
+      expect(title('{{nope}} ')).toBe(base.title);
+      expect(title('{{title')).toBe('{{title');
+      expect(title('{{title}}'.repeat(28))).toHaveLength(embedLimits.title);
+    });
+
+    it('prefers the source color and icon over the adapter ones', () => {
+      expect(styled({}).color).toBe(1);
+      expect(styled({ colors: { success: '#0000ff' } }).color).toBe(255);
+      const icon = 'https://cdn.example.com/own.png';
+      expect(
+        renderEmbed(base, { sourceName: 'S', icon: 'https://cdn.example.com/a.png', style: { icon } }).author,
+      ).toEqual({ name: 'S', icon_url: icon });
+    });
+
+    it('uses the layout of the event, and never one for adapter errors', () => {
+      const style: SourceStyle = { layout: { footer: false }, events: { download: { body: false } } };
+      expect(styled(style)).toMatchObject({ footer: { text: 'download' } });
+      expect(styled(style).description).toBeUndefined();
+      expect(styled(style, { ...full, event: 'other' }).footer).toBeUndefined();
+      expect(styled(style, { ...full, event: 'constructor' }).footer).toBeUndefined();
+      const failed = styled({ layout: { body: false } }, { ...full, event: 'adapter-error' });
+      expect(failed.description).toBe('Text');
+    });
   });
 
   it('drops URLs Discord would reject', () => {

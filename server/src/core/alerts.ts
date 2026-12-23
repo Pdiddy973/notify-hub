@@ -1,8 +1,7 @@
-import { HUB_SOURCE_ID, type AdapterMessage, type StandardMessage } from '@notify-hub/shared';
+import { HUB_SOURCE_ID, renderEmbed, type AdapterMessage, type StandardMessage } from '@notify-hub/shared';
 import type { Database } from '../db/index.js';
 import type { Queue } from '../queue/index.js';
 import type { Redactor } from '../security/index.js';
-import { renderEmbed } from './render.js';
 import type { SettingsStore } from './settings.js';
 
 export interface HubAlerts {

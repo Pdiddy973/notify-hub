@@ -5,6 +5,7 @@ import type {
   RouteAction,
   RouteConditions,
   Severity,
+  SourceStyle,
   StandardMessage,
 } from '@notify-hub/shared';
 import { sql } from 'drizzle-orm';
@@ -39,7 +40,7 @@ export const sources = sqliteTable('sources', {
   enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
   // Encrypted with the secret box when not empty.
   config: text('config', { mode: 'json' }).$type<Record<string, unknown>>().notNull().default({}),
-  style: text('style', { mode: 'json' }).$type<Record<string, unknown>>().notNull().default({}),
+  style: text('style', { mode: 'json' }).$type<SourceStyle>().notNull().default({}),
   // Posts a keyed message only when its severity changes; null uses the adapter's default.
   onlyChanges: integer('only_changes', { mode: 'boolean' }),
   // Repeats a warning or error that lasts this long; null never repeats.

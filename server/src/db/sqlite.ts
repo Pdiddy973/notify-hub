@@ -27,7 +27,7 @@ import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { HistoryEntry } from '@notify-hub/shared';
+import { sourceStyleSchema, type HistoryEntry } from '@notify-hub/shared';
 import type { SecretBox } from '../security/index.js';
 import type {
   Database,
@@ -39,6 +39,7 @@ import type {
   DiscardRow,
   MessageStatus,
   Mute,
+  Source,
   SourceListing,
   StoredMessage,
 } from './index.js';
@@ -117,6 +118,11 @@ export function createSqliteDatabase({ orm }: SqliteHandle, secrets: SecretBox):
     return typeof sealed === 'string'
       ? (JSON.parse(secrets.decrypt(sealed)) as Record<string, unknown>)
       : stored;
+  };
+  // A style that no longer fits the schema is ignored, so it never blocks a message.
+  const readStyle = (stored: unknown): Pick<Source, 'style'> => {
+    const { data } = sourceStyleSchema.safeParse(stored);
+    return data && Object.keys(data).length ? { style: data } : {};
   };
   const toMessage = (row: typeof schema.messages.$inferSelect): StoredMessage =>
     compact({ ...row, status: row.status as MessageStatus });
@@ -234,6 +240,7 @@ export function createSqliteDatabase({ orm }: SqliteHandle, secrets: SecretBox):
         ...(row.onlyChanges === null ? {} : { onlyChanges: row.onlyChanges }),
         ...(row.remindMinutes === null ? {} : { remindMinutes: row.remindMinutes }),
         ...(row.minSeverity === null ? {} : { minSeverity: row.minSeverity }),
+        ...readStyle(row.style),
         ...(row.previousToken && row.previousTokenExpiresAt
           ? {
               previousToken: secrets.decrypt(row.previousToken),

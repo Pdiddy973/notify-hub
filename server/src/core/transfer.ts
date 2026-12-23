@@ -12,6 +12,7 @@ import {
   type ImportPreview,
   type MinSeverity,
   type OptionValue,
+  type SourceStyle,
 } from '@notify-hub/shared';
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
@@ -90,6 +91,7 @@ interface SourceStep {
   onlyChanges?: boolean;
   remindMinutes?: number;
   minSeverity?: MinSeverity;
+  style?: SourceStyle;
   config: Record<string, unknown>;
   isNew: boolean;
 }
@@ -152,7 +154,8 @@ export function exportSettings({ db, settings, adapterOptions }: TransferDeps): 
     .listSources()
     .filter((source) => source.id !== HUB_SOURCE_ID)
     .map(({ id, name, type, enabled, onlyChanges, remindMinutes, minSeverity }) => {
-      const config = maskOptions(db.getSource(id)?.config ?? {}, adapterOptions(type));
+      const source = db.getSource(id);
+      const config = maskOptions(source?.config ?? {}, adapterOptions(type));
       return {
         id,
         name,
@@ -161,6 +164,7 @@ export function exportSettings({ db, settings, adapterOptions }: TransferDeps): 
         ...(onlyChanges === undefined ? {} : { onlyChanges }),
         ...(remindMinutes === undefined ? {} : { remindMinutes }),
         minSeverity: minSeverity ?? DEFAULT_MIN_SEVERITY,
+        style: source?.style ?? {},
         ...(Object.keys(config).length ? { config } : {}),
       };
     });
@@ -224,13 +228,31 @@ export function parseImport(yaml: string): ExportFile {
 
 const show = (value: unknown): string => {
   if (value === null || value === undefined || value === '') return 'none';
-  if (Array.isArray(value)) return value.length ? value.join(', ') : 'none';
+  if (Array.isArray(value)) return value.length ? value.map(showItem).join(', ') : 'none';
   if (typeof value === 'object') {
     const parts = Object.entries(value).map(([key, inner]) => `${key}: ${show(inner)}`);
     return parts.length ? parts.join('; ') : 'none';
   }
   return String(value);
 };
+
+const showItem = (value: unknown): string =>
+  value !== null && typeof value === 'object' ? `(${show(value)})` : String(value);
+
+// The parts of a style that differ, with one row per event layout.
+function styleChanges(before: SourceStyle = {}, after: SourceStyle = {}): ImportField[] {
+  const parts = ({ events = {}, ...rest }: SourceStyle): Record<string, unknown> => ({
+    ...rest,
+    ...Object.fromEntries(Object.entries(events).map(([event, layout]) => [`events.${event}`, layout])),
+  });
+  const [from, to] = [parts(before), parts(after)];
+  // A layout without any choice still replaces the layout for every event.
+  const text = (value: unknown) =>
+    value !== undefined && isDeepStrictEqual(value, {}) ? 'standard' : show(value);
+  return [...new Set([...Object.keys(from), ...Object.keys(to)])]
+    .filter((part) => !isDeepStrictEqual(from[part], to[part]))
+    .map((part) => ({ field: `style.${part}`, before: text(from[part]), after: text(to[part]) }));
+}
 
 // Posting settings of a source.
 const DEFAULT_MIN_SEVERITY: MinSeverity = 'debug';
@@ -321,7 +343,8 @@ export function planImport(file: ExportFile, { db, settings, adapterOptions }: T
         `There is no ${source.type} adapter, so webhooks for ${source.name} become adapter errors until you add its file.`,
       );
     }
-    const oldConfig = db.getSource(source.id)?.config ?? {};
+    const saved = db.getSource(source.id);
+    const oldConfig = saved?.config ?? {};
     for (const [key, value] of Object.entries(source.config ?? {})) {
       const field = options && Object.hasOwn(options, key) ? options[key] : undefined;
       // A value the hub already has never blocks an import.
@@ -343,6 +366,7 @@ export function planImport(file: ExportFile, { db, settings, adapterOptions }: T
       ...(source.onlyChanges === undefined ? {} : { onlyChanges: source.onlyChanges }),
       ...(source.remindMinutes === undefined ? {} : { remindMinutes: source.remindMinutes }),
       ...(source.minSeverity === undefined ? {} : { minSeverity: source.minSeverity }),
+      ...(source.style === undefined ? {} : { style: source.style }),
       config,
       isNew: !before,
     };
@@ -363,6 +387,7 @@ export function planImport(file: ExportFile, { db, settings, adapterOptions }: T
                 !(field === 'minSeverity' && source[field] === DEFAULT_MIN_SEVERITY),
             )
             .map((field) => ({ field, after: show(source[field]) })),
+          ...styleChanges({}, source.style).map(({ field, after }) => ({ field, after })),
           ...(Object.keys(config).length ? [{ field: 'config', after: masked(config) }] : []),
         ],
       });
@@ -382,6 +407,7 @@ export function planImport(file: ExportFile, { db, settings, adapterOptions }: T
           after: show(source[field]),
         });
       }
+      if (source.style) fields.push(...styleChanges(saved?.style, source.style));
       if (!isDeepStrictEqual(oldConfig, config)) {
         const [from, to] = [masked(oldConfig), masked(config)];
         fields.push({ field: 'config', before: from, after: from === to ? `${to} (new value)` : to });

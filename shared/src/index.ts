@@ -1,4 +1,6 @@
 export * from './message.js';
+export * from './style.js';
+export * from './render.js';
 export * from './api.js';
 export * from './sources.js';
 export * from './routing.js';

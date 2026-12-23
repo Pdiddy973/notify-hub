@@ -72,7 +72,7 @@ export function registerAdapterRoutes(
         name,
         messages,
         embeds: messages.map((message) =>
-          renderEmbed(message, { sourceName: adapter.name, icon: adapter.style?.icon }),
+          renderEmbed(message, { sourceName: adapter.name, ...adapter.style }),
         ),
       };
     });

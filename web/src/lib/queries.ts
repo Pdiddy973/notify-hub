@@ -13,6 +13,7 @@ import type {
   SessionInfo,
   SettingsInfo,
   SourceDetail,
+  SourceStyleInfo,
   SourceSummary,
 } from '@notify-hub/shared';
 import { useQuery } from '@tanstack/react-query';
@@ -25,6 +26,7 @@ export const keys = {
   adapters: ['adapters'] as const,
   sources: ['sources'] as const,
   source: (id: string) => ['source', id] as const,
+  sourceStyle: (id: string) => ['source-style', id] as const,
   routes: ['routes'] as const,
   messages: ['messages'] as const,
   message: (id: number) => ['message', id] as const,
@@ -80,6 +82,13 @@ export function useSource(id: string | undefined) {
     queryKey: keys.source(id ?? ''),
     queryFn: () => api<SourceDetail>(`/sources/${encodeURIComponent(id!)}`),
     enabled: id !== undefined,
+  });
+}
+
+export function useSourceStyle(id: string) {
+  return useQuery({
+    queryKey: keys.sourceStyle(id),
+    queryFn: () => api<SourceStyleInfo>(`/sources/${encodeURIComponent(id)}/style`),
   });
 }
 

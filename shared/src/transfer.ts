@@ -5,6 +5,7 @@ import { discardedSettingsSchema } from './discarded.js';
 import { createRouteSchema, routeConditionsSchema } from './routing.js';
 import { hubSettingsSchema } from './settings.js';
 import { HUB_SOURCE_ID, minSeveritySchema, remindMinutesSchema, sourceNameSchema } from './sources.js';
+import { sourceStyleSchema } from './style.js';
 import { updateSettingsSchema } from './updates.js';
 
 export const EXPORT_FORMAT = 'notify-hub-settings';
@@ -35,6 +36,8 @@ export const exportSourceSchema = z.strictObject({
   onlyChanges: z.boolean().optional(),
   remindMinutes: remindMinutesSchema.optional(),
   minSeverity: minSeveritySchema.optional(),
+  // Replaces the whole style; left out keeps the hub's.
+  style: sourceStyleSchema.optional(),
   config: z.record(z.string().max(100), z.union([z.string(), z.number(), z.boolean()])).optional(),
 });
 export type ExportSource = z.infer<typeof exportSourceSchema>;

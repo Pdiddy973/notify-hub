@@ -1,4 +1,10 @@
-import { adapterMessageSchema, type MessageStatus, type StandardMessage } from '@notify-hub/shared';
+import {
+  ADAPTER_ERROR_EVENT,
+  adapterMessageSchema,
+  renderEmbed,
+  type MessageStatus,
+  type StandardMessage,
+} from '@notify-hub/shared';
 import { z } from 'zod';
 import {
   AdapterHostClosed,
@@ -9,12 +15,11 @@ import {
 } from '../adapters/index.js';
 import type { Database, Source, StoredMessage } from '../db/index.js';
 import type { Queue } from '../queue/index.js';
-import { renderEmbed } from './render.js';
 import { createMuteCheck, route } from './router.js';
 import type { SettingsStore } from './settings.js';
 import { isNews, recordState, TEST_USER_AGENT } from './states.js';
 
-export { embedLimits, embedLength, renderEmbed, severityColors, truncate } from './render.js';
+export { embedLimits, embedLength, renderEmbed, severityColors, truncate } from '@notify-hub/shared';
 export {
   conditionsMismatch,
   createMuteCheck,
@@ -34,7 +39,7 @@ export function describeError(error: unknown): string {
 function fallbackMessage(source: Source, stored: StoredMessage, error: string): StandardMessage {
   return {
     source: source.id,
-    event: 'adapter-error',
+    event: ADAPTER_ERROR_EVENT,
     severity: 'error',
     title: `Could not read a message from ${source.name}`,
     body: `${error}\n\nThe raw payload is kept in the hub log as message #${stored.id}.`,
@@ -139,7 +144,7 @@ export function createPipeline({ db, adapters, queue, settings }: PipelineDeps):
     mode: 'all' | 'track' | 'resend',
     isTest: boolean,
   ) {
-    const icon = adapters.get(source.type)?.style?.icon;
+    const adapterStyle = adapters.get(source.type)?.style;
     const routes = db.listRoutes();
     const { fallbackChannelId } = settings.hub();
     const mutes = createMuteCheck(db.listActiveMutes(new Date().toISOString()));
@@ -187,7 +192,11 @@ export function createPipeline({ db, adapters, queue, settings }: PipelineDeps):
       }
 
       for (const { channelId, routeId, mentions } of deliveries) {
-        const embed = renderEmbed(embedded, { sourceName: source.name, ...(icon ? { icon } : {}) });
+        const embed = renderEmbed(embedded, {
+          sourceName: source.name,
+          ...adapterStyle,
+          style: source.style,
+        });
         const delivery = queue.enqueue(messageId, channelId, embed, {
           ...(routeId === null ? { fallback: true } : { routeId }),
           ...(mentions.length ? { content: mentions.join(' ') } : {}),

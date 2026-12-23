@@ -10,6 +10,7 @@ import type {
   Severity,
   StandardMessage,
   MinSeverity,
+  SourceStyle,
 } from '@notify-hub/shared';
 
 export type { DeliveryStatus, DiscardReason, MessageStatus };
@@ -29,6 +30,8 @@ export interface Source {
   remindMinutes?: number;
   // Absent posts every severity.
   minSeverity?: MinSeverity;
+  // Absent uses the standard look.
+  style?: SourceStyle;
   // The token from before the last rotation and when it stops working.
   previousToken?: string;
   previousTokenExpiresAt?: string;
@@ -223,7 +226,7 @@ export interface Database {
   updateSource(
     id: string,
     // Null returns a status setting to the adapter's default.
-    changes: Partial<Pick<Source, 'type' | 'name' | 'enabled' | 'config' | 'minSeverity'>> & {
+    changes: Partial<Pick<Source, 'type' | 'name' | 'enabled' | 'config' | 'minSeverity' | 'style'>> & {
       onlyChanges?: boolean | null;
       remindMinutes?: number | null;
     },

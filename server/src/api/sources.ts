@@ -1,5 +1,6 @@
 import {
   createSourceSchema,
+  renderEmbed,
   sourceParamsSchema,
   sourcePreviewSchema,
   updateSourceSchema,
@@ -7,13 +8,14 @@ import {
   type SourceDetail,
   type SourceOption,
   type SourcePreview,
+  type SourceStyle,
   type SourceSummary,
   type SourceUrl,
 } from '@notify-hub/shared';
 import type { FastifyInstance } from 'fastify';
 import type { AdapterRegistry } from '../adapters/index.js';
 import { optionProblem, type ConfigField } from '../adapters/definition.js';
-import { describeError, readStored, renderEmbed } from '../core/index.js';
+import { describeError, readStored } from '../core/index.js';
 import { TEST_USER_AGENT } from '../core/states.js';
 import { isOpenOption } from '../core/transfer.js';
 import type { Database, SourceListing } from '../db/index.js';
@@ -48,6 +50,11 @@ function mergeOptions(
     merged[name] = value;
   }
   return merged;
+}
+
+// Layouts name the fields and events of one adapter; the icon and colors suit any.
+function withoutLayouts({ icon, colors }: SourceStyle = {}): SourceStyle {
+  return { ...(icon ? { icon } : {}), ...(colors ? { colors } : {}) };
 }
 
 export interface SourceRouteDeps {
@@ -173,8 +180,16 @@ export function registerSourceRoutes(
         )
       : undefined;
     db.transaction(() => {
-      // Options and states belong to the adapter that made them.
-      const reset = newType ? { type: newType, config: {}, onlyChanges: null, remindMinutes: null } : {};
+      // Options, layouts, and states belong to the adapter that made them.
+      const reset = newType
+        ? {
+            type: newType,
+            config: {},
+            onlyChanges: null,
+            remindMinutes: null,
+            style: withoutLayouts(source.style),
+          }
+        : {};
       db.updateSource(id, { ...reset, ...changes, ...(config ? { config } : {}) });
       // Turning it on again starts fresh instead of comparing with an old state.
       if (newType || changes.onlyChanges === false) db.clearStates(id);
@@ -191,6 +206,7 @@ export function registerSourceRoutes(
     if (!source) throw new ApiProblem(404, 'Source not found');
     requireAdapter(type);
     const adapter = adapters.get(type)!;
+    const style = type === source.type ? source.style : withoutLayouts(source.style);
     const seen = new Set<string>();
     const picked = db.listMessages({ source: id, limit: PREVIEW_SCAN }).filter((message) => {
       const event = message.normalized?.[0]?.event ?? '';
@@ -211,7 +227,7 @@ export function registerSourceRoutes(
         const results = messages.map((message) => ({
           event: message.event,
           severity: message.severity,
-          embed: renderEmbed(message, { sourceName: source.name, icon: adapter.style?.icon }),
+          embed: renderEmbed(message, { sourceName: source.name, ...adapter.style, style }),
         }));
         previews.push({ ...preview, results });
       } catch (error) {

@@ -41,7 +41,10 @@ function useInvalidateSources() {
   return (id?: string) => {
     void queryClient.invalidateQueries({ queryKey: keys.sources });
     void queryClient.invalidateQueries({ queryKey: keys.dashboard });
-    if (id) void queryClient.invalidateQueries({ queryKey: keys.source(id) });
+    if (id) {
+      void queryClient.invalidateQueries({ queryKey: keys.source(id) });
+      void queryClient.invalidateQueries({ queryKey: keys.sourceStyle(id) });
+    }
   };
 }
 
@@ -517,8 +520,8 @@ function SourceType({
       {changed && (
         <Notice>
           The webhook URL, routing rules, and mutes stay. New messages are read as the new type, and its event
-          names may differ, so check rules and mutes that name an event. The type's own options and status
-          tracking start fresh.
+          names may differ, so check rules and mutes that name an event. The type's own options, embed
+          layouts, and status tracking start fresh.
         </Notice>
       )}
       {changed && <TypePreview key={type} sourceId={source.id} type={type} />}
@@ -768,7 +771,11 @@ function SourcePanel({ id, onClose, onDeleted }: { id: string; onClose: () => vo
           <Link to="/routing" className="text-accent hover:underline">
             routing rules
           </Link>{' '}
-          send them.
+          send them, and look the way{' '}
+          <Link to={`/formatting?s=${encodeURIComponent(data.id)}`} className="text-accent hover:underline">
+            Formatting
+          </Link>{' '}
+          sets.
         </p>
       </div>
 

@@ -281,7 +281,7 @@ Unknown fields are refused, so a typo shows as an error instead of being ignored
 
 ## Routing
 
-Rules decide which Discord channel gets each message, and every message is posted in the same layout.
+Rules decide which Discord channel gets each message. Every message has the same look until you change it on the Formatting page.
 
 <details>
 <summary>Rules</summary>
@@ -306,6 +306,8 @@ Mute a source, a rule, or an event name for a set time or until removed. Muted m
 <details>
 <summary>How messages look</summary>
 
+Without any changes:
+
 | Severity | Color |
 | --- | --- |
 | info | Blue |
@@ -315,6 +317,21 @@ Mute a source, a rule, or an event name for a set time or until removed. Muted m
 | debug | Grey |
 
 The author line shows the source, the footer shows the event, and the timestamp is when the hub received it. Text over Discord's limits is shortened with an ellipsis; the full text stays in the log.
+
+</details>
+
+<details>
+<summary>Change how messages look</summary>
+
+The **Formatting** page sets the look of each source, with a preview next to the settings. Nothing changes until you save, and only new messages use it.
+
+- **Fields:** turn each one on or off, drag it or use the arrows to move it, show it under another name, and place it side by side or on its own line. New kinds of messages can bring fields that are not in the list; choose whether those are shown.
+- **Parts:** turn off the source name and icon, the link, the text, the event name, or the time. The image can be large, small in the corner, or off. Discord sets the order of these parts.
+- **Title:** write your own with `{{title}}`, `{{event}}`, `{{severity}}`, `{{source}}`, or a field name such as `{{Quality}}`. When nothing is left, the normal title is used.
+- **One event:** pick an event and give it its own layout, which replaces the one for every event.
+- **Icon and colors:** for the whole source. The icon needs an https address without a login or query.
+
+The log keeps every field, also hidden ones. Adapter errors always use the standard layout. Changing a source's type removes its layouts and keeps its icon and colors.
 
 </details>
 
@@ -330,6 +347,7 @@ Setup, monitoring, and every setting live in the web UI, and the log updates liv
 | Live log | Streaming list with filters; each message shows its raw payload, embed preview, deliveries, and errors, with Resend |
 | Sources | Add sources, copy URLs, send tests, rotate tokens |
 | Routing | Rules, fallback channel, and the rule tester |
+| Formatting | How each source's messages look: fields, order, title, image, icon, and colors, with a preview |
 | Muted | Active mutes |
 | Discarded | Rejected requests, blocked addresses, and their settings |
 | Adapters | Status, errors, samples, and network permissions |
@@ -582,7 +600,6 @@ Planned next, with full designs in [PLAN.md](PLAN.md) and [TODO.md](TODO.md):
 
 - Self-checks with alerts
 - An adapter for Uptime Kuma
-- A formatting editor
 
 ## License
 

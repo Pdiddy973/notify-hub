@@ -39,6 +39,7 @@ export const embedSchema = z.object({
   color: z.number().int().optional(),
   fields: z.array(messageFieldSchema).optional(),
   image: z.object({ url: z.string() }).optional(),
+  thumbnail: z.object({ url: z.string() }).optional(),
   footer: z.object({ text: z.string() }).optional(),
   timestamp: z.string().optional(),
 });
