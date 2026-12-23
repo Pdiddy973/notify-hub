@@ -18,6 +18,8 @@ export interface StallWatchOptions {
   watchdog?: boolean;
   // Replaces the watchdog thread's code; tests use it.
   watchdogCode?: string;
+  // Kills the process after the main thread has been frozen this long; off when unset.
+  killAfterMs?: number;
 }
 
 export interface StallWatch {
@@ -40,6 +42,16 @@ setInterval(() => {
     msg: 'The server is frozen: the main thread has not run for ' + Math.round(silentMs / 1000) + ' s' };
   writeSync(2, JSON.stringify(line) + '\\n');
 }, Math.min(1000, workerData.frozenMs));
+if (workerData.killAfterMs) {
+  setInterval(() => {
+    const silentMs = Date.now() - beat[0];
+    if (silentMs < workerData.killAfterMs) return;
+    const line = { level: 60, time: Date.now(), pid: process.pid, silentMs: Math.round(silentMs),
+      msg: 'The server stayed frozen while confirming an update; stopping it so the launcher counts a failed start' };
+    writeSync(2, JSON.stringify(line) + '\\n');
+    process.kill(process.pid, 'SIGKILL');
+  }, 1000);
+}
 `;
 
 // Logs when the main thread is blocked, which makes every page and webhook hang.
@@ -50,6 +62,7 @@ export function startStallWatch({
   frozenMs = 10_000,
   watchdog = true,
   watchdogCode = watchdogSource,
+  killAfterMs,
 }: StallWatchOptions): StallWatch {
   const buffer = new SharedArrayBuffer(8);
   const beat = new Float64Array(buffer);
@@ -68,7 +81,7 @@ export function startStallWatch({
   timer.unref();
 
   const thread = watchdog
-    ? new Worker(watchdogCode, { eval: true, workerData: { buffer, frozenMs } })
+    ? new Worker(watchdogCode, { eval: true, workerData: { buffer, frozenMs, killAfterMs } })
     : undefined;
   thread?.unref();
   // A failing watchdog only turns itself off; without a listener its error would end the process.

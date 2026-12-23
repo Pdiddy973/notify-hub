@@ -245,7 +245,7 @@ describe('backups', () => {
 
       const marker = JSON.parse(readFileSync(join(dataDir, markerFiles.restorePending), 'utf8'));
       expect(marker).toMatchObject({ backup: backup.name, preRestoreBackup });
-      expect(hub.restartRequests).toHaveBeenCalledWith('restore');
+      expect(hub.restartRequests).toHaveBeenCalledWith('restore', 0);
       expect(hub.db.listHistory({ action: 'restore' })[0]).toMatchObject({
         status: 'running',
         backup: backup.name,

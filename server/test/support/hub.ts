@@ -38,6 +38,11 @@ export interface TestHubOptions {
   // Uses <dataDir>/hub.db instead of an in-memory database and turns on backups.
   dataDir?: string;
   launcherVersion?: number;
+  layout?: HubDeps['layout'];
+  // Running version; 0.0.0 when not given.
+  version?: string;
+  // Merged over test defaults: no periodic check and a fetch that refuses.
+  updateOptions?: HubDeps['updateOptions'];
 }
 
 // A full hub on an in-memory database, with one source and route and a fake Discord connection.
@@ -53,10 +58,13 @@ export function createTestHub({
   pruneIntervalMs,
   dataDir,
   launcherVersion,
+  layout,
+  updateOptions,
+  version,
 }: TestHubOptions = {}) {
   const logs: string[] = [];
   const sqlite = openSqlite(dataDir ? join(dataDir, 'hub.db') : ':memory:');
-  const restartRequests = vi.fn<(reason: string) => void>();
+  const restartRequests = vi.fn<(reason: string, code?: number) => void>();
   const db = createSqliteDatabase(sqlite, createSecretBox(APP_SECRET));
   if (configured) {
     db.setSetting(settingKeys.discordToken, BOT_TOKEN, { encrypted: true });
@@ -113,6 +121,15 @@ export function createTestHub({
       ...(pruneIntervalMs ? { pruneIntervalMs } : {}),
       ...(dataDir ? { dataDir, restart: restartRequests } : {}),
       ...(launcherVersion ? { launcherVersion } : {}),
+      ...(layout ? { layout } : {}),
+      ...(version ? { version } : {}),
+      updateOptions: {
+        checkIntervalMs: null,
+        fetch: async () => {
+          throw new Error('No network in tests');
+        },
+        ...updateOptions,
+      },
       ...(captureLogs
         ? { logger: { level: 'trace', stream: { write: (line: string) => void logs.push(line) } } }
         : {}),
@@ -131,6 +148,9 @@ export function createTestHub({
     },
     get backups() {
       return hub.backups;
+    },
+    get updates() {
+      return hub.updates;
     },
     sqlite,
     send,

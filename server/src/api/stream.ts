@@ -1,22 +1,25 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
-import type { MessageEvents } from '../core/events.js';
+import type { MessageEvents, StatusEvents } from '../core/events.js';
 import type { Database, StoredMessage } from '../db/index.js';
 import { summarizeMessages } from './messages.js';
 
 export interface StreamOptions {
   db: Database;
   events: MessageEvents;
+  // Named events such as updates.progress, sent as they happen.
+  status?: StatusEvents;
   // Interval of the comment line that keeps idle proxies from closing the stream.
   keepAliveMs: number;
   // Changes within this window are sent together, one event per message.
   batchMs?: number;
 }
 
-// Server-sent events: one `message` event with the log row whenever a message changes.
+// Server-sent events: one `message` event with the log row whenever a message changes,
+// plus named status events such as `updates.progress`.
 export function openMessageStream(
   request: FastifyRequest,
   reply: FastifyReply,
-  { db, events, keepAliveMs, batchMs = 50 }: StreamOptions,
+  { db, events, status, keepAliveMs, batchMs = 50 }: StreamOptions,
 ) {
   reply.hijack();
   const out = reply.raw;
@@ -46,10 +49,14 @@ export function openMessageStream(
     pending.add(messageId);
     timer ??= setTimeout(flush, batchMs);
   });
+  const stopStatus = status?.onEvent((event, data) => {
+    out.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  });
   const keepAlive = setInterval(() => out.write(': keep-alive\n\n'), keepAliveMs);
 
   request.raw.on('close', () => {
     stopListening();
+    stopStatus?.();
     clearInterval(keepAlive);
     if (timer) clearTimeout(timer);
   });

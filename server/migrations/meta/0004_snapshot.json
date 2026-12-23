@@ -227,17 +227,12 @@
       "indexes": {
         "deliveries_status_idx": {
           "name": "deliveries_status_idx",
-          "columns": [
-            "status",
-            "id"
-          ],
+          "columns": ["status", "id"],
           "isUnique": false
         },
         "deliveries_message_idx": {
           "name": "deliveries_message_idx",
-          "columns": [
-            "message_id"
-          ],
+          "columns": ["message_id"],
           "isUnique": false
         }
       },
@@ -246,12 +241,8 @@
           "name": "deliveries_message_id_messages_id_fk",
           "tableFrom": "deliveries",
           "tableTo": "messages",
-          "columnsFrom": [
-            "message_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["message_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -376,18 +367,12 @@
       "indexes": {
         "discarded_sender_idx": {
           "name": "discarded_sender_idx",
-          "columns": [
-            "client_address",
-            "source_tried",
-            "reason"
-          ],
+          "columns": ["client_address", "source_tried", "reason"],
           "isUnique": true
         },
         "discarded_last_seen_idx": {
           "name": "discarded_last_seen_idx",
-          "columns": [
-            "last_seen"
-          ],
+          "columns": ["last_seen"],
           "isUnique": false
         }
       },
@@ -445,10 +430,7 @@
       "indexes": {
         "health_events_check_idx": {
           "name": "health_events_check_idx",
-          "columns": [
-            "check_name",
-            "started_at"
-          ],
+          "columns": ["check_name", "started_at"],
           "isUnique": false
         }
       },
@@ -527,24 +509,17 @@
       "indexes": {
         "messages_received_idx": {
           "name": "messages_received_idx",
-          "columns": [
-            "received_at"
-          ],
+          "columns": ["received_at"],
           "isUnique": false
         },
         "messages_source_idx": {
           "name": "messages_source_idx",
-          "columns": [
-            "source_id",
-            "received_at"
-          ],
+          "columns": ["source_id", "received_at"],
           "isUnique": false
         },
         "messages_status_idx": {
           "name": "messages_status_idx",
-          "columns": [
-            "status"
-          ],
+          "columns": ["status"],
           "isUnique": false
         }
       },
@@ -612,10 +587,7 @@
       "indexes": {
         "mutes_target_idx": {
           "name": "mutes_target_idx",
-          "columns": [
-            "scope",
-            "target"
-          ],
+          "columns": ["scope", "target"],
           "isUnique": false
         }
       },
@@ -707,10 +679,7 @@
       "indexes": {
         "routes_priority_idx": {
           "name": "routes_priority_idx",
-          "columns": [
-            "priority",
-            "id"
-          ],
+          "columns": ["priority", "id"],
           "isUnique": false
         }
       },
@@ -719,12 +688,8 @@
           "name": "routes_source_id_sources_id_fk",
           "tableFrom": "routes",
           "tableTo": "sources",
-          "columnsFrom": [
-            "source_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["source_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -779,12 +744,8 @@
           "name": "samples_source_id_sources_id_fk",
           "tableFrom": "samples",
           "tableTo": "sources",
-          "columnsFrom": [
-            "source_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["source_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -828,9 +789,7 @@
       "indexes": {
         "sessions_expires_idx": {
           "name": "sessions_expires_idx",
-          "columns": [
-            "expires_at"
-          ],
+          "columns": ["expires_at"],
           "isUnique": false
         }
       },

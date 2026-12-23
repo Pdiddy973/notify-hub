@@ -33,11 +33,14 @@ export interface RestorePending {
   startedAt: string;
 }
 
+// Written by launcher.sh from the update marker, so it keeps the marker's fields.
 export interface UpdateResult {
-  status: 'rolled-back';
+  status: 'rolled-back' | 'rollback-failed';
   from: string;
   to: string;
+  trigger?: UpdatePending['trigger'];
   restoredBackup?: string;
+  reason?: string;
   finishedAt?: string;
 }
 
