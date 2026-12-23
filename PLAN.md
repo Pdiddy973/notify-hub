@@ -693,12 +693,7 @@ cd notify-hub
 code .
 ```
 
-To publish a release later, push a version tag; the release workflow then builds the tarball and checksum and attaches them to a GitHub release.
-
-```bash
-git tag v0.1.0
-git push origin v0.1.0
-```
+To publish a release later, publish it on GitHub's release page with a new version tag; the release workflow then builds the tarball, checksum, and manifest and attaches them to that release.
 
 - Done when: the repository is cloned, `PLAN.md` is on `main`, and Actions is enabled.
 
@@ -915,7 +910,7 @@ The hub checks your GitHub repository for new releases, shows them in the UI, an
 
 **How it works**
 
-1. You push a version tag such as `v1.2.0`; a GitHub Actions workflow builds the release tarball and a SHA-256 checksum and attaches both to the GitHub release.
+1. You publish a release with a version tag such as `v1.2.0` on GitHub's release page; a GitHub Actions workflow builds the release tarball, a SHA-256 checksum, and the manifest and attaches them to that release.
 2. The hub calls the GitHub Releases API on a schedule (default every 6 hours) and compares the latest tag with its running version.
 3. The Updates page shows the new version and its release notes, with Apply now, Skip this version, or automatic apply.
 4. To apply, the hub downloads the tarball, verifies the checksum, extracts it to a new release folder, backs up SQLite, and writes an update-pending marker.
