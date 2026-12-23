@@ -58,10 +58,32 @@ jobs:
           sha256sum "$name" > "$name.sha256"
           cat "$name.sha256"
 
+      # The hub reads this before downloading: native modules only load on the same Node ABI.
+      - name: Write the release manifest
+        run: |
+          node -e '
+            const fs = require("fs");
+            const [tag, sha256] = process.argv.slice(1);
+            const launcher = /^LAUNCHER_VERSION=(\d+)\s*$/m.exec(fs.readFileSync("scripts/launcher.sh", "utf8"));
+            if (!launcher) throw new Error("scripts/launcher.sh has no LAUNCHER_VERSION");
+            const journal = JSON.parse(fs.readFileSync("server/migrations/meta/_journal.json", "utf8"));
+            const manifest = {
+              version: tag.slice(1),
+              node: Number(process.versions.node.split(".")[0]),
+              abi: process.versions.modules,
+              launcher: Number(launcher[1]),
+              schema: journal.entries.length,
+              sha256,
+            };
+            fs.writeFileSync(`notify-hub-${tag}.manifest.json`, JSON.stringify(manifest, null, 2) + "\n");
+          ' "$TAG" "$(cut -d' ' -f1 "notify-hub-$TAG.tar.gz.sha256")"
+          cat "notify-hub-$TAG.manifest.json"
+
       - name: Publish the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           flags=(--title "$TAG" --generate-notes)
           if [[ "$TAG" == *-* ]]; then flags+=(--prerelease); fi
-          gh release create "$TAG" "notify-hub-$TAG.tar.gz" "notify-hub-$TAG.tar.gz.sha256" "${flags[@]}"
+          gh release create "$TAG" "notify-hub-$TAG.tar.gz" "notify-hub-$TAG.tar.gz.sha256" \
+            "notify-hub-$TAG.manifest.json" "${flags[@]}"
