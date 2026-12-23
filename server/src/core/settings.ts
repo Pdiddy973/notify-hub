@@ -1,8 +1,11 @@
 import {
+  backupSettingsSchema,
+  defaultBackupSettings,
   defaultDiscardedSettings,
   defaultHubSettings,
   discardedSettingsSchema,
   hubSettingsSchema,
+  type BackupSettings,
   type DiscardedSettings,
   type HubSettings,
 } from '@notify-hub/shared';
@@ -12,6 +15,7 @@ import type { Database } from '../db/index.js';
 const keys = {
   hub: 'hub.settings',
   discarded: 'discarded.settings',
+  backups: 'backups.settings',
 } as const;
 
 // Reads a JSON settings group; missing or invalid fields fall back to the defaults.
@@ -38,6 +42,8 @@ export interface SettingsStore {
   updateHub(changes: Partial<HubSettings>): HubSettings;
   discarded(): DiscardedSettings;
   updateDiscarded(changes: Partial<DiscardedSettings>): DiscardedSettings;
+  backups(): BackupSettings;
+  updateBackups(changes: Partial<BackupSettings>): BackupSettings;
 }
 
 export function createSettingsStore(db: Database): SettingsStore {
@@ -52,6 +58,12 @@ export function createSettingsStore(db: Database): SettingsStore {
     updateDiscarded(changes) {
       const next = { ...store.discarded(), ...changes };
       db.setSetting(keys.discarded, JSON.stringify(next));
+      return next;
+    },
+    backups: () => readGroup(db, keys.backups, backupSettingsSchema, defaultBackupSettings),
+    updateBackups(changes) {
+      const next = { ...store.backups(), ...changes };
+      db.setSetting(keys.backups, JSON.stringify(next));
       return next;
     },
   };

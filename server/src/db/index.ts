@@ -1,5 +1,6 @@
 import type {
   AdapterStatus,
+  HistoryEntry,
   DeliveryStatus,
   DiscardReason,
   Embed,
@@ -264,6 +265,14 @@ export interface Database {
   // Records the load result of the adapter in use for an id; approvals are kept.
   saveAdapterState(state: AdapterState): void;
   setAdapterApprovals(id: string, approved: string[]): void;
+
+  // Update and maintenance history, newest first.
+  insertHistory(entry: NewHistoryEntry): HistoryEntry;
+  updateHistory(id: number, changes: HistoryChanges): void;
+  listHistory(options?: { action?: HistoryEntry['action']; limit?: number }): HistoryEntry[];
 }
 
-export { createSqliteDatabase, openSqlite, type SqliteHandle } from './sqlite.js';
+export type NewHistoryEntry = Omit<HistoryEntry, 'id' | 'startedAt'> & { startedAt?: string };
+export type HistoryChanges = Partial<Omit<HistoryEntry, 'id' | 'action' | 'startedAt' | 'version'>>;
+
+export { createSqliteDatabase, openSqlite, schemaVersion, type SqliteHandle } from './sqlite.js';
