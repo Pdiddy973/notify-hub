@@ -1,5 +1,6 @@
 import type {
   AdapterList,
+  BackupList,
   ChannelInfo,
   DashboardInfo,
   DiscardedPage,
@@ -31,6 +32,7 @@ export const keys = {
   settings: ['settings'] as const,
   dashboard: ['dashboard'] as const,
   mutes: ['mutes'] as const,
+  backups: ['backups'] as const,
 };
 
 export function useSession() {
@@ -144,4 +146,13 @@ export function useHookBase(): { base: string; fromSettings: boolean; ready: boo
 export function useChannelNames(): Map<string, string> {
   const channels = useChannels();
   return new Map((channels.data ?? []).map((channel) => [channel.id, channel.name]));
+}
+
+// Refreshed every 15 seconds so scheduled backups and a running operation show up.
+export function useBackups() {
+  return useQuery({
+    queryKey: keys.backups,
+    queryFn: () => api<BackupList>('/backups'),
+    refetchInterval: 15_000,
+  });
 }

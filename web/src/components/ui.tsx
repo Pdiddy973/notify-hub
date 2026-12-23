@@ -1,6 +1,6 @@
 import type { MessageStatus, Severity } from '@notify-hub/shared';
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from 'react';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 
 const join = (...classes: (string | false | undefined)[]) => classes.filter(Boolean).join(' ');
 
@@ -281,5 +281,124 @@ export function ConfirmButton({
     >
       {armed ? confirmLabel : children}
     </Button>
+  );
+}
+
+// A modal warning with Accept and Cancel. Accept stays disabled while acceptDisabled is set.
+export function ConfirmDialog({
+  open,
+  title,
+  children,
+  acceptLabel = 'Accept',
+  acceptDisabled,
+  busy,
+  error,
+  onAccept,
+  onCancel,
+}: {
+  open: boolean;
+  title: string;
+  children: ReactNode;
+  acceptLabel?: string;
+  acceptDisabled?: boolean;
+  busy?: boolean;
+  error?: string;
+  onAccept: () => void;
+  onCancel: () => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    if (open && !dialog.open) dialog.showModal();
+    if (!open && dialog.open) dialog.close();
+  }, [open]);
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby={titleId}
+      onCancel={(e) => {
+        e.preventDefault();
+        if (!busy) onCancel();
+      }}
+      className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-lg border border-line bg-surface p-0 text-ink backdrop:bg-black/60"
+    >
+      {open && (
+        <div className="space-y-4 p-5">
+          <h2 id={titleId} className="text-base font-semibold text-white">
+            {title}
+          </h2>
+          <div className="space-y-3 text-sm">{children}</div>
+          {error && <ErrorBox>{error}</ErrorBox>}
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={onCancel} disabled={busy}>
+              Cancel
+            </Button>
+            <Button onClick={onAccept} disabled={acceptDisabled || busy}>
+              {busy ? 'Working…' : acceptLabel}
+            </Button>
+          </div>
+        </div>
+      )}
+    </dialog>
+  );
+}
+
+// Covers the page while the hub restarts. check() resolves true once the hub is back.
+export function RestartOverlay({
+  title,
+  check,
+  onDone,
+  timeoutMs = 5 * 60_000,
+}: {
+  title: string;
+  check: () => Promise<boolean>;
+  onDone: () => void;
+  timeoutMs?: number;
+}) {
+  const [timedOut, setTimedOut] = useState(false);
+  const checkRef = useRef(check);
+  checkRef.current = check;
+  const doneRef = useRef(onDone);
+  doneRef.current = onDone;
+  useEffect(() => {
+    const started = Date.now();
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      if (stopped) return;
+      const back = await checkRef.current().catch(() => false);
+      if (stopped) return;
+      if (back) return doneRef.current();
+      if (Date.now() - started > timeoutMs) return setTimedOut(true);
+      timer = setTimeout(poll, 2000);
+    };
+    // The hub needs a moment to stop before polling means anything.
+    timer = setTimeout(poll, 3000);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [timeoutMs]);
+  return (
+    <div
+      className="fixed inset-0 z-50 grid place-items-center bg-black/70 p-4"
+      role="alertdialog"
+      aria-live="polite"
+    >
+      <Card className="max-w-md space-y-3 p-5">
+        <h2 className="font-semibold text-white">{title}</h2>
+        {timedOut ? (
+          <p className="text-sm">
+            The hub has not come back after 5 minutes. On the LXC, run{' '}
+            <code className="text-xs">journalctl -u notify-hub -n 100</code> and see the Troubleshooting
+            section of the README.
+          </p>
+        ) : (
+          <Spinner label="Waiting for the hub to come back" />
+        )}
+      </Card>
+    </div>
   );
 }
