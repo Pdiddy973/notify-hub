@@ -155,7 +155,7 @@ export function createRedactor(terms: string[] = defaultRedactTerms): Redactor {
       }
       if (form) {
         const params = [...new URLSearchParams(raw)];
-        const masked = params.map(([key, value]) => [key, redactField(key, value)]);
+        const masked = params.map(([key, value]): [string, string] => [key, redactField(key, value)]);
         if (masked.every(([, value], index) => value === params[index]![1])) return raw;
         return new URLSearchParams(masked).toString();
       }
