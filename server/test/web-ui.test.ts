@@ -13,6 +13,7 @@ describe('web UI serving', () => {
     mkdirSync(join(webRoot, 'assets'));
     writeFileSync(join(webRoot, 'index.html'), '<!doctype html><title>Notify Hub</title>');
     writeFileSync(join(webRoot, 'assets', 'app-abc123.js'), 'console.log(1)');
+    writeFileSync(join(webRoot, 'favicon.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
   });
   afterAll(() => rmSync(webRoot, { recursive: true, force: true }));
   afterEach(() => hub.close());
@@ -34,6 +35,14 @@ describe('web UI serving', () => {
     const response = await get('/assets/app-abc123.js');
     expect(response.statusCode).toBe(200);
     expect(response.headers['cache-control']).toContain('immutable');
+  });
+
+  it('serves the icons without a long cache, since their names have no hash', async () => {
+    hub = createTestHub({ webRoot });
+    const response = await get('/favicon.svg');
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['content-type']).toContain('image/svg+xml');
+    expect(response.headers['cache-control']).toBe('no-cache');
   });
 
   it('keeps the JSON 404 for API, hook, and non-GET requests', async () => {

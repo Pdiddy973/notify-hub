@@ -1,7 +1,7 @@
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify';
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { maskHookToken, watchRequests, type RequestWatchOptions } from './core/diagnostics.js';
 import { registerIngestRoutes, sendNotFound, type Ingest } from './ingest/index.js';
 
@@ -77,11 +77,10 @@ export function buildServer({
     app.register(fastifyStatic, {
       root: webRoot,
       setHeaders(reply, path) {
-        // Built assets have content hashes in their names; index.html must stay fresh.
-        reply.header(
-          'cache-control',
-          path.endsWith('index.html') ? 'no-cache' : 'public, max-age=31536000, immutable',
-        );
+        // Files in assets/ have content hashes in their names; everything else, such as
+        // index.html and the icons, is checked again on each load.
+        const hashed = relative(webRoot!, path).split(sep)[0] === 'assets';
+        reply.header('cache-control', hashed ? 'public, max-age=31536000, immutable' : 'no-cache');
       },
     });
   }
