@@ -396,6 +396,7 @@ The hub holds your bot token and routing, so it is LAN-first, authenticates ever
 | Ingest authentication | Each source has a random token in its URL; stored encrypted and compared in constant time; wrong tokens are discarded and logged; rotatable from the UI with a 10-minute grace period |
 | Admin login | Local admin account with an Argon2 password hash and a secure session cookie |
 | LAN web UI | HTTPS with HTTP/2 and a self-signed certificate the hub makes on first start; plain HTTP serves only webhooks and health and redirects the rest; no HSTS, which would make the certificate warning impossible to pass |
+| Reverse proxies | A Trusted proxies setting (addresses or ranges, empty by default); only from those, and one hop deep, the hub reads `X-Forwarded-For`, `-Proto`, and `-Host` for the client address, HTTPS, and the same-origin check |
 | Remote UI access | Cloudflare Tunnel plus Cloudflare Access in front of a localhost-only UI listener; the hub verifies the Access token on every tunneled request |
 | Public exposure | `/hook/*` is not served on the tunnel listener; no inbound ports or port forwarding are used |
 | Secrets at rest | Bot token and any API keys encrypted with AES-256-GCM using a key from `APP_SECRET` in the environment |

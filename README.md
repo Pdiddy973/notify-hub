@@ -309,7 +309,18 @@ To reach the UI on a name of your own with a certificate your browsers trust, ru
 - Caddy proxies the UI to port 8080; the hub serves those requests itself instead of redirecting them.
 - `tls internal` makes Caddy sign the certificate with its own authority; install Caddy's root certificate on each device once. With a public domain, remove that line and Caddy gets a certificate from Let's Encrypt.
 - Set **Webhook address** in Settings to the hub's own address, such as `http://192.168.1.20:8080`, and keep webhooks going straight there: the sample refuses `/hook` at Caddy.
-- The hub does not read Caddy's forwarded headers yet, so it sees every request as coming from Caddy. Five failed logins through Caddy block Caddy's address for everyone for a while, and the session cookie is not marked Secure.
+- Add Caddy's address under **Trusted proxies** in Settings (`127.0.0.1` when Caddy runs in the hub's LXC). The hub then uses the client address, HTTPS, and host name Caddy forwards, so failed logins block only that client and the session cookie is marked Secure. Without it, the hub sees every request as coming from Caddy, and five failed logins through Caddy lock everyone out for a while.
+
+</details>
+
+<details>
+<summary>Trusted proxies</summary>
+
+Settings, **Trusted proxies**, lists the addresses or ranges of reverse proxies and tunnels in front of the hub, such as Caddy, or `127.0.0.1` for `cloudflared` on the hub's LXC. It starts empty.
+
+- For a request that comes from one of these, the hub uses `X-Forwarded-For` for the client address, `X-Forwarded-Proto` for HTTPS, and `X-Forwarded-Host` for the same-origin check. Login blocks, webhook blocks, the Discarded log, and the hub log then name the real client.
+- Only the proxy that connected to the hub is trusted: the client address is the last entry of `X-Forwarded-For`, the one the proxy added, so an address a client puts in front is ignored.
+- List only proxies you run. Anything at a listed address can claim to be any client, and so dodge the login and webhook blocks.
 
 </details>
 
@@ -404,6 +415,7 @@ The hub holds your bot token and source tokens, so every admin action needs a lo
 | First-run setup | Needs a one-time code from the hub log, so nobody else on the network can claim the hub first |
 | Admin login | Argon2 password hash; HttpOnly, SameSite=Strict session cookie, Secure over HTTPS; addresses blocked after 5 failed logins; requests from other sites refused |
 | Web UI | HTTPS with a self-signed certificate; plain HTTP only redirects, apart from webhooks and `/health` |
+| Reverse proxies | Forwarded headers are believed only from addresses listed under Trusted proxies, and only one hop deep |
 | Secrets at rest | AES-256-GCM with a key from `APP_SECRET`; the bot token is never shown again after saving |
 | Stored payloads | Headers and fields named like authorization, cookie, password, secret, token, or API key are masked before storage |
 | Service | Runs as the unprivileged `notifyhub` user with systemd hardening |
