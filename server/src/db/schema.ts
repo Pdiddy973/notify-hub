@@ -1,6 +1,21 @@
-import type { Embed, MuteScope, RouteAction, RouteConditions, StandardMessage } from '@notify-hub/shared';
+import type {
+  Embed,
+  MuteScope,
+  RouteAction,
+  RouteConditions,
+  Severity,
+  StandardMessage,
+} from '@notify-hub/shared';
 import { sql } from 'drizzle-orm';
-import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import {
+  foreignKey,
+  index,
+  integer,
+  primaryKey,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from 'drizzle-orm/sqlite-core';
 
 // Timestamps are ISO 8601 strings in UTC.
 const now = sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`;
@@ -24,8 +39,50 @@ export const sources = sqliteTable('sources', {
   // Encrypted with the secret box when not empty.
   config: text('config', { mode: 'json' }).$type<Record<string, unknown>>().notNull().default({}),
   style: text('style', { mode: 'json' }).$type<Record<string, unknown>>().notNull().default({}),
+  // Posts a keyed message only when its severity changes; null uses the adapter's default.
+  onlyChanges: integer('only_changes', { mode: 'boolean' }),
+  // Repeats a warning or error that lasts this long; null never repeats.
+  remindMinutes: integer('remind_minutes'),
   createdAt: text('created_at').notNull().default(now),
 });
+
+// The last known state per source and message key.
+export const states = sqliteTable(
+  'states',
+  {
+    sourceId: text('source_id')
+      .notNull()
+      .references(() => sources.id, { onDelete: 'cascade' }),
+    key: text('key').notNull(),
+    severity: text('severity').$type<Severity>().notNull(),
+    // When the severity last changed.
+    since: text('since').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.sourceId, table.key] })],
+);
+
+// The state each channel last showed per source and message key.
+export const postedStates = sqliteTable(
+  'posted_states',
+  {
+    sourceId: text('source_id').notNull(),
+    key: text('key').notNull(),
+    channelId: text('channel_id').notNull(),
+    severity: text('severity').$type<Severity>().notNull(),
+    postedAt: text('posted_at').notNull(),
+    // The delivery that carries it; the row goes when that delivery fails for good.
+    deliveryId: integer('delivery_id').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.sourceId, table.key, table.channelId] }),
+    foreignKey({
+      columns: [table.sourceId, table.key],
+      foreignColumns: [states.sourceId, states.key],
+    }).onDelete('cascade'),
+    index('posted_states_delivery_idx').on(table.deliveryId),
+  ],
+);
 
 export const channels = sqliteTable('channels', {
   id: text('id').primaryKey(),
@@ -93,6 +150,9 @@ export const deliveries = sqliteTable(
     // Message text sent with the embed, such as mentions.
     content: text('content'),
     embed: text('embed', { mode: 'json' }).$type<Embed>().notNull(),
+    // The state this delivery shows, for messages whose status is tracked.
+    stateKey: text('state_key'),
+    stateSeverity: text('state_severity').$type<Severity>(),
     attempt: integer('attempt').notNull().default(0),
     // Automatic retries used since the delivery was last queued by the router or a resend.
     retries: integer('retries').notNull().default(0),

@@ -6,6 +6,7 @@ import type { Queue } from '../queue/index.js';
 import { renderEmbed } from './render.js';
 import { createMuteCheck, route } from './router.js';
 import type { SettingsStore } from './settings.js';
+import { isNews, recordState, TEST_USER_AGENT } from './states.js';
 
 export { embedLimits, embedLength, renderEmbed, severityColors, truncate } from './render.js';
 export {
@@ -64,9 +65,15 @@ export function createPipeline({ db, adapters, queue, settings }: PipelineDeps):
       }
 
       let messages: StandardMessage[];
+      let onlyChanges = false;
       try {
         const adapter = adapters.get(source.type);
         if (!adapter) throw new Error(`No adapter named ${source.type}`);
+        // Only adapters that declare onlyChanges give keys that stand for a lasting state.
+        onlyChanges =
+          adapter.onlyChanges !== undefined &&
+          (source.onlyChanges ?? adapter.onlyChanges) &&
+          stored.headers['user-agent'] !== TEST_USER_AGENT;
         const body = parseBody(stored.rawPayload, adapter.parse);
         const outputs = await adapters.normalize(adapter.id, {
           body,
@@ -87,45 +94,100 @@ export function createPipeline({ db, adapters, queue, settings }: PipelineDeps):
         db.updateMessage(messageId, { status: 'dropped', normalized: [] });
         return;
       }
-      db.updateMessage(messageId, { status: 'normalized', normalized: messages });
-      routeStored(source, messageId, messages);
+      // One transaction, so a message processed again after a crash is still seen as news.
+      db.transaction(() => routeStored(source, messageId, messages, onlyChanges ? 'track' : 'all'));
     },
 
     reroute(messageId) {
       const stored = db.getMessage(messageId);
       const source = stored && db.getSource(stored.sourceId);
       if (!stored?.normalized?.length || !source) return false;
-      db.deleteDeliveries(messageId);
-      routeStored(source, messageId, stored.normalized);
+      const { normalized, headers } = stored;
+      const isTest = headers['user-agent'] === TEST_USER_AGENT;
+      db.transaction(() => {
+        db.deleteDeliveries(messageId);
+        routeStored(source, messageId, normalized, isTest ? 'all' : 'resend');
+      });
       return true;
     },
   };
 
-  // Routes each normalized message with the current rules and mutes, queueing one
-  // delivery per channel.
-  function routeStored(source: Source, messageId: number, messages: StandardMessage[]) {
+  // Routes each message with the current rules and mutes, queueing one delivery per channel.
+  // track: a message with a key goes only to the channels for which its state is news.
+  // resend: every channel gets it, and a state that is still current counts as posted.
+  function routeStored(
+    source: Source,
+    messageId: number,
+    messages: StandardMessage[],
+    mode: 'all' | 'track' | 'resend',
+  ) {
     const routes = db.listRoutes();
     const { fallbackChannelId } = settings.hub();
     const mutes = createMuteCheck(db.listActiveMutes(new Date().toISOString()));
     const outcomes = new Set<string>();
-    for (const message of messages) {
+    // One at a time, so a message is compared with the one before it.
+    const shown = messages.map((message) => {
+      const { key, severity, timestamp } = message;
       const result = route(message, source.id, routes, fallbackChannelId, mutes);
-      outcomes.add(result.outcome);
-      for (const { channelId, routeId, mentions } of result.deliveries) {
-        const embed = renderEmbed(message, { sourceName: source.name });
-        queue.enqueue(messageId, channelId, embed, {
+      const tracked = mode === 'track' && key !== undefined;
+      const embedded = tracked ? recordState(db, { ...message, key }) : message;
+      const posted = tracked ? db.listPosted(source.id, key) : [];
+      const deliveries = result.deliveries.filter(
+        ({ channelId }) =>
+          !tracked ||
+          isNews(
+            posted.find((state) => state.channelId === channelId),
+            message,
+            source.remindMinutes,
+          ),
+      );
+      const current =
+        key !== undefined &&
+        (tracked || (mode === 'resend' && db.getState(source.id, key)?.severity === severity));
+
+      // A channel that the rules leave out no longer shows the state; one held back by a mute
+      // still does, and gets the next change when the mute ends.
+      if (tracked && !result.mutedBy) {
+        const routed = new Set(result.deliveries.map(({ channelId }) => channelId));
+        for (const { routeId, matched } of result.checks) {
+          const channelId = routes.find(({ id }) => id === routeId)?.channelId;
+          if (matched && channelId && mutes.forRoute(routeId, message)) routed.add(channelId);
+        }
+        for (const state of posted) {
+          if (state.severity !== severity && !routed.has(state.channelId)) {
+            db.deletePosted(source.id, key, state.channelId);
+          }
+        }
+      }
+
+      for (const { channelId, routeId, mentions } of deliveries) {
+        const embed = renderEmbed(embedded, { sourceName: source.name });
+        const delivery = queue.enqueue(messageId, channelId, embed, {
           ...(routeId === null ? { fallback: true } : { routeId }),
           ...(mentions.length ? { content: mentions.join(' ') } : {}),
+          ...(current ? { state: { key, severity } } : {}),
         });
+        if (current) {
+          db.savePosted(source.id, key, {
+            channelId,
+            severity,
+            postedAt: timestamp,
+            deliveryId: delivery.id,
+          });
+        }
       }
-    }
+      outcomes.add(result.outcome === 'sent' && deliveries.length === 0 ? 'unchanged' : result.outcome);
+      return embedded;
+    });
     const status: MessageStatus = outcomes.has('sent')
       ? 'queued'
       : outcomes.has('muted')
         ? 'muted'
         : outcomes.has('dropped')
           ? 'dropped'
-          : 'unrouted';
-    db.updateMessage(messageId, { status });
+          : outcomes.has('unrouted')
+            ? 'unrouted'
+            : 'unchanged';
+    db.updateMessage(messageId, { status, normalized: shown });
   }
 }

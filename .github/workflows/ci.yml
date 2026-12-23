@@ -25,3 +25,5 @@ jobs:
         run: shellcheck scripts/*.sh
       - name: Test the launcher's restore and rollback
         run: bash scripts/test-launcher.sh
+      - name: Test the health-check script
+        run: bash scripts/test-notify-check.sh

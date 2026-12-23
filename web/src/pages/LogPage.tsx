@@ -10,7 +10,17 @@ import { formatTime } from '../lib/format';
 import { keys, useSources } from '../lib/queries';
 import { useMessageStream, useStreamResume, type StreamState } from '../lib/stream';
 
-const statuses = ['received', 'normalized', 'queued', 'delivered', 'failed', 'unrouted', 'dropped', 'muted'];
+const statuses = [
+  'received',
+  'normalized',
+  'queued',
+  'delivered',
+  'failed',
+  'unrouted',
+  'dropped',
+  'muted',
+  'unchanged',
+];
 const severities = ['info', 'success', 'warning', 'error', 'debug'];
 const TEST_SOURCE_ID = 'test';
 

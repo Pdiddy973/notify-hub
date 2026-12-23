@@ -34,6 +34,7 @@ describe('adapters API', () => {
     expect(adapters.map((adapter) => adapter.id).sort()).toEqual([
       'boom',
       'demo',
+      'health-check',
       'prowlarr',
       'radarr',
       'sonarr',

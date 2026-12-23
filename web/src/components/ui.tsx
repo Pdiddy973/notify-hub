@@ -127,6 +127,7 @@ const statusClass: Record<MessageStatus, string> = {
   unrouted: 'bg-warn/15 text-warn',
   dropped: 'bg-raised text-muted',
   muted: 'bg-warn/15 text-warn',
+  unchanged: 'bg-raised text-muted',
 };
 
 export function StatusBadge({ status }: { status: MessageStatus }) {

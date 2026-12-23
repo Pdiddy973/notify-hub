@@ -24,7 +24,7 @@ TypeScript on Node 22 LTS: Fastify, discord.js v14, SQLite via better-sqlite3, D
 ```text
 docs/                screenshots only
 what-was-done/       work log, one file per day (YYYY-MM-DD.md)
-scripts/             create-lxc.sh, install.sh, launcher.sh, test-launcher.sh, notify-check.sh
+scripts/             create-lxc.sh, install.sh, launcher.sh, test-launcher.sh, notify-check.sh, test-notify-check.sh
 adapters/            _template.js, copied to the data folder on first run
 examples/            Caddyfile for running Caddy in front of the hub
 .github/workflows/   ci.yml, release.yml

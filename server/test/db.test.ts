@@ -33,11 +33,13 @@ describe('sqlite database', () => {
       'health_events',
       'messages',
       'mutes',
+      'posted_states',
       'routes',
       'samples',
       'sessions',
       'settings',
       'sources',
+      'states',
       'updates',
     ]);
   });

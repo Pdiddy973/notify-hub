@@ -1,4 +1,4 @@
-import type { Embed } from '@notify-hub/shared';
+import type { Embed, Severity } from '@notify-hub/shared';
 import type { Database, Delivery } from '../db/index.js';
 
 export { createWorker, type Worker, type WorkerOptions } from './worker.js';
@@ -25,6 +25,8 @@ export interface DeliveryVia {
   fallback?: boolean;
   // Message text sent with the embed, such as mentions.
   content?: string;
+  // The tracked state the message shows.
+  state?: { key: string; severity: Severity };
 }
 
 export interface QueueOptions {
@@ -38,7 +40,7 @@ export function createQueue(
   { onEnqueue, retryDelaysMs = RETRY_DELAYS_MS }: QueueOptions = {},
 ): Queue {
   return {
-    enqueue(messageId, channelId, embed, { routeId, fallback = false, content } = {}) {
+    enqueue(messageId, channelId, embed, { routeId, fallback = false, content, state } = {}) {
       const delivery = db.insertDelivery({
         messageId,
         channelId,
@@ -48,6 +50,7 @@ export function createQueue(
         fallback,
         ...(routeId === undefined ? {} : { routeId }),
         ...(content === undefined ? {} : { content }),
+        ...(state ? { stateKey: state.key, stateSeverity: state.severity } : {}),
       });
       onEnqueue?.();
       return delivery;
@@ -75,8 +78,10 @@ export function createQueue(
     },
 
     retryFailed(messageId) {
+      const failed = db.listDeliveries(messageId).filter((d) => d.status === 'failed');
       const requeued = db.requeueFailedDeliveries(messageId);
       if (requeued > 0) {
+        for (const delivery of failed) expectPosted(delivery);
         db.updateMessage(messageId, { status: 'queued' });
         onEnqueue?.();
       }
@@ -96,7 +101,25 @@ export function createQueue(
         return;
       }
       db.updateDelivery(deliveryId, { status: 'failed', error });
+      // The channel never showed this state, so the next report of it is news.
+      db.deletePostedBy(deliveryId);
       if (delivery) db.updateMessage(delivery.messageId, { status: 'failed' });
     },
   };
+
+  // Notes the state a resent delivery brings to its channel, if it is still current and no
+  // newer delivery has brought one.
+  function expectPosted({ id, messageId, channelId, stateKey, stateSeverity }: Delivery) {
+    const message = db.getMessage(messageId);
+    if (!message || !stateKey || !stateSeverity) return;
+    const { sourceId, receivedAt } = message;
+    if (db.getState(sourceId, stateKey)?.severity !== stateSeverity) return;
+    if (db.listPosted(sourceId, stateKey).some((posted) => posted.channelId === channelId)) return;
+    db.savePosted(sourceId, stateKey, {
+      channelId,
+      severity: stateSeverity,
+      postedAt: receivedAt,
+      deliveryId: id,
+    });
+  }
 }

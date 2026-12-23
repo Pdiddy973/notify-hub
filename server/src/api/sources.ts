@@ -8,6 +8,7 @@ import {
 } from '@notify-hub/shared';
 import type { FastifyInstance } from 'fastify';
 import type { AdapterRegistry } from '../adapters/index.js';
+import { TEST_USER_AGENT } from '../core/states.js';
 import type { Database, SourceListing } from '../db/index.js';
 import type { Ingest } from '../ingest/index.js';
 import { generateToken } from '../security/index.js';
@@ -49,6 +50,12 @@ export function registerSourceRoutes(
       ...(adapter ? { adapterName: adapter.name } : {}),
       ...(adapter?.help ? { help: adapter.help } : {}),
       ...(problem ? { adapterProblem: problem } : {}),
+      ...(adapter?.onlyChanges === undefined
+        ? {}
+        : {
+            onlyChanges: row.onlyChanges ?? adapter.onlyChanges,
+            remindMinutes: row.remindMinutes ?? 0,
+          }),
     };
   };
 
@@ -90,7 +97,16 @@ export function registerSourceRoutes(
   api.patch('/sources/:id', async (request): Promise<SourceDetail> => {
     const id = sourceId(request.params);
     const changes = parseWith(updateSourceSchema, request.body);
+    if (changes.onlyChanges !== undefined || changes.remindMinutes !== undefined) {
+      await adaptersReady(adapters);
+      const type = db.getSource(id)?.type;
+      if (type && adapters.get(type)?.onlyChanges === undefined) {
+        throw new ApiProblem(400, `The ${type} adapter does not track a status`);
+      }
+    }
     if (!db.updateSource(id, changes)) throw new ApiProblem(404, 'Source not found');
+    // Turning it on again starts fresh instead of comparing with an old state.
+    if (changes.onlyChanges === false) db.clearStates(id);
     return detail(id);
   });
 
@@ -141,7 +157,7 @@ export function registerSourceRoutes(
           ? 'application/x-www-form-urlencoded'
           : 'text/plain';
     const messageId = ingest.accept(source, {
-      headers: { ...sample.headers, 'content-type': contentType, 'user-agent': 'notify-hub test button' },
+      headers: { ...sample.headers, 'content-type': contentType, 'user-agent': TEST_USER_AGENT },
       body,
       contentType,
     });

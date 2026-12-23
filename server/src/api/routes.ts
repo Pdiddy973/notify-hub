@@ -327,7 +327,7 @@ export function registerAdminApi(app: FastifyInstance, deps: AdminApiDeps) {
         if (!message) throw new ApiProblem(404, 'Message not found');
         const requeued = queue.retryFailed(id);
         if (requeued > 0) return { requeued, rerouted: false };
-        if (['unrouted', 'muted', 'dropped'].includes(message.status) && pipeline.reroute(id)) {
+        if (['unrouted', 'muted', 'dropped', 'unchanged'].includes(message.status) && pipeline.reroute(id)) {
           return { requeued: 0, rerouted: true };
         }
         throw new ApiProblem(409, 'Nothing to resend: no delivery failed and the message was already routed');

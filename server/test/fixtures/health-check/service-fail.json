@@ -1,0 +1,8 @@
+{
+  "host": "nas",
+  "check": "service docker",
+  "status": "fail",
+  "message": "docker is not running",
+  "value": null,
+  "unit": ""
+}

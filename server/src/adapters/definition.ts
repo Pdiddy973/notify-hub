@@ -83,6 +83,7 @@ export const adapterFileSchema = z
     style: styleSchema.optional(),
     help: z.string().max(4000).optional(),
     permissions: z.array(permissionSchema).optional(),
+    onlyChanges: z.boolean().optional(),
   })
   .strict()
   .refine((file) => Boolean(file.normalize) !== Boolean(file.map), {
@@ -115,6 +116,9 @@ export interface AdapterDefinition {
   style?: AdapterStyle;
   help?: string;
   permissions?: string[];
+  // Offers "Only post when the status changes" on the source page, on or off by default. The
+  // status is the severity of the messages with the same key.
+  onlyChanges?: boolean;
 }
 
 // The parts of a loaded adapter the main thread keeps; everything here can be cloned.
@@ -128,6 +132,7 @@ export interface AdapterMeta {
   style?: AdapterStyle;
   help?: string;
   permissions: string[];
+  onlyChanges?: boolean;
 }
 
 export function adapterMeta(file: Omit<AdapterDefinition, 'normalize'>): AdapterMeta {
@@ -141,6 +146,7 @@ export function adapterMeta(file: Omit<AdapterDefinition, 'normalize'>): Adapter
     ...(file.style ? { style: file.style } : {}),
     ...(file.help ? { help: file.help } : {}),
     permissions: [...new Set(file.permissions ?? [])],
+    ...(file.onlyChanges === undefined ? {} : { onlyChanges: file.onlyChanges }),
   };
 }
 

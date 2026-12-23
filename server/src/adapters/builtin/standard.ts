@@ -7,12 +7,13 @@ export default {
   name: 'Standard message',
   version: 1,
   parse: 'json',
+  onlyChanges: false,
   normalize({ body }) {
     return [body];
   },
   help:
     'Send a JSON POST to the webhook URL with event, severity (info, success, warning, error, or debug), ' +
-    'and title; body, fields, url, and imageUrl are optional. Use it from scripts, or from any service ' +
+    'and title; body, fields, url, imageUrl, and key are optional. Use it from scripts, or from any service ' +
     'that lets you write the JSON body yourself.',
   samples: [
     {
