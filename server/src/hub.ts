@@ -1,10 +1,18 @@
 import type { FastifyInstance, FastifyServerOptions } from 'fastify';
 import { AdapterHostClosed, createAdapterLoader, type AdapterLoaderOptions } from './adapters/index.js';
 import { createBotApi, registerAdminApi, type DiscordControl } from './api/index.js';
+import { createBackupManager, type BackupManager } from './backups/index.js';
 import { createHubAlerts, spikeAlert } from './core/alerts.js';
 import { createPipeline, createSettingsStore } from './core/index.js';
 import { createMessageEvents, observeDatabase } from './core/events.js';
-import { createSqliteDatabase, settingKeys, type Database, type SqliteHandle } from './db/index.js';
+import { createMaintenanceLock } from './core/maintenance.js';
+import {
+  createSqliteDatabase,
+  schemaVersion,
+  settingKeys,
+  type Database,
+  type SqliteHandle,
+} from './db/index.js';
 import {
   createBot,
   createDiscordRest,
@@ -16,6 +24,7 @@ import { createAddressBlocker, createIngest, createSpikeWatcher, GUARD_WINDOW_MS
 import { createQueue, createWorker, type Worker } from './queue/index.js';
 import { createRedactor, createSecretBox } from './security/index.js';
 import { buildServer } from './server.js';
+import { createMarkers } from './updates/markers.js';
 
 export interface HubDeps {
   sqlite: SqliteHandle;
@@ -45,6 +54,12 @@ export interface HubDeps {
   adapterHost?: AdapterLoaderOptions['host'];
   // A warning is logged when the adapters take longer than this to load.
   adapterLoadWarnMs?: number;
+  // Folder holding hub.db, backups, and marker files; without it backups are off.
+  dataDir?: string;
+  // NOTIFY_HUB_LAUNCHER of the launcher that started the hub; 1 when unset.
+  launcherVersion?: number;
+  // Stops the hub so systemd starts it again; used by restore and updates.
+  restart?(reason: string): void;
 }
 
 const elapsed = (started: number) => Math.round(performance.now() - started);
@@ -57,6 +72,8 @@ export interface Hub {
   db: Database;
   // Settles once the adapters have loaded.
   ready: Promise<void>;
+  // Present when the hub has a data folder.
+  backups?: BackupManager;
   close(): Promise<void>;
 }
 
@@ -125,6 +142,9 @@ export function createHub(deps: HubDeps): Hub {
     onStored: (messageId) => setImmediate(processMessage, messageId),
   });
 
+  const lock = createMaintenanceLock();
+  const schema = schemaVersion();
+  const version = deps.version ?? '0.0.0';
   const app = buildServer({
     logger,
     ingest,
@@ -132,6 +152,33 @@ export function createHub(deps: HubDeps): Hub {
     webRoot,
     isHealthy: () => db.ping() && (connection?.isReady() ?? true),
   });
+
+  const postAlert = (alert: Parameters<typeof alerts.post>[0]) => {
+    if (!alerts.post(alert)) app.log.info({ event: alert.event }, 'No alert channel is set; not posted');
+  };
+  const backups: BackupManager | undefined = deps.dataDir
+    ? createBackupManager({
+        dataDir: deps.dataDir,
+        sqlite: sqlite.sqlite,
+        db,
+        settings,
+        lock,
+        markers: createMarkers(deps.dataDir),
+        version,
+        schema,
+        launcherVersion: deps.launcherVersion ?? 1,
+        restart: (reason) => {
+          app.log.info({ reason }, 'Restart requested');
+          deps.restart?.(reason);
+        },
+        notify: postAlert,
+        log: {
+          info: (details, message) => app.log.info(details, message),
+          warn: (details, message) => app.log.warn(details, message),
+          error: (details, message) => app.log.error(details, message),
+        },
+      })
+    : undefined;
 
   // Removes messages past the retention setting in batches, yielding between them.
   let pruningMessages = false;
@@ -257,8 +304,10 @@ export function createHub(deps: HubDeps): Hub {
     events,
     settings,
     blocker,
-    version: deps.version ?? '0.0.0',
+    version,
     activeBodyLimitBytes: bodyLimitBytes,
+    schema,
+    ...(backups ? { backups } : {}),
     keepAliveMs,
     setupCode: deps.setupCode,
   });
@@ -299,9 +348,11 @@ export function createHub(deps: HubDeps): Hub {
     app,
     db,
     ready: adapters.ready,
+    ...(backups ? { backups } : {}),
     async close() {
       closing = true;
       clearInterval(pruneTimer);
+      backups?.close();
       clearTimeout(slowLoad);
       await step('web server', () => app.close());
       await step('discord', () => inDiscordTurn(stopDiscord));

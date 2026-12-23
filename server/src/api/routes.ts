@@ -27,7 +27,9 @@ import type { AddressBlocker, Ingest } from '../ingest/index.js';
 import type { Queue } from '../queue/index.js';
 import { generateSetupCode, generateToken, setupCodesMatch } from '../security/index.js';
 import { hashPassword, verifyPassword } from '../security/password.js';
+import type { BackupManager } from '../backups/index.js';
 import { registerAdapterRoutes } from './adapters.js';
+import { registerBackupRoutes } from './backups.js';
 import { createAuth, createLoginLimiter } from './auth.js';
 import { registerDiscardedRoutes } from './discarded.js';
 import { ApiProblem, fieldProblem, parseWith } from './errors.js';
@@ -70,6 +72,9 @@ export interface AdminApiDeps {
   keepAliveMs?: number;
   // One-time code the first-run setup asks for; generated when not given.
   setupCode?: string;
+  backups?: BackupManager;
+  // Number of migrations the running release has.
+  schema: number;
 }
 
 export { TEST_SOURCE_ID };
@@ -262,6 +267,11 @@ export function registerAdminApi(app: FastifyInstance, deps: AdminApiDeps) {
       registerAdapterRoutes(api, { adapters });
       registerRoutingRoutes(api, { db, settings });
       registerMuteRoutes(api, { db });
+      registerBackupRoutes(api, {
+        ...(deps.backups ? { backups: deps.backups } : {}),
+        settings,
+        schema: deps.schema,
+      });
       registerDiscardedRoutes(api, { db, settings, blocker });
       registerSettingsRoutes(api, {
         db,
