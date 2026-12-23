@@ -12,7 +12,7 @@ import {
   TextField,
 } from '../components/ui';
 import { api, ApiRequestError, errorMessage } from '../lib/api';
-import { keys, useChannels, useDiscordStatus, useSettings } from '../lib/queries';
+import { defaultHookBase, keys, useChannels, useDiscordStatus, useSettings } from '../lib/queries';
 import { DiscordStep } from './SetupPage';
 
 const fieldErrors = (error: unknown) => (error instanceof ApiRequestError ? error.fieldErrors() : {});
@@ -135,10 +135,10 @@ function WebhookSection({ settings }: { settings: SettingsInfo }) {
             save.reset();
             setAddress(e.target.value);
           }}
-          placeholder={window.location.origin}
+          placeholder={defaultHookBase(settings.webhookPort)}
           error={error}
           spellCheck={false}
-          hint="The start of every webhook URL on the Sources page, such as http://192.168.1.20:8080. Leave it empty to use the address in this browser."
+          hint={`The start of every webhook URL on the Sources page, such as http://192.168.1.20:8080. Leave it empty to use ${defaultHookBase(settings.webhookPort)}.`}
         />
         {save.error && !error && <ErrorBox>{save.error.message}</ErrorBox>}
         <div className="flex items-center gap-2">

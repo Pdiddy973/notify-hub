@@ -11,7 +11,7 @@ import { Link, Navigate } from 'react-router';
 import { PageSpinner, useRefreshSession } from '../components/Layout';
 import { Button, Card, ErrorBox, SelectField, Spinner, TextField } from '../components/ui';
 import { api, ApiRequestError } from '../lib/api';
-import { keys, useChannels, useDiscordStatus, useSession } from '../lib/queries';
+import { keys, useChannels, useDiscordStatus, useHookBase, useSession } from '../lib/queries';
 
 // View Channels, Send Messages, and Embed Links.
 const BOT_PERMISSIONS = 1024 + 2048 + 16384;
@@ -227,6 +227,7 @@ function ChannelStep({ onBack }: { onBack: () => void }) {
   const status = useDiscordStatus({ refetchInterval: 3000 });
   const waiting = !status.data?.connected;
   const channels = useChannels({ pollUntilFound: true });
+  const { base } = useHookBase();
   const [channelId, setChannelId] = useState('');
   const finish = useMutation({
     // Keeps the token-bearing response out of the mutation cache.
@@ -245,7 +246,7 @@ function ChannelStep({ onBack }: { onBack: () => void }) {
   const selected = channelId || list[0]?.id || '';
 
   if (finish.data) {
-    const url = `${window.location.origin}${finish.data.hookPath}`;
+    const url = `${base}${finish.data.hookPath}`;
     return (
       <div className="space-y-4 text-sm">
         <p>
