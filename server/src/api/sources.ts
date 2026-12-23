@@ -69,6 +69,12 @@ export function registerSourceRoutes(
     return undefined;
   };
 
+  const requireAdapter = (type: string) => {
+    if (!adapters.get(type)) {
+      throw new ApiProblem(400, 'Pick a type', [{ path: 'type', message: `There is no ${type} adapter` }]);
+    }
+  };
+
   const sourceId = (params: unknown) => parseWith(sourceParamsSchema, params).id;
 
   api.get('/sources', async (): Promise<SourceSummary[]> => db.listSources().map(summary));
@@ -82,9 +88,7 @@ export function registerSourceRoutes(
   api.post('/sources', async (request, reply) => {
     const { id, name, type } = parseWith(createSourceSchema, request.body);
     await adaptersReady(adapters);
-    if (!adapters.get(type)) {
-      throw new ApiProblem(400, 'Pick a type', [{ path: 'type', message: `There is no ${type} adapter` }]);
-    }
+    requireAdapter(type);
     const created = db.createSource({ id, name, type, token: generateToken(), enabled: true, config: {} });
     if (!created) {
       throw new ApiProblem(409, 'That id is taken', [
@@ -96,17 +100,25 @@ export function registerSourceRoutes(
 
   api.patch('/sources/:id', async (request): Promise<SourceDetail> => {
     const id = sourceId(request.params);
-    const changes = parseWith(updateSourceSchema, request.body);
+    const { type, ...changes } = parseWith(updateSourceSchema, request.body);
+    await adaptersReady(adapters);
+    const source = db.getSource(id);
+    if (!source) throw new ApiProblem(404, 'Source not found');
+    const newType = type !== undefined && type !== source.type ? type : undefined;
+    if (newType) requireAdapter(newType);
     if (changes.onlyChanges !== undefined || changes.remindMinutes !== undefined) {
-      await adaptersReady(adapters);
-      const type = db.getSource(id)?.type;
-      if (type && adapters.get(type)?.onlyChanges === undefined) {
-        throw new ApiProblem(400, `The ${type} adapter does not track a status`);
+      const current = newType ?? source.type;
+      if (adapters.get(current)?.onlyChanges === undefined) {
+        throw new ApiProblem(400, `The ${current} adapter does not track a status`);
       }
     }
-    if (!db.updateSource(id, changes)) throw new ApiProblem(404, 'Source not found');
-    // Turning it on again starts fresh instead of comparing with an old state.
-    if (changes.onlyChanges === false) db.clearStates(id);
+    db.transaction(() => {
+      // Options and states belong to the adapter that made them.
+      const reset = newType ? { type: newType, config: {}, onlyChanges: null, remindMinutes: null } : {};
+      db.updateSource(id, { ...reset, ...changes });
+      // Turning it on again starts fresh instead of comparing with an old state.
+      if (newType || changes.onlyChanges === false) db.clearStates(id);
+    });
     return detail(id);
   });
 

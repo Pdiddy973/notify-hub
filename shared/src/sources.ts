@@ -25,14 +25,18 @@ export const remindMinutesSchema = z
   .min(0)
   .max(7 * 24 * 60);
 
+const sourceTypeSchema = z.string().min(1, 'Pick a type').max(64);
+
 export const createSourceSchema = z.object({
   id: sourceIdSchema,
   name: sourceNameSchema,
-  type: z.string().min(1, 'Pick a type').max(64),
+  type: sourceTypeSchema,
 });
 export type CreateSourceRequest = z.infer<typeof createSourceSchema>;
 
 export const updateSourceSchema = z.object({
+  // Changing it resets the adapter's options and the status settings.
+  type: sourceTypeSchema.optional(),
   name: sourceNameSchema.optional(),
   enabled: z.boolean().optional(),
   onlyChanges: z.boolean().optional(),

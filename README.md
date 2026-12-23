@@ -125,7 +125,9 @@ A source is one connected service. It has an adapter, a name, an id, and a gener
 2. Choose Copy URL and paste it into the service, following the setup help on the page.
 3. Use Send a test message, then add a [routing rule](#routing) if none covers the source yet.
 
-Set the **Webhook address** in Settings (such as `http://192.168.1.20:8080`) so copied URLs are right even when you browse the hub as `localhost`. Turning a source off discards its webhooks; deleting it also deletes its own rules but keeps its messages in the log.
+Set the **Webhook address** in Settings (such as `http://192.168.1.20:8080`) so copied URLs are right even when you browse the hub as `localhost`. **Change type** on a source switches it to another adapter and keeps its webhook URL, rules, and mutes, so a Log only source can move to a real adapter later. Event names may differ, so check rules that name one.
+
+Turning a source off discards its webhooks; deleting it also deletes its own rules but keeps its messages in the log.
 
 </details>
 

@@ -315,6 +315,58 @@ function CheckScript({ source }: { source: SourceDetail }) {
   );
 }
 
+// Switches the source to another adapter; the webhook URL stays the same.
+function SourceType({
+  source,
+  busy,
+  error,
+  onChange,
+}: {
+  source: SourceDetail;
+  busy: boolean;
+  error?: string;
+  onChange: (type: string) => void;
+}) {
+  const adapters = useAdapters();
+  const [type, setType] = useState(source.type);
+  const types = adapters.data?.adapters.filter((adapter) => adapter.active) ?? [];
+  const changed = type !== source.type;
+  return (
+    <div className="space-y-2">
+      <div className="flex items-end gap-2">
+        <div className="flex-1">
+          <SelectField
+            label="Type"
+            value={type}
+            disabled={busy}
+            onChange={(e) => setType(e.target.value)}
+            error={error ?? (adapters.error ? errorMessage(adapters.error) : undefined)}
+          >
+            {!types.some((adapter) => adapter.id === source.type) && (
+              <option value={source.type}>{source.adapterName ?? source.type}</option>
+            )}
+            {types.map((adapter) => (
+              <option key={adapter.id} value={adapter.id}>
+                {adapter.name}
+              </option>
+            ))}
+          </SelectField>
+        </div>
+        <Button variant="secondary" disabled={!changed || busy} onClick={() => onChange(type)}>
+          Change type
+        </Button>
+      </div>
+      {changed && (
+        <Notice>
+          The webhook URL, routing rules, and mutes stay. New messages are read as the new type, and its event
+          names may differ, so check rules and mutes that name an event. The type's own options and status
+          tracking start fresh.
+        </Notice>
+      )}
+    </div>
+  );
+}
+
 const reminders = [
   [0, 'Never'],
   [60, 'Every hour'],
@@ -331,8 +383,9 @@ function SourcePanel({ id, onClose, onDeleted }: { id: string; onClose: () => vo
   const update = useMutation({
     mutationFn: (body: UpdateSourceRequest) =>
       api<SourceDetail>(`/sources/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
-    onSuccess: () => {
-      setName(undefined);
+    onSuccess: (_data, body) => {
+      if (body.name !== undefined) setName(undefined);
+      if (body.type !== undefined) test.reset();
       invalidate(id);
     },
   });
@@ -357,9 +410,9 @@ function SourcePanel({ id, onClose, onDeleted }: { id: string; onClose: () => vo
   if (source.isError) return <ErrorBox>{errorMessage(source.error)}</ErrorBox>;
   const data = source.data;
   const editedName = name ?? data.name;
-  const nameError = fieldErrors(update.error).name;
+  const { name: nameError, type: typeError } = fieldErrors(update.error);
   const actionError =
-    update.error && !nameError ? update.error : (rotate.error ?? test.error ?? remove.error);
+    update.error && !nameError && !typeError ? update.error : (rotate.error ?? test.error ?? remove.error);
 
   return (
     <div className="space-y-5">
@@ -404,6 +457,14 @@ function SourcePanel({ id, onClose, onDeleted }: { id: string; onClose: () => vo
           Save
         </Button>
       </form>
+
+      <SourceType
+        key={data.type}
+        source={data}
+        busy={update.isPending}
+        error={typeError}
+        onChange={(type) => update.mutate({ type })}
+      />
 
       <div className="space-y-2">
         <div className="text-xs font-semibold tracking-wide text-muted uppercase">Status</div>

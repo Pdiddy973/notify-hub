@@ -152,6 +152,53 @@ describe('sources API', () => {
     expect((await api('DELETE', `/api/sources/${SOURCE_ID}`)).statusCode).toBe(404);
   });
 
+  it('changes the type, keeping the token and rules, and resets what belongs to the old adapter', async () => {
+    const url = `/api/sources/${SOURCE_ID}`;
+    await api('PATCH', url, { onlyChanges: true, remindMinutes: 60 });
+    hub.db.updateSource(SOURCE_ID, { config: { appUrl: 'http://10.0.0.5' } });
+    const at = '2026-12-23T00:00:00.000Z';
+    hub.db.saveState(SOURCE_ID, 'nas', { severity: 'error', since: at, updatedAt: at });
+    const rules = hub.db.listRoutes();
+
+    const changed = await api('PATCH', url, { type: 'health-check' });
+    expect(changed.statusCode).toBe(200);
+    expect(changed.json()).toMatchObject({ type: 'health-check', onlyChanges: true, remindMinutes: 0 });
+    expect(hub.db.getSource(SOURCE_ID)).toMatchObject({ token: SOURCE_TOKEN, config: {} });
+    expect(hub.db.getState(SOURCE_ID, 'nas')).toBeUndefined();
+    expect(hub.db.listRoutes()).toEqual(rules);
+
+    // The old URL now goes through the new adapter.
+    const response = await hub.app.inject({
+      method: 'POST',
+      url: `/hook/${SOURCE_ID}/${SOURCE_TOKEN}`,
+      headers: { 'content-type': 'application/json' },
+      payload: { host: 'nas', check: 'disk', status: 'warn' },
+    });
+    expect(response.statusCode).toBe(202);
+    await vi.waitFor(() => expect(hub.send).toHaveBeenCalled());
+    expect(hub.db.getMessage(1)?.normalized).toMatchObject([{ event: 'health-check' }]);
+  });
+
+  it('keeps settings when the type is the same, and refuses an unknown type', async () => {
+    const url = `/api/sources/${SOURCE_ID}`;
+    await api('PATCH', url, { onlyChanges: true, remindMinutes: 60 });
+    expect((await api('PATCH', url, { type: 'standard', name: 'New name' })).json()).toMatchObject({
+      name: 'New name',
+      onlyChanges: true,
+      remindMinutes: 60,
+    });
+    const unknown = await api('PATCH', url, { type: 'nope', name: 'Other' });
+    expect(unknown.statusCode).toBe(400);
+    expect(unknown.body).toContain('There is no nope adapter');
+    expect(hub.db.getSource(SOURCE_ID)).toMatchObject({ type: 'standard', name: 'New name' });
+  });
+
+  it('checks status settings against the new type', async () => {
+    const url = `/api/sources/${SOURCE_ID}`;
+    expect((await api('PATCH', url, { type: 'sonarr', onlyChanges: true })).statusCode).toBe(400);
+    expect(hub.db.getSource(SOURCE_ID)?.type).toBe('standard');
+  });
+
   it('answers 404 for unknown sources on every source route', async () => {
     for (const [method, url] of [
       ['GET', '/api/sources/none'],

@@ -295,7 +295,7 @@ export function planImport(file: ExportFile, { db, settings, adapterOptions }: T
     if (before && before.type !== source.type) {
       issues.push({
         path: `sources.${index}.type`,
-        message: `${source.id} is a ${before.type} source in this hub; delete it first to change its type`,
+        message: `${source.id} is a ${before.type} source in this hub; change its type on the Sources page first`,
       });
       return;
     }

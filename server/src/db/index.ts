@@ -218,7 +218,11 @@ export interface Database {
   createSource(source: NewSource): boolean;
   updateSource(
     id: string,
-    changes: Partial<Pick<Source, 'name' | 'enabled' | 'config' | 'onlyChanges' | 'remindMinutes'>>,
+    // Null returns a status setting to the adapter's default.
+    changes: Partial<Pick<Source, 'type' | 'name' | 'enabled' | 'config'>> & {
+      onlyChanges?: boolean | null;
+      remindMinutes?: number | null;
+    },
   ): boolean;
   // Also removes the source's routes; its messages stay in the log.
   deleteSource(id: string): boolean;
