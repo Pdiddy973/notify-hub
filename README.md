@@ -70,7 +70,7 @@ bash -c "$(curl -fsSL -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: appli
 
 ```text
 /opt/notify-hub/current -> releases/<version>   the running release
-/var/lib/notify-hub/                            hub.db and your adapters/ folder
+/var/lib/notify-hub/                            hub.db, backups/, and your adapters/ folder
 /etc/notify-hub.env                             the settings below
 ```
 
@@ -97,7 +97,7 @@ The journal is kept across reboots only if `/var/log/journal` exists.
 <details>
 <summary>Update, repair, and uninstall</summary>
 
-To update or repair, run `install.sh` again. It installs the latest release and never touches the data folder or `/etc/notify-hub.env`.
+The hub updates itself from the Updates page (see [Backups and updates](#backups-and-updates)). To repair, or to update a hub older than the Updates page, run `install.sh` again. It installs the latest release and never touches the data folder or `/etc/notify-hub.env`.
 
 To uninstall:
 
@@ -283,7 +283,39 @@ Setup, monitoring, and every setting live in the web UI, and the log updates liv
 | Muted | Active mutes |
 | Discarded | Rejected requests, blocked addresses, and their settings |
 | Adapters | Status, errors, samples, and network permissions |
+| Backups | Back up now, the backup schedule and keep counts, download, restore, delete, and database compaction |
+| Updates | Running and latest version, release notes, Update now, roll back, automatic updates, and history |
 | Settings | Discord connection, alert and fallback channels, webhook address, body size limit, message retention, and password |
+
+---
+
+## Backups and updates
+
+The hub backs up its database on a schedule and updates itself from this repository's GitHub releases. A backup is taken before an update, and a release that does not start is rolled back by the launcher.
+
+<details>
+<summary>Backups</summary>
+
+- **Where:** `/var/lib/notify-hub/backups`, one `.db` file per backup with a `.json` file beside it. Each one is a compacted, checked copy of `hub.db`, made without stopping the hub.
+- **Kinds:** scheduled (default daily at 03:30), manual (Back up now), before update, and before restore. Each kind has its own keep count; backups taken before a restore are kept until you delete them.
+- **What is in them:** everything except login sessions. Secrets stay encrypted with `APP_SECRET`, so a backup restored on another machine needs the same `/etc/notify-hub.env`.
+- **Restore:** takes a backup of the current database first, then restarts; the launcher swaps the file in while the hub is stopped. You log in again afterwards. A backup from a newer version is refused.
+- **Compact:** deleted messages leave free space in `hub.db`. Compact now rewrites the file without it, after a manual backup; with the switch on, the hub also compacts after a scheduled backup when at least 25% and 10 MB are free. Webhooks wait a second or two while it runs.
+
+</details>
+
+<details>
+<summary>Updates</summary>
+
+- **Checks:** every 6 hours and on Check now, from `https://api.github.com/repos/Pdiddy973/notify-hub/releases` only. A new version is posted to Discord once.
+- **Update now:** downloads the release, checks its SHA-256, unpacks it into `/opt/notify-hub/releases/`, optionally backs up the database, switches `current`, and restarts. The new version must pass 60 seconds of self-checks; if it fails to start twice, the launcher switches back and restores the backup.
+- **Database changes:** a release that changes the database cannot be applied without a backup unless you type its version number. Scheduled updates skip such a release when backups before auto-update are off.
+- **Automatic updates:** off by default. A cron schedule with a time zone, stable or pre-release channel, optional new major versions, waiting for an empty queue, a pinned version, and skipped versions.
+- **Roll back:** returns to the previous release and restores the backup taken before the update.
+- **Node.js:** a release built for another Node.js version is shown but not applied, with the version to install.
+- **Not available** when running with `npm run dev`, or with the launcher from before these pages; restart the hub once or run `install.sh` again to get the new launcher.
+
+</details>
 
 ---
 
@@ -348,6 +380,7 @@ The hub holds your bot token and source tokens, so every admin action needs a lo
 | Secrets at rest | AES-256-GCM with a key from `APP_SECRET`; the bot token is never shown again after saving |
 | Stored payloads | Headers and fields named like authorization, cookie, password, secret, token, or API key are masked before storage |
 | Service | Runs as the unprivileged `notifyhub` user with systemd hardening |
+| Backups and updates | Backups leave out login sessions and are served with `no-store`; updates download only from this repository's releases, over https from GitHub hosts, and must match the release checksum |
 
 The UI is plain HTTP on the LAN, so keep it off untrusted networks until remote access through a Cloudflare Tunnel is built.
 
@@ -386,7 +419,7 @@ server/test/     tests, with captured payloads in fixtures/
 web/src/         React UI: pages, components, lib
 shared/          Zod schemas and types used by both
 adapters/        _template.js and examples
-scripts/         create-lxc.sh, install.sh, launcher.sh
+scripts/         create-lxc.sh, install.sh, launcher.sh, test-launcher.sh
 .github/         CI and release workflows, README images
 what-was-done/   work log, one file per day
 ```
@@ -396,7 +429,7 @@ what-was-done/   work log, one file per day
 <details>
 <summary>Releases</summary>
 
-Push a tag from `main`; the release workflow tests, builds, and publishes the tarball and checksum. A tag with a suffix, such as `v0.2.0-beta.1`, becomes a pre-release.
+Push a tag from `main`; the release workflow tests, builds, and publishes the tarball, its checksum, and a manifest with the Node.js version, launcher version, and database schema number the hub reads before updating. A tag with a suffix, such as `v0.2.0-beta.1`, becomes a pre-release.
 
 ```bash
 git tag v0.1.2
@@ -427,7 +460,6 @@ The admin API under `/api` serves the web UI and needs a login. Its routes are i
 Planned next, with full designs in [PLAN.md](PLAN.md) and [TODO.md](TODO.md):
 
 - Remote access to the UI through a Cloudflare Tunnel
-- Automatic updates from GitHub releases, with rollback
 - Self-checks with alerts, and automatic retries for failed deliveries
 - Adapters for Plex, SABnzbd, Proxmox, Uptime Kuma, and Dockhand, plus a health-check script
 - A formatting editor and settings export

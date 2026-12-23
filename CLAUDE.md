@@ -24,7 +24,7 @@ TypeScript on Node 22 LTS: Fastify, discord.js v14, SQLite via better-sqlite3, D
 ```text
 docs/                screenshots only
 what-was-done/       work log, one file per day (YYYY-MM-DD.md)
-scripts/             create-lxc.sh, install.sh, setup-tunnel.sh, launcher.sh, notify-check.sh
+scripts/             create-lxc.sh, install.sh, setup-tunnel.sh, launcher.sh, test-launcher.sh, notify-check.sh
 adapters/            _template.js, copied to the data folder on first run
 .github/workflows/   ci.yml, release.yml
 .github/assets/      logo, README banner, social preview
@@ -80,10 +80,16 @@ The hub holds the bot token, source tokens, and the admin login, so every change
 - Phase 5: redact multipart bodies (Plex) before storage.
 - Phase 6 tunnel: trust proxy headers only from 127.0.0.1 so `request.ip` and `request.protocol` are right; key the login limiter on the real client address; mark cookies Secure (consider the `__Host-` prefix) and send HSTS over HTTPS; verify the Cloudflare Access token on every tunneled request; make the redaction list configurable; exports leave secrets out.
 - Phase 6 service: test further systemd hardening on the LXC (PrivateDevices, ProtectKernelTunables, ProtectKernelModules, ProtectControlGroups, RestrictNamespaces, an empty CapabilityBoundingSet).
-- Phase 7 updates: download only from this repository, verify the checksum before extracting, and store the GitHub token encrypted.
+
+**Backups and updates (done in Phase 8)**
+
+- Updates download only from this repository's releases over https from GitHub hosts, each redirect hop checked, and the checksum must match before extracting. No GitHub token is stored: the repository is public.
+- Backups leave out the `sessions` table (deleted with `secure_delete`), are written 0600, are served with `no-store`, and backup names are checked against a fixed pattern before any file is touched.
 
 **Accepted for now**
 
 - On the LAN the UI is plain HTTP, so the password and session cookie cross the network unencrypted; remote access goes through the tunnel's HTTPS.
 - Whether a source id exists can be guessed from response timing; ids are names, not secrets.
 - Encrypted values are not bound to the setting they belong to, which matters only to someone who can already write to the database.
+- A downloaded backup holds the admin password hash and the encrypted secrets; only a logged-in admin can download one.
+- The release checksum comes from the same release, so it proves the download is intact, not who built it; signing releases is a later step.
