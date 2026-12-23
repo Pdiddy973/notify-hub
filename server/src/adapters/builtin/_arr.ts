@@ -29,6 +29,14 @@ export const list = (value: unknown): unknown[] => (Array.isArray(value) ? value
 export const text = (value: unknown): string =>
   typeof value === 'string' ? value : typeof value === 'number' ? String(value) : '';
 
+// Download Completed becomes download-completed.
+export const slug = (value: string): string =>
+  value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60);
+
 // MovieAdded becomes movie-added.
 export function kebab(name: string): string {
   return name
@@ -121,7 +129,51 @@ export function common(app: string, body: Json): ArrMessage | undefined {
       ...optional('key', check ? `health:${check}` : undefined),
     };
   }
+  if (type === 'ApplicationUpdate') {
+    return {
+      event: 'application-update',
+      severity: 'info',
+      title: text(body.message) || `${app} was updated`,
+    };
+  }
   return undefined;
+}
+
+// A download the app could not import on its own.
+export function manualInteraction(body: Json, name: string): ArrMessage {
+  const info = obj(body.downloadInfo);
+  const reasons = list(body.downloadStatusMessages)
+    .map(obj)
+    .flatMap((entry) => {
+      const messages = list(entry.messages).map(text).filter(Boolean);
+      return messages.length ? messages : [text(entry.title)];
+    })
+    .filter(Boolean);
+  const shown = [...new Set(reasons)];
+  const more = shown.length > 5 ? [`and ${shown.length - 5} more`] : [];
+  return {
+    event: 'manual-interaction-required',
+    severity: 'warning',
+    title: `Needs a manual import: ${name || text(info.title) || 'unknown download'}`,
+    ...optional('body', [...shown.slice(0, 5), ...more].map((reason) => `- ${reason}`).join('\n')),
+    fields: fields(
+      ['Release', text(info.title)],
+      ['Quality', text(info.quality)],
+      ['Size', formatSize(info.size)],
+      ['Client', text(body.downloadClient)],
+    ),
+  };
+}
+
+// A deleted file; one replaced by an upgrade is routine.
+export function fileDeleted(body: Json, name: string, file: Json): ArrMessage {
+  const reason = text(body.deleteReason);
+  return {
+    event: kebab(text(body.eventType)),
+    severity: reason === 'upgrade' ? 'debug' : 'info',
+    title: `File deleted: ${name}`,
+    fields: fields(['Reason', reason], ['Quality', text(file.quality)], ['Size', formatSize(file.size)]),
+  };
 }
 
 // Any event without its own mapping, so nothing is lost.

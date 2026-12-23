@@ -35,10 +35,14 @@ describe('adapters API', () => {
       'boom',
       'demo',
       'health-check',
+      'plex',
       'prowlarr',
+      'proxmox',
       'radarr',
+      'sabnzbd',
       'sonarr',
       'standard',
+      'truenas',
     ]);
     expect(adapters.find((adapter) => adapter.id === 'demo')).toMatchObject({
       origin: 'file',

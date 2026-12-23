@@ -249,10 +249,14 @@ describe('adapter loader', () => {
     expect(rows).toEqual([
       { id: 'boom', status: 'samples-failing', error: expect.stringContaining('boom') },
       { id: 'health-check', status: 'ok', error: null },
+      { id: 'plex', status: 'ok', error: null },
       { id: 'prowlarr', status: 'ok', error: null },
+      { id: 'proxmox', status: 'ok', error: null },
       { id: 'radarr', status: 'ok', error: null },
+      { id: 'sabnzbd', status: 'ok', error: null },
       { id: 'sonarr', status: 'ok', error: null },
       { id: 'standard', status: 'ok', error: null },
+      { id: 'truenas', status: 'ok', error: null },
     ]);
   });
 

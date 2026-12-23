@@ -1,0 +1,8 @@
+{
+  "message": "Prowlarr updated from 3.0.2.5780 to 3.1.0.5799",
+  "previousVersion": "3.0.2.5780",
+  "newVersion": "3.1.0.5799",
+  "eventType": "ApplicationUpdate",
+  "instanceName": "Prowlarr",
+  "applicationUrl": ""
+}

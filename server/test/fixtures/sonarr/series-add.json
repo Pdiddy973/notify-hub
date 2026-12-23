@@ -1,0 +1,40 @@
+{
+  "series": {
+    "id": 689,
+    "title": "The Hunting Wives",
+    "titleSlug": "the-hunting-wives",
+    "path": "/data/TV-Shows/The Hunting Wives (2025) {imdb-tt31038430}",
+    "tvdbId": 440472,
+    "tvMazeId": 72427,
+    "tmdbId": 244447,
+    "imdbId": "tt31038430",
+    "type": "standard",
+    "year": 2025,
+    "genres": ["Drama", "Mystery", "Thriller"],
+    "images": [
+      {
+        "coverType": "banner",
+        "url": "/MediaCover/689/banner.jpg?lastWrite=639313249828584900",
+        "remoteUrl": "https://artworks.thetvdb.com/banners/v4/series/440472/banners/686fd10e1b0fd.jpg"
+      },
+      {
+        "coverType": "poster",
+        "url": "/MediaCover/689/poster.jpg?lastWrite=639313249828784898",
+        "remoteUrl": "https://artworks.thetvdb.com/banners/v4/series/440472/posters/686f48d2df275.jpg"
+      },
+      {
+        "coverType": "fanart",
+        "url": "/MediaCover/689/fanart.jpg?lastWrite=639313249829024895",
+        "remoteUrl": "https://artworks.thetvdb.com/banners/v4/series/440472/backgrounds/6882754793cc1.jpg"
+      }
+    ],
+    "tags": [],
+    "originalLanguage": {
+      "id": 1,
+      "name": "English"
+    }
+  },
+  "eventType": "SeriesAdd",
+  "instanceName": "Sonarr",
+  "applicationUrl": ""
+}

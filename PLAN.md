@@ -51,7 +51,7 @@ Everything is TypeScript on Node 22 LTS, shipped as a release tarball that runs 
 | Layer | Choice | Why |
 | --- | --- | --- |
 | Language | TypeScript, Node 22 | You already use Node; types protect the adapters |
-| HTTP server | Fastify | Fast, schema validation, multipart plugin for Plex |
+| HTTP server | Fastify | Fast, schema validation |
 | Discord | discord.js v14 | Standard bot library, slash commands ready later |
 | Database | SQLite via better-sqlite3 | One file, no extra service, plenty for this volume |
 | Query layer | Drizzle ORM with migrations | Typed queries, simple migration files |
@@ -146,7 +146,7 @@ An adapter is a small module that takes one raw request and returns zero or more
 | Prowlarr | Settings, Connect, Webhook | JSON | Health and application-update events; indexer status |
 | Uptime Kuma | Settings, Notifications, Webhook | JSON | Map up, down, pending, and maintenance statuses; show monitor name, URL, message, and ping |
 | Plex | Webhooks (you have Plex Pass) | Multipart form with a JSON `payload` field | Parse the form, handle play, stop, new library item; ignore the thumbnail upload |
-| SABnzbd | Notification script or Apprise | Depends on method | A short script POSTs JSON to the hub; map job complete and failed |
+| SABnzbd | Config, Notifications, Apprise with a `json://` URL | JSON (title, message, type) | Severity from the Apprise type; the event is named after the title |
 | Proxmox | Notification target of type webhook | Templated body you define | Provide a recommended body template to paste into Proxmox; map severity |
 | Health-check script | `curl` POST from the script | Fixed JSON contract | Built-in adapter plus a ready-made example script for VMs and anything without a built-in adapter (see below) |
 | Anything else | Any JSON POST | Any | Your own adapter file |
@@ -673,9 +673,10 @@ To publish a release later, publish it on GitHub's release page with a new versi
 
 - [ ] Uptime Kuma adapter, with a fixture captured from your install
 
-* [ ] Plex (multipart) with play, stop, and new-library events
-* [ ] Proxmox with a recommended body template
-* [ ] SABnzbd notification script
+* [x] Plex (multipart) with play, stop, and new-library events
+* [x] Proxmox with a recommended body template
+* [x] TrueNAS alerts
+* [x] SABnzbd through Apprise
 * [x] Health-check adapter with state tracking, the JSON contract, the README health-check section, and the notify-check.sh example script, plus a sample `curl` script
 
 - Done when: every service on your list sends through the hub.
@@ -761,7 +762,7 @@ Several facts should be confirmed before Phase 5, and most risks come from adapt
 - [x] Plex Pass: confirmed, so Plex webhooks are available.
 - [x] Where to run it: native LXC under systemd (decided).
 - [x] Senders: all on the LAN, and ingest is never exposed outside (decided).
-- [ ] Which SABnzbd version do you run, and does it offer Apprise or only notification scripts?
+- [x] SABnzbd: it offers Apprise, so no notification script is needed.
 - [ ] One Discord server or several? One guild is assumed.
 - [ ] Should any messages ping roles or users, and should that be a routing option?
 

@@ -1,0 +1,63 @@
+{
+  "movie": {
+    "id": 2199,
+    "title": "The Dog Stars",
+    "year": 2026,
+    "releaseDate": "2026-12-01",
+    "folderPath": "/data/Movies/The Dog Stars (2026) {imdb-tt21285562}",
+    "tmdbId": 1384216,
+    "imdbId": "tt21285562",
+    "overview": "After the world's population has been ravaged by a pandemic, a man lives a lonesome existence in a Colorado airplane hangar with his dog and a dour gunman he has befriended. When a mysterious transmission comes through on the radio while he’s flying his old Cessna, it sparks a hunt for the provenance of the sound.",
+    "genres": ["Action", "Thriller", "Science Fiction"],
+    "images": [
+      {
+        "coverType": "poster",
+        "url": "/MediaCover/2199/poster.jpg?h=7833ce7eb2f2f7b85b3e",
+        "remoteUrl": "https://image.tmdb.org/t/p/original/5O616X9vmRzQdB68PHzBewPittd.jpg"
+      },
+      {
+        "coverType": "fanart",
+        "url": "/MediaCover/2199/fanart.jpg?h=6d9835edc6cd498b252f",
+        "remoteUrl": "https://image.tmdb.org/t/p/original/3k7GzxOdLZkN3eZsuhLi2eRzkXO.jpg"
+      }
+    ],
+    "tags": [],
+    "originalLanguage": {
+      "id": 1,
+      "name": "English"
+    }
+  },
+  "movieFile": {
+    "id": 2814,
+    "relativePath": "The Dog Stars (2026) {imdb-tt21285562} - [MA][WEBDL-1080p][EAC3 Atmos 5.1][x264]-BYNDR.mkv",
+    "path": "/data/Movies/The Dog Stars (2026) {imdb-tt21285562}/The Dog Stars (2026) {imdb-tt21285562} - [MA][WEBDL-1080p][EAC3 Atmos 5.1][x264]-BYNDR.mkv",
+    "quality": "WEBDL-1080p",
+    "qualityVersion": 1,
+    "releaseGroup": "BYNDR",
+    "sceneName": "The.Dog.Stars.2026.1080p.MA.WEB-DL.DDP5.1.Atmos.H.264-BYNDR",
+    "indexerFlags": "0",
+    "size": 7612429739,
+    "dateAdded": "2026-10-27T04:57:00.0744545Z",
+    "languages": [
+      {
+        "id": 1,
+        "name": "English"
+      }
+    ],
+    "mediaInfo": {
+      "audioChannels": 5.1,
+      "audioCodec": "EAC3 Atmos",
+      "audioLanguages": ["eng"],
+      "height": 1080,
+      "width": 1920,
+      "subtitles": ["eng"],
+      "videoCodec": "x264",
+      "videoDynamicRange": "",
+      "videoDynamicRangeType": ""
+    }
+  },
+  "deleteReason": "upgrade",
+  "eventType": "MovieFileDelete",
+  "instanceName": "Radarr",
+  "applicationUrl": ""
+}

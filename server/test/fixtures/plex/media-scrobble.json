@@ -1,0 +1,98 @@
+{
+  "event": "media.scrobble",
+  "user": false,
+  "owner": true,
+  "Account": {
+    "id": 1000001,
+    "thumb": "https://plex.tv/users/0000000000000000/avatar?c=1",
+    "title": "viewer"
+  },
+  "Server": {
+    "title": "Plex",
+    "uuid": "0000000000000000000000000000000000000000"
+  },
+  "Player": {
+    "local": false,
+    "publicAddress": "203.0.113.10",
+    "title": "LG TV",
+    "uuid": "player-1"
+  },
+  "Metadata": {
+    "librarySectionType": "show",
+    "ratingKey": "25852",
+    "key": "/library/metadata/25852",
+    "parentRatingKey": "19734",
+    "grandparentRatingKey": "19733",
+    "guid": "plex://episode/6ae33fb4c53f5e48dd7dc762",
+    "parentGuid": "plex://season/67c8d25e993e24e2e33c7988",
+    "grandparentGuid": "plex://show/5d9c08cde9d5a1001f4dcbd4",
+    "grandparentSlug": "the-boulet-brothers-dragula",
+    "type": "episode",
+    "title": "The Boulet Brothers' Fairytales of Horror",
+    "titleSort": "Boulet Brothers' Fairytales of Horror",
+    "grandparentKey": "/library/metadata/19733",
+    "parentKey": "/library/metadata/19734",
+    "librarySectionTitle": "TV Shows",
+    "librarySectionID": 2,
+    "librarySectionKey": "/library/sections/2",
+    "grandparentTitle": "The Boulet Brothers' Dragula",
+    "parentTitle": "Season 7",
+    "originalTitle": "Episode #7.9",
+    "contentRating": "TV-MA",
+    "summary": "Twisted fairy tales decide who reaches the finale.",
+    "index": 9,
+    "parentIndex": 7,
+    "viewCount": 1,
+    "lastViewedAt": 1797991059,
+    "year": 2026,
+    "thumb": "/library/metadata/25852/thumb/1797926713",
+    "art": "/library/metadata/19733/art/1797764121",
+    "parentThumb": "/library/metadata/19734/thumb/1795170515",
+    "grandparentThumb": "/library/metadata/19733/thumb/1797764121",
+    "grandparentArt": "/library/metadata/19733/art/1797764121",
+    "duration": 2820000,
+    "originallyAvailableAt": "2026-12-22",
+    "addedAt": 1797916867,
+    "updatedAt": 1797926713,
+    "chapterSource": "media",
+    "loudnessAnalysisVersion": "0.02",
+    "Image": [
+      {
+        "alt": "The Boulet Brothers' Fairytales of Horror",
+        "type": "coverPoster",
+        "url": "/library/metadata/19733/thumb/1797764121"
+      },
+      {
+        "alt": "The Boulet Brothers' Fairytales of Horror",
+        "type": "snapshot",
+        "url": "/library/metadata/25852/thumb/1797926713"
+      },
+      {
+        "alt": "The Boulet Brothers' Fairytales of Horror",
+        "type": "background",
+        "url": "/library/metadata/19733/art/1797764121"
+      },
+      {
+        "alt": "The Boulet Brothers' Fairytales of Horror",
+        "type": "clearLogo",
+        "url": "/library/metadata/19733/clearLogo/1797764121"
+      },
+      {
+        "alt": "The Boulet Brothers' Fairytales of Horror",
+        "type": "backgroundSquare",
+        "url": "/library/metadata/19733/squareArt/1797764121"
+      }
+    ],
+    "Guid": [
+      {
+        "id": "imdb://tt49985199"
+      },
+      {
+        "id": "tmdb://8029476"
+      },
+      {
+        "id": "tvdb://11987176"
+      }
+    ]
+  }
+}

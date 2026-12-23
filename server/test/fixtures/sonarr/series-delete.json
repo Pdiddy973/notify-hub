@@ -1,0 +1,46 @@
+{
+  "series": {
+    "id": 126,
+    "title": "KIBA",
+    "titleSlug": "kiba",
+    "path": "/data/Anime/KIBA (2006) {imdb-tt0928095}",
+    "tvdbId": 79483,
+    "tvMazeId": 21253,
+    "tmdbId": 31739,
+    "imdbId": "tt0928095",
+    "type": "anime",
+    "year": 2006,
+    "genres": ["Adventure", "Animation", "Fantasy"],
+    "images": [
+      {
+        "coverType": "banner",
+        "url": "/MediaCover/126/banner.jpg?lastWrite=639262182291468402",
+        "remoteUrl": "https://artworks.thetvdb.com/banners/graphical/79483-g.jpg"
+      },
+      {
+        "coverType": "poster",
+        "url": "/MediaCover/126/poster.jpg?lastWrite=639262182292268392",
+        "remoteUrl": "https://artworks.thetvdb.com/banners/posters/79483-1.jpg"
+      },
+      {
+        "coverType": "fanart",
+        "url": "/MediaCover/126/fanart.jpg?lastWrite=639262182293228379",
+        "remoteUrl": "https://artworks.thetvdb.com/banners/fanart/original/79483-1.jpg"
+      },
+      {
+        "coverType": "clearlogo",
+        "url": "/MediaCover/126/clearlogo.png?lastWrite=639262182293988369",
+        "remoteUrl": "https://artworks.thetvdb.com/banners/v4/series/79483/clearlogo/611e7814ccdda.png"
+      }
+    ],
+    "tags": [],
+    "originalLanguage": {
+      "id": 8,
+      "name": "Japanese"
+    }
+  },
+  "deletedFiles": true,
+  "eventType": "SeriesDelete",
+  "instanceName": "Sonarr",
+  "applicationUrl": ""
+}

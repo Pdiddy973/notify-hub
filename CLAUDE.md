@@ -24,7 +24,7 @@ TypeScript on Node 22 LTS: Fastify, discord.js v14, SQLite via better-sqlite3, D
 ```text
 docs/                screenshots only
 what-was-done/       work log, one file per day (YYYY-MM-DD.md)
-scripts/             create-lxc.sh, install.sh, launcher.sh, test-launcher.sh, notify-check.sh, test-notify-check.sh
+scripts/             create-lxc.sh, install.sh, launcher.sh, test-launcher.sh, notify-check.sh, test-notify-check.sh, export-log.sh
 adapters/            _template.js, copied to the data folder on first run
 examples/            Caddyfile for running Caddy in front of the hub
 .github/workflows/   ci.yml, release.yml
@@ -80,7 +80,6 @@ The hub holds the bot token, source tokens, and the admin login, so every change
 **Open items, by phase**
 
 - Phase 4: adapters run in worker threads with time limits and no access to the database or secrets; network use only with an approved `fetch` permission.
-- Phase 5: redact multipart bodies (Plex) before storage.
 - Phase 6 web UI: consider the `__Host-` cookie prefix; send HSTS only where the certificate is publicly trusted, never with the LAN self-signed one; make the redaction list configurable; exports leave secrets out.
 - Phase 6 service: test further systemd hardening on the LXC (PrivateDevices, ProtectKernelTunables, ProtectKernelModules, ProtectControlGroups, RestrictNamespaces, an empty CapabilityBoundingSet).
 

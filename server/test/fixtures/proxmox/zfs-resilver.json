@@ -1,0 +1,9 @@
+{
+  "title": "ZFS resilver_finish event for AppStorage on pve",
+  "message": "ZFS has finished a resilver:\n\n   eid: 17\n class: resilver_finish\n  host: pve\n  time: 2026-11-26 10:21:36-0500\n  pool: AppStorage\n state: ONLINE\n  scan: resilvered 178G in 00:02:43 with 0 errors on Thu Nov 26 10:21:36 2026\nconfig:\n\n\tNAME                                               STATE     READ WRITE CKSUM\n\tAppStorage                                         ONLINE       0     0     0\n\t  mirror-0                                         ONLINE       0     0     0\n\t    nvme-INTEL_SSDPED1D280GA_SERIAL1  ONLINE       0     0     0\n\t    nvme-INTEL_SSDPED1D280GA_SERIAL2    ONLINE       0     0     0\n\nerrors: No known data errors\n",
+  "severity": "unknown",
+  "fields": {
+    "hostname": "pve",
+    "type": "system-mail"
+  }
+}

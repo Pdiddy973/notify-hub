@@ -6,6 +6,7 @@ import {
   randomBytes,
   timingSafeEqual,
 } from 'node:crypto';
+import { formatMultipart, isMultipart, parseMultipart } from '../ingest/multipart.js';
 
 // Compares tokens in constant time; hashing first gives both sides the same length.
 export function tokensMatch(given: string, expected: string): boolean {
@@ -67,6 +68,8 @@ export function createSecretBox(appSecret: string): SecretBox {
 }
 
 export const REDACTED = '[redacted]';
+export const FILE_REMOVED = '[file not stored]';
+export const UNREADABLE_MULTIPART = '[multipart body not stored: it could not be read]';
 
 // A header or field is masked before storage when its name contains one of these words,
 // compared without case, dashes, underscores, or dots: refresh_token and x-api-key both match.
@@ -86,7 +89,8 @@ export interface Redactor {
   // True when a field with this name is masked.
   isSecret(name: string): boolean;
   headers(headers: Record<string, string>): Record<string, string>;
-  // Masks matching fields in JSON and form bodies; other bodies are returned unchanged.
+  // Masks matching fields in JSON, form, and multipart bodies, and drops uploaded files. A
+  // multipart body that cannot be read is not kept; other bodies are returned unchanged.
   body(raw: string, contentType: string): string;
 }
 
@@ -108,6 +112,17 @@ export function createRedactor(terms: string[] = defaultRedactTerms): Redactor {
     return value;
   };
 
+  // A form value; one that holds a JSON object or list is masked inside.
+  const redactField = (name: string, value: string): string => {
+    if (isSecret(name)) return REDACTED;
+    if (!/^\s*[{[]/.test(value)) return value;
+    try {
+      return JSON.stringify(redactValue(JSON.parse(value)));
+    } catch {
+      return value;
+    }
+  };
+
   return {
     isSecret,
     headers(headers) {
@@ -116,6 +131,19 @@ export function createRedactor(terms: string[] = defaultRedactTerms): Redactor {
       );
     },
     body(raw, contentType) {
+      if (isMultipart(contentType)) {
+        const parts = parseMultipart(raw, contentType);
+        if (!parts) return UNREADABLE_MULTIPART;
+        return formatMultipart(
+          parts.map((part) => ({
+            ...part,
+            content: part.filename === undefined ? redactField(part.name, part.content) : FILE_REMOVED,
+          })),
+          contentType,
+        );
+      }
+      // Other multipart kinds are not read, and may hold files and secrets.
+      if (/^\s*multipart\//i.test(contentType)) return UNREADABLE_MULTIPART;
       const type = contentType.split(';')[0]?.trim().toLowerCase() ?? '';
       const json = type === 'application/json' || type.endsWith('+json');
       const form = type === 'application/x-www-form-urlencoded';
@@ -128,11 +156,10 @@ export function createRedactor(terms: string[] = defaultRedactTerms): Redactor {
         }
       }
       if (form) {
-        const params = new URLSearchParams(raw);
-        const secret = [...new Set(params.keys())].filter(isSecret);
-        if (secret.length === 0) return raw;
-        for (const key of secret) params.set(key, REDACTED);
-        return params.toString();
+        const params = [...new URLSearchParams(raw)];
+        const masked = params.map(([key, value]): [string, string] => [key, redactField(key, value)]);
+        if (masked.every(([, value], index) => value === params[index]![1])) return raw;
+        return new URLSearchParams(masked).toString();
       }
       return raw;
     },
