@@ -674,8 +674,9 @@ To publish a release later, publish it on GitHub's release page with a new versi
 - [ ] Uptime Kuma adapter, with a fixture captured from your install
 
 * [x] Plex (multipart) with play, stop, and new-library events
-* [ ] Proxmox with a recommended body template
-* [x] SABnzbd through Apprise (no real failure captured yet)
+* [x] Proxmox with a recommended body template
+* [x] TrueNAS alerts
+* [x] SABnzbd through Apprise
 * [x] Health-check adapter with state tracking, the JSON contract, the README health-check section, and the notify-check.sh example script, plus a sample `curl` script
 
 - Done when: every service on your list sends through the hub.

@@ -152,8 +152,10 @@ An adapter turns one service's request into standard messages. Each adapter is a
 | Sonarr | Settings, Connect, Webhook | Grab, import, upgrade, rename, health, test, and the rest under their own name |
 | Radarr | Settings, Connect, Webhook | Grab, import, upgrade, movie-added, rename, health, test |
 | Prowlarr | Settings, Notifications, Webhook | Grab, health, test |
-| Plex | Settings, Webhooks (needs Plex Pass) | Play, pause, resume, stop, watched, library-new, on deck, new device |
-| SABnzbd | Config, Notifications, Apprise, with the webhook URL's `http://` changed to `json://` | `download-completed`, `queue-finished`, and the rest under their title |
+| Plex | Settings, Webhooks (needs Plex Pass) | Play, pause, resume, stop, watched, library-new, on deck, new device, rating, database backup |
+| SABnzbd | Config, Notifications, Apprise, with the webhook URL's `http://` changed to `json://` | `download-completed`, `download-failed`, `queue-finished`, and the rest under their title |
+| Proxmox | Datacenter, Notifications, Webhook, with the body from the source page | `backup`, `system-mail`, `mail-returned` |
+| TrueNAS | Alert settings, an alert service of type Slack | `alert`, `alert-cleared`, `test` |
 | Health check | The script below, on each machine | `health-check`, posted only when a check's status changes |
 | Standard message | Any script or service that can send JSON | Whatever you send, in the format below |
 
@@ -414,6 +416,20 @@ The hub backs up its database on a schedule and updates itself from this reposit
 ## Troubleshooting
 
 <details>
+<summary>Export the message log</summary>
+
+Run this as root inside the LXC. It only reads the database, and works while the hub runs:
+
+```bash
+bash /opt/notify-hub/current/scripts/export-log.sh        # every message
+bash /opt/notify-hub/current/scripts/export-log.sh plex   # one source, by its id
+```
+
+The file lands in `/root` with one message per line as JSON: headers, raw payload, result, and deliveries. Secrets are already masked, but payloads can hold names and addresses, so check the file before sharing it. Set `OUT` to choose another file; it must not exist yet.
+
+</details>
+
+<details>
 <summary>The web UI stops loading</summary>
 
 Run these inside the LXC before restarting anything:
@@ -556,7 +572,7 @@ The admin API under `/api` serves the web UI and needs a login. Its routes are i
 Planned next, with full designs in [PLAN.md](PLAN.md) and [TODO.md](TODO.md):
 
 - Self-checks with alerts
-- Adapters for Proxmox and Uptime Kuma
+- An adapter for Uptime Kuma
 - A formatting editor
 
 ## License
