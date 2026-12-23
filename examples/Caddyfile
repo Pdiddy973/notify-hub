@@ -1,0 +1,35 @@
+# Caddy in front of the Notify Hub web UI, for HTTPS on a name of your own with a
+# certificate your browsers trust.
+#
+# Replace hub.example.com with your name for the hub, and 192.168.1.20 with the hub's
+# address (127.0.0.1 when Caddy runs in the hub's own LXC).
+#
+# Caddy sends the UI to the hub's plain HTTP port. It adds X-Forwarded-For, so the hub
+# serves those requests itself instead of redirecting them to its own HTTPS port.
+#
+# In the hub's Settings:
+# - Trusted proxies: add Caddy's address (127.0.0.1 when it runs in the hub's LXC). The
+#   hub then uses the client address, HTTPS, and host name Caddy forwards: failed logins
+#   block only that client, and the session cookie is marked Secure. Without it, the hub
+#   sees every request as plain HTTP from Caddy, and five failed logins through Caddy
+#   lock everyone out for a while.
+# - Webhook address: http://192.168.1.20:8080, so the Sources page shows webhook URLs on
+#   the hub's address rather than Caddy's.
+
+hub.example.com {
+	# LAN only: Caddy signs the certificate with its own authority. Run `caddy trust` on
+	# the Caddy machine, and on every other device install Caddy's root certificate
+	# (root.crt in Caddy's data folder, under pki/authorities/local) once.
+	#
+	# Public domain: delete this line, and Caddy gets a certificate from Let's Encrypt.
+	# That needs ports 80 and 443 open to the internet, or a DNS challenge plugin.
+	tls internal
+
+	# Webhooks go straight to http://192.168.1.20:8080, since most services refuse a
+	# certificate they do not know. With Caddy in Trusted proxies, these two lines can go,
+	# for services that trust Caddy's certificate.
+	@hooks path /hook/*
+	respond @hooks 404
+
+	reverse_proxy 192.168.1.20:8080
+}

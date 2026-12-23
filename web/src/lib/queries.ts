@@ -133,6 +133,13 @@ export function useDashboard() {
   });
 }
 
+// This browser's address for the hub. While the page is on HTTPS, webhooks go to the hub's
+// plain HTTP port on the same host, since most senders refuse a self-signed certificate.
+export function defaultHookBase(webhookPort: number | null | undefined): string {
+  const { protocol, hostname, origin } = window.location;
+  return webhookPort && protocol === 'https:' ? `http://${hostname}:${webhookPort}` : origin;
+}
+
 // Start of webhook URLs: the address set in Settings, or this browser's address.
 // ready is false until the setting has loaded, so a URL is never built from the wrong start.
 export function useHookBase(): { base: string; fromSettings: boolean; ready: boolean } {
@@ -141,7 +148,7 @@ export function useHookBase(): { base: string; fromSettings: boolean; ready: boo
   const ready = settings.isSuccess;
   return saved
     ? { base: saved, fromSettings: true, ready }
-    : { base: window.location.origin, fromSettings: false, ready };
+    : { base: defaultHookBase(settings.data?.webhookPort), fromSettings: false, ready };
 }
 
 // Channel id to name, for showing rule targets and settings.

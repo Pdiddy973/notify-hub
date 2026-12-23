@@ -11,7 +11,7 @@ import { Link, Navigate } from 'react-router';
 import { PageSpinner, useRefreshSession } from '../components/Layout';
 import { Button, Card, ErrorBox, SelectField, Spinner, TextField } from '../components/ui';
 import { api, ApiRequestError } from '../lib/api';
-import { keys, useChannels, useDiscordStatus, useSession } from '../lib/queries';
+import { keys, useChannels, useDiscordStatus, useHookBase, useSession } from '../lib/queries';
 
 // View Channels, Send Messages, and Embed Links.
 const BOT_PERMISSIONS = 1024 + 2048 + 16384;
@@ -227,6 +227,7 @@ function ChannelStep({ onBack }: { onBack: () => void }) {
   const status = useDiscordStatus({ refetchInterval: 3000 });
   const waiting = !status.data?.connected;
   const channels = useChannels({ pollUntilFound: true });
+  const hookBase = useHookBase();
   const [channelId, setChannelId] = useState('');
   const finish = useMutation({
     // Keeps the token-bearing response out of the mutation cache.
@@ -245,7 +246,8 @@ function ChannelStep({ onBack }: { onBack: () => void }) {
   const selected = channelId || list[0]?.id || '';
 
   if (finish.data) {
-    const url = `${window.location.origin}${finish.data.hookPath}`;
+    // Waits for the settings, which say whether webhooks use another port than this page.
+    const url = hookBase.ready ? `${hookBase.base}${finish.data.hookPath}` : undefined;
     return (
       <div className="space-y-4 text-sm">
         <p>
@@ -253,7 +255,7 @@ function ChannelStep({ onBack }: { onBack: () => void }) {
         </p>
         <div className="space-y-1">
           <div className="text-xs text-muted">Its webhook URL</div>
-          <code className="block rounded bg-page p-2 text-xs break-all">{url}</code>
+          {url ? <code className="block rounded bg-page p-2 text-xs break-all">{url}</code> : <Spinner />}
         </div>
         <Link to="/log" className="inline-block rounded bg-accent px-4 py-2 font-medium text-white">
           Open the live log

@@ -53,7 +53,7 @@ install_packages() {
   log "Installing system packages"
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -qq
-  apt-get install -y -qq curl jq ca-certificates gnupg unattended-upgrades >/dev/null
+  apt-get install -y -qq curl jq ca-certificates openssl gnupg unattended-upgrades >/dev/null
   cat >/etc/apt/apt.conf.d/20auto-upgrades <<'EOF'
 APT::Periodic::Update-Package-Lists "1";
 APT::Periodic::Unattended-Upgrade "1";
@@ -137,6 +137,7 @@ write_env_file() {
   cat >"$ENV_FILE" <<EOF
 APP_SECRET=$(od -An -tx1 -N32 /dev/urandom | tr -d ' \n')
 PORT=8080
+HTTPS_PORT=8443
 UI_PORT=8081
 DATA_DIR=$DATA_DIR
 LOG_LEVEL=info
@@ -175,13 +176,22 @@ EOF
 }
 
 wait_for_health() {
-  local port ip
+  local port https_port ip
   port="$(sed -n 's/^PORT=//p' "$ENV_FILE")"
   port="${port:-8080}"
+  https_port="$(sed -n 's/^HTTPS_PORT=//p' "$ENV_FILE")"
+  https_port="${https_port:-8443}"
   for _ in $(seq 1 30); do
     if curl -fsS "http://127.0.0.1:$port/health" >/dev/null 2>&1; then
       ip="$(hostname -I | awk '{print $1}')"
-      log "Notify Hub $TAG is running at http://$ip:$port"
+      # The certificate is self-signed, so -k: this checks only that HTTPS answers.
+      if [[ "$https_port" != "0" ]] && curl -kfsS "https://127.0.0.1:$https_port/health" >/dev/null 2>&1; then
+        log "Notify Hub $TAG is running at https://$ip:$https_port"
+        log "The browser warns once about the self-signed certificate; accept it to continue."
+        log "Webhooks use http://$ip:$port"
+      else
+        log "Notify Hub $TAG is running at http://$ip:$port"
+      fi
       show_setup_code
       return
     fi

@@ -23,10 +23,10 @@ export function openMessageStream(
 ) {
   reply.hijack();
   const out = reply.raw;
+  // No Connection header: HTTP/2 does not allow one, and HTTP/1.1 keeps the connection open anyway.
   out.writeHead(200, {
     'content-type': 'text/event-stream; charset=utf-8',
     'cache-control': 'no-cache, no-transform',
-    connection: 'keep-alive',
     'x-accel-buffering': 'no',
   });
   out.write(': connected\n\n');

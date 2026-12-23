@@ -91,4 +91,4 @@ pct exec "$ctid" -- bash /root/notify-hub-install.sh || status=$?
 pct exec "$ctid" -- rm -f /root/notify-hub-install.sh
 [[ $status -eq 0 ]] || die "install.sh failed inside container $ctid (exit $status)"
 
-log "Done. Container $ctid is serving Notify Hub at http://$ip:8080"
+log "Done. Container $ctid is serving Notify Hub at https://$ip:8443 (webhooks: http://$ip:8080)"

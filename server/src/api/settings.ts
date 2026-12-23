@@ -7,46 +7,69 @@ import {
   type SettingsInfo,
 } from '@notify-hub/shared';
 import type { FastifyInstance } from 'fastify';
+import { isIP } from 'node:net';
 import type { SettingsStore } from '../core/settings.js';
 import { settingKeys, type Database } from '../db/index.js';
+import { rangeProblem } from '../ingest/guard.js';
 import { hashPassword, verifyPassword } from '../security/password.js';
-import type { Auth, LoginLimiter } from './auth.js';
+import type { Auth, LoginGuard } from './auth.js';
 import { ApiProblem, fieldProblem, parseWith } from './errors.js';
 
 export interface SettingsRouteDeps {
   db: Database;
   settings: SettingsStore;
   auth: Auth;
-  limiter: LoginLimiter;
+  limiter: LoginGuard;
   version: string;
   activeBodyLimitBytes: number;
+  webhookPort: number | null;
+}
+
+// Narrowest prefixes a trusted proxy range may have: a wider range would trust every
+// sender in it to name its own client address.
+const PROXY_PREFIX_MIN = { 4: 24, 6: 64 } as const;
+
+// Explains why a valid range is too wide to trust, or returns null.
+function proxyRangeProblem(range: string): string | null {
+  const [address = '', prefix] = range.split('/');
+  if (prefix === undefined) return null;
+  const family = isIP(address) === 4 ? 4 : 6;
+  return Number(prefix) < PROXY_PREFIX_MIN[family]
+    ? `${range} is too wide; list each proxy's address, or a range of at most /${PROXY_PREFIX_MIN[family]}`
+    : null;
 }
 
 export function registerSettingsRoutes(api: FastifyInstance, deps: SettingsRouteDeps) {
-  const { db, settings, auth, limiter, version, activeBodyLimitBytes } = deps;
+  const { db, settings, auth, limiter, version, activeBodyLimitBytes, webhookPort } = deps;
 
   const info = (): SettingsInfo => ({
     ...settings.hub(),
     version,
     activeBodyLimitKb: Math.round(activeBodyLimitBytes / 1024),
+    webhookPort,
   });
 
   api.get('/settings', async (): Promise<SettingsInfo> => info());
 
   api.put('/settings', async (request): Promise<SettingsInfo> => {
-    settings.updateHub(parseWith(updateHubSettingsSchema, request.body));
+    const changes = parseWith(updateHubSettingsSchema, request.body);
+    changes.trustedProxies?.forEach((range, index) => {
+      const problem = rangeProblem(range) ?? proxyRangeProblem(range);
+      if (problem) throw fieldProblem(`trustedProxies.${index}`, problem);
+    });
+    settings.updateHub(changes);
     return info();
   });
 
   // Asks for the current password, then ends every other session.
   api.put('/settings/password', async (request, reply) => {
-    if (limiter.blocked(request.ip)) {
+    if (limiter.blocked(request)) {
       throw new ApiProblem(429, 'Too many wrong passwords; wait a few minutes and try again');
     }
     const { currentPassword, newPassword } = parseWith(changePasswordSchema, request.body);
     const hash = db.getSetting(settingKeys.adminPasswordHash);
     if (!hash || !(await verifyPassword(hash, currentPassword))) {
-      limiter.fail(request.ip);
+      limiter.fail(request);
       throw fieldProblem('currentPassword', 'That is not the current password');
     }
     db.setSetting(settingKeys.adminPasswordHash, await hashPassword(newPassword));

@@ -26,6 +26,7 @@ docs/                screenshots only
 what-was-done/       work log, one file per day (YYYY-MM-DD.md)
 scripts/             create-lxc.sh, install.sh, setup-tunnel.sh, launcher.sh, test-launcher.sh, notify-check.sh
 adapters/            _template.js, copied to the data folder on first run
+examples/            Caddyfile for running Caddy in front of the hub
 .github/workflows/   ci.yml, release.yml
 .github/assets/      logo, README banner, social preview
 server/src/          index.ts, config/, db/, ingest/, adapters/, core/, queue/, discord/, api/, security/
@@ -69,6 +70,7 @@ The hub holds the bot token, source tokens, and the admin login, so every change
 - Never log request bodies, headers, or full webhook URLs; logged URLs go through `maskHookToken`. Read every new log line and error message for secrets.
 - Ingest checks the token before reading the body; a rejected request gets the shared 404 and only a discarded-log row. Every stored payload goes through the redactor, and a new body format (such as multipart) needs redaction before it is stored.
 - Changes from the browser rely on SameSite=Strict cookies plus the same-origin check in the admin API; do not loosen either, and do not add CORS headers.
+- Forwarded headers (`X-Forwarded-For`, `-Proto`, `-Host`) are believed only from the admin's Trusted proxies, one hop deep, through Fastify's `trustProxy`; read the client through `request.ip`, `request.protocol`, and `request.host`, never from the headers directly.
 - UI: no `dangerouslySetInnerHTML`; links only to http(s) URLs with `rel="noreferrer"`; keep the Content-Security-Policy in `server.ts` strict.
 - Queries go through Drizzle parameters; escape `%`, `_`, and `\` in LIKE patterns.
 - Outbound requests go only to fixed hosts (Discord, GitHub releases) or hosts an adapter's approved permissions allow.
@@ -78,7 +80,7 @@ The hub holds the bot token, source tokens, and the admin login, so every change
 
 - Phase 4: adapters run in worker threads with time limits and no access to the database or secrets; network use only with an approved `fetch` permission.
 - Phase 5: redact multipart bodies (Plex) before storage.
-- Phase 6 tunnel: trust proxy headers only from 127.0.0.1 so `request.ip` and `request.protocol` are right; key the login limiter on the real client address; mark cookies Secure (consider the `__Host-` prefix) and send HSTS over HTTPS; verify the Cloudflare Access token on every tunneled request; make the redaction list configurable; exports leave secrets out.
+- Phase 6 tunnel: consider the `__Host-` cookie prefix; send HSTS only where the certificate is publicly trusted, never with the LAN self-signed one; verify the Cloudflare Access token on every tunneled request; make the redaction list configurable; exports leave secrets out.
 - Phase 6 service: test further systemd hardening on the LXC (PrivateDevices, ProtectKernelTunables, ProtectKernelModules, ProtectControlGroups, RestrictNamespaces, an empty CapabilityBoundingSet).
 
 **Backups and updates (done in Phase 8)**
@@ -88,7 +90,7 @@ The hub holds the bot token, source tokens, and the admin login, so every change
 
 **Accepted for now**
 
-- On the LAN the UI is plain HTTP, so the password and session cookie cross the network unencrypted; remote access goes through the tunnel's HTTPS.
+- On the LAN the UI is HTTPS with a self-signed certificate (the session cookie is Secure there); webhooks stay plain HTTP, so source tokens cross the LAN unencrypted. With `HTTPS_PORT=0`, or when the certificate cannot be made, the UI falls back to plain HTTP.
 - Whether a source id exists can be guessed from response timing; ids are names, not secrets.
 - Encrypted values are not bound to the setting they belong to, which matters only to someone who can already write to the database.
 - A downloaded backup holds the admin password hash and the encrypted secrets; only a logged-in admin can download one.
