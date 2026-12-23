@@ -49,7 +49,7 @@ export function MessageDetail({ id, onClose }: { id: number; onClose: () => void
   // Failed deliveries are queued again; unsent messages are routed again with the current rules.
   const canResend =
     hasFailed ||
-    ((status === 'unrouted' || status === 'muted' || status === 'dropped') &&
+    ((status === 'unrouted' || status === 'muted' || status === 'dropped' || status === 'unchanged') &&
       Boolean(query.data?.normalized?.length));
 
   return (
@@ -115,6 +115,11 @@ export function MessageDetail({ id, onClose }: { id: number; onClose: () => void
           {query.data.status === 'unrouted' && <ErrorBox>No route matched, so nothing was sent.</ErrorBox>}
           {query.data.status === 'muted' && (
             <p className="text-sm text-warn">A mute kept this message from being posted.</p>
+          )}
+          {query.data.status === 'unchanged' && (
+            <p className="text-sm text-muted">
+              The status is the same as in the last posted message, so it was not posted again.
+            </p>
           )}
           {(canResend || resend.data || resend.error) && (
             <div className="flex flex-wrap items-center gap-2">

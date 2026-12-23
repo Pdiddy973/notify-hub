@@ -71,6 +71,11 @@ export default {
   // Setup steps shown on the source page, as plain text.
   help: 'Add the webhook URL from this page in My Service, under its notification settings.',
 
+  // For services that report a status: true or false offers "Only post when the status
+  // changes" on the source page, on or off by default. The hub compares the severity of
+  // messages with the same key, so normalize must return a key, such as host plus check.
+  // onlyChanges: true,
+
   // Network access, each entry approved on the Adapters page: fetch:<host> lets normalize
   // call fetch for that host only. Without an approved permission there is no fetch.
   permissions: [],

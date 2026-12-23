@@ -315,6 +315,7 @@ export function createHub(deps: HubDeps): Hub {
       const removed = db.pruneDiscarded(before, maxRows);
       if (removed > 0) app.log.info({ removed }, 'Pruned the discarded log');
       db.pruneMutes(now);
+      db.pruneStates(new Date(Date.now() - settings.hub().messageRetentionDays * DAY_MS).toISOString());
       db.pruneAddressBlocks(now);
     } catch (err) {
       app.log.error({ err }, 'Pruning failed');

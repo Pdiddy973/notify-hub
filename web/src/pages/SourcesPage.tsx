@@ -1,6 +1,13 @@
-import type { CreateSourceRequest, SourceDetail, SourceSummary, SourceUrl } from '@notify-hub/shared';
+import type {
+  CreateSourceRequest,
+  SourceDetail,
+  SourceSummary,
+  SourceUrl,
+  UpdateSourceRequest,
+} from '@notify-hub/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
+import checkScript from '../../../scripts/notify-check.sh?raw';
 import { Link, useSearchParams } from 'react-router';
 import { MuteControl } from '../components/MuteControl';
 import {
@@ -268,13 +275,61 @@ function WebhookUrl({ source }: { source: SourceDetail }) {
   );
 }
 
+const SCRIPT_URL = 'http://hub.local:8080/hook/health-vms/YOUR_TOKEN';
+
+// The health-check script with this source's URL filled in; the token is only in the copy.
+function CheckScript({ source }: { source: SourceDetail }) {
+  const { base, ready } = useHookBase();
+  const [copied, setCopied] = useState(false);
+  const withUrl = (url: string) => checkScript.replace(SCRIPT_URL, () => url);
+  const copy = useMutation({
+    // Keeps the token-bearing response out of the mutation cache.
+    gcTime: 0,
+    mutationFn: async () => {
+      const { hookPath } = await api<SourceUrl>(`/sources/${encodeURIComponent(source.id)}/url`, {
+        method: 'POST',
+      });
+      if (!(await copyText(withUrl(`${base}${hookPath}`)))) {
+        throw new Error('Copying is blocked here; copy the script and the webhook URL by hand');
+      }
+    },
+    onSuccess: () => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    },
+  });
+  return (
+    <div className="space-y-2">
+      <div className="text-xs font-semibold tracking-wide text-muted uppercase">Script</div>
+      <Button onClick={() => copy.mutate()} disabled={copy.isPending || !ready}>
+        {copied ? 'Copied' : 'Copy script with URL'}
+      </Button>
+      {copy.error && <ErrorBox>{errorMessage(copy.error)}</ErrorBox>}
+      <details className="text-sm">
+        <summary className="cursor-pointer text-accent">Show the script</summary>
+        <pre className="mt-2 max-h-96 overflow-auto rounded bg-page p-2 text-xs text-muted">
+          {withUrl(`${base}/hook/${source.id}/••••••••`)}
+        </pre>
+      </details>
+    </div>
+  );
+}
+
+const reminders = [
+  [0, 'Never'],
+  [60, 'Every hour'],
+  [6 * 60, 'Every 6 hours'],
+  [12 * 60, 'Every 12 hours'],
+  [24 * 60, 'Every day'],
+] as const;
+
 function SourcePanel({ id, onClose, onDeleted }: { id: string; onClose: () => void; onDeleted: () => void }) {
   const source = useSource(id);
   const invalidate = useInvalidateSources();
   const [name, setName] = useState<string>();
 
   const update = useMutation({
-    mutationFn: (body: { name?: string; enabled?: boolean }) =>
+    mutationFn: (body: UpdateSourceRequest) =>
       api<SourceDetail>(`/sources/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
     onSuccess: () => {
       setName(undefined);
@@ -376,6 +431,36 @@ function SourcePanel({ id, onClose, onDeleted }: { id: string; onClose: () => vo
         </p>
       </div>
 
+      {data.onlyChanges !== undefined && (
+        <div className="space-y-2">
+          <div className="text-xs font-semibold tracking-wide text-muted uppercase">Repeats</div>
+          <Toggle
+            label="Only post when the status changes"
+            checked={data.onlyChanges}
+            disabled={update.isPending}
+            onChange={(onlyChanges) => update.mutate({ onlyChanges })}
+            hint="Compares messages with the same key, such as one check on one host. Repeats stay in the log as unchanged."
+          />
+          {data.onlyChanges && (
+            <SelectField
+              label="Repeat a lasting warning or error"
+              value={data.remindMinutes ?? 0}
+              disabled={update.isPending}
+              onChange={(e) => update.mutate({ remindMinutes: Number(e.target.value) })}
+            >
+              {!reminders.some(([minutes]) => minutes === (data.remindMinutes ?? 0)) && (
+                <option value={data.remindMinutes}>Every {data.remindMinutes} minutes</option>
+              )}
+              {reminders.map(([minutes, label]) => (
+                <option key={minutes} value={minutes}>
+                  {label}
+                </option>
+              ))}
+            </SelectField>
+          )}
+        </div>
+      )}
+
       <WebhookUrl key={data.previousTokenValidUntil ?? 'current'} source={data} />
 
       <div className="space-y-2">
@@ -422,6 +507,7 @@ function SourcePanel({ id, onClose, onDeleted }: { id: string; onClose: () => vo
         <p className="text-sm whitespace-pre-wrap">
           {data.help ?? 'Paste the webhook URL into the service as a webhook or notification target.'}
         </p>
+        {data.type === 'health-check' && <CheckScript source={data} />}
         <p className="text-xs text-muted">
           Messages go where the{' '}
           <Link to="/routing" className="text-accent hover:underline">

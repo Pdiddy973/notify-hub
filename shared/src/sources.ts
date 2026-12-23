@@ -18,6 +18,13 @@ export const sourceParamsSchema = z.object({ id: z.string().min(1).max(64) });
 
 export const sourceNameSchema = z.string().trim().min(1, 'Enter a name').max(100);
 
+// Up to a week; 0 never repeats.
+export const remindMinutesSchema = z
+  .number()
+  .int()
+  .min(0)
+  .max(7 * 24 * 60);
+
 export const createSourceSchema = z.object({
   id: sourceIdSchema,
   name: sourceNameSchema,
@@ -28,6 +35,8 @@ export type CreateSourceRequest = z.infer<typeof createSourceSchema>;
 export const updateSourceSchema = z.object({
   name: sourceNameSchema.optional(),
   enabled: z.boolean().optional(),
+  onlyChanges: z.boolean().optional(),
+  remindMinutes: remindMinutesSchema.optional(),
 });
 export type UpdateSourceRequest = z.infer<typeof updateSourceSchema>;
 
@@ -48,6 +57,11 @@ export interface SourceDetail extends SourceSummary {
   help?: string;
   // Set when the adapter is missing or its file has a problem.
   adapterProblem?: string;
+  // Post a message only when the status for its key changes; absent when the adapter does
+  // not track a status.
+  onlyChanges?: boolean;
+  // Repeats a lasting warning or error; 0 never repeats.
+  remindMinutes?: number;
 }
 
 // The only response that contains a source token.

@@ -231,6 +231,8 @@ export function createSqliteDatabase({ orm }: SqliteHandle, secrets: SecretBox):
         token: secrets.decrypt(row.token),
         enabled: row.enabled,
         config: openConfig(row.config),
+        ...(row.onlyChanges === null ? {} : { onlyChanges: row.onlyChanges }),
+        ...(row.remindMinutes === null ? {} : { remindMinutes: row.remindMinutes }),
         ...(row.previousToken && row.previousTokenExpiresAt
           ? {
               previousToken: secrets.decrypt(row.previousToken),
@@ -310,12 +312,50 @@ export function createSqliteDatabase({ orm }: SqliteHandle, secrets: SecretBox):
           type: schema.sources.type,
           enabled: schema.sources.enabled,
           createdAt: schema.sources.createdAt,
+          onlyChanges: schema.sources.onlyChanges,
+          remindMinutes: schema.sources.remindMinutes,
           previousTokenExpiresAt: schema.sources.previousTokenExpiresAt,
         })
         .from(schema.sources)
         .orderBy(asc(schema.sources.name), asc(schema.sources.id))
         .all()
         .map((row): SourceListing => compact(row));
+    },
+
+    getState(sourceId, key) {
+      const { states } = schema;
+      const row = orm
+        .select()
+        .from(states)
+        .where(and(eq(states.sourceId, sourceId), eq(states.key, key)))
+        .get();
+      return row && compact(row);
+    },
+
+    saveState(sourceId, key, state) {
+      const { states } = schema;
+      orm
+        .insert(states)
+        .values({ sourceId, key, ...state })
+        .onConflictDoUpdate({ target: [states.sourceId, states.key], set: state })
+        .run();
+    },
+
+    markPosted(sourceId, key, severity, at) {
+      const { states } = schema;
+      orm
+        .update(states)
+        .set({ postedSeverity: severity, postedAt: at })
+        .where(and(eq(states.sourceId, sourceId), eq(states.key, key)))
+        .run();
+    },
+
+    clearStates(sourceId) {
+      orm.delete(schema.states).where(eq(schema.states.sourceId, sourceId)).run();
+    },
+
+    pruneStates(before) {
+      return orm.delete(schema.states).where(lt(schema.states.updatedAt, before)).run().changes;
     },
 
     lastMessageTimes() {

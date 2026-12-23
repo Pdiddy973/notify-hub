@@ -38,6 +38,7 @@ describe('sqlite database', () => {
       'sessions',
       'settings',
       'sources',
+      'states',
       'updates',
     ]);
   });

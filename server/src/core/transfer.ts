@@ -73,6 +73,9 @@ interface SourceStep {
   name: string;
   type: string;
   enabled: boolean;
+  // Absent keeps the hub's value.
+  onlyChanges?: boolean;
+  remindMinutes?: number;
   config: Record<string, unknown>;
   isNew: boolean;
 }
@@ -134,9 +137,17 @@ export function exportSettings({ db, settings, adapterOptions }: TransferDeps): 
   const sources = db
     .listSources()
     .filter((source) => source.id !== HUB_SOURCE_ID)
-    .map(({ id, name, type, enabled }) => {
+    .map(({ id, name, type, enabled, onlyChanges, remindMinutes }) => {
       const config = maskOptions(db.getSource(id)?.config ?? {}, adapterOptions(type));
-      return { id, name, type, enabled, ...(Object.keys(config).length ? { config } : {}) };
+      return {
+        id,
+        name,
+        type,
+        enabled,
+        ...(onlyChanges === undefined ? {} : { onlyChanges }),
+        ...(remindMinutes === undefined ? {} : { remindMinutes }),
+        ...(Object.keys(config).length ? { config } : {}),
+      };
     });
   const hub: ExportSettings['hub'] = { ...settings.hub() };
   // Left out rather than masked: a field missing from the file keeps its value on import.
@@ -205,6 +216,9 @@ const show = (value: unknown): string => {
   }
   return String(value);
 };
+
+// Options for sources that track a status.
+const statusFields = ['onlyChanges', 'remindMinutes'] as const;
 
 const ruleFields = [
   'name',
@@ -303,6 +317,8 @@ export function planImport(file: ExportFile, { db, settings, adapterOptions }: T
       name: source.name,
       type: source.type,
       enabled: source.enabled,
+      ...(source.onlyChanges === undefined ? {} : { onlyChanges: source.onlyChanges }),
+      ...(source.remindMinutes === undefined ? {} : { remindMinutes: source.remindMinutes }),
       config,
       isNew: !before,
     };
@@ -316,6 +332,9 @@ export function planImport(file: ExportFile, { db, settings, adapterOptions }: T
         fields: [
           { field: 'type', after: source.type },
           { field: 'enabled', after: show(source.enabled) },
+          ...statusFields
+            .filter((field) => source[field] !== undefined)
+            .map((field) => ({ field, after: show(source[field]) })),
           ...(Object.keys(config).length ? [{ field: 'config', after: masked(config) }] : []),
         ],
       });
@@ -325,6 +344,14 @@ export function planImport(file: ExportFile, { db, settings, adapterOptions }: T
         if (before[field] !== source[field]) {
           fields.push({ field, before: show(before[field]), after: show(source[field]) });
         }
+      }
+      for (const field of statusFields) {
+        if (source[field] === undefined || source[field] === before[field]) continue;
+        fields.push({
+          field,
+          before: before[field] === undefined ? 'default' : show(before[field]),
+          after: show(source[field]),
+        });
       }
       if (!isDeepStrictEqual(oldConfig, config)) {
         const [from, to] = [masked(oldConfig), masked(config)];
@@ -467,6 +494,7 @@ export function applyImport(plan: ImportPlan, { db, settings }: Pick<TransferDep
     for (const { isNew, id, type, ...changes } of plan.sources) {
       if (isNew) db.createSource({ id, type, ...changes, token: generateToken() });
       else db.updateSource(id, changes);
+      if (changes.onlyChanges === false) db.clearStates(id);
     }
 
     if (!plan.rules) return;

@@ -69,7 +69,7 @@ Everything is TypeScript on Node 22 LTS, shipped as a release tarball that runs 
 
 ## 5. Data model
 
-Eleven SQLite tables hold all configuration and history, so the UI is the only place settings live.
+SQLite tables hold all configuration and history, so the UI is the only place settings live.
 
 | Table | Purpose | Key fields |
 | --- | --- | --- |
@@ -83,7 +83,7 @@ Eleven SQLite tables hold all configuration and history, so the UI is the only p
 
 **Four added tables:** `adapters` (id, file path, version, load status, last error, approved permissions), `updates` (checked at, running version, latest version, status, applied at, result), `health_events` (check name, status, started at, resolved at, detail), and `discarded` (first seen, last seen, repeat count, client address, source tried, reason, user agent, method, content type, content length, token hint).
 
-**Statuses for messages:** received, normalized, queued, delivered, failed, unrouted, dropped, muted.
+**Statuses for messages:** received, normalized, queued, delivered, failed, unrouted, dropped, muted, unchanged.
 
 **Notes**
 
@@ -154,7 +154,7 @@ An adapter is a small module that takes one raw request and returns zero or more
 **Adapter interface**
 
 - Required: `id`, `name`, `parse`, `samples`, and either `normalize` or `map`.
-- Optional: `version`, `config`, `style`, `help`, `permissions`.
+- Optional: `version`, `config`, `style`, `help`, `permissions`, `onlyChanges`.
 - `normalize({ body, headers, config })` returns an array of standard messages; an empty array means the event is ignored on purpose.
 - Adapters never handle tokens: ingest checks the source's token first, and a request with a wrong token never reaches an adapter (see section 8).
 
@@ -243,57 +243,9 @@ For any service without a built-in adapter, a small script runs checks and POSTs
 
 Status maps to severity: ok is success (green), warn is warning (amber), fail is error (red). The title reads `host · check`.
 
-**State tracking:** an adapter can return an optional `key` (the health-check adapter uses host plus check). With Only post when status changes on, which is the default for health checks, the hub posts the first result and then only changes, such as fail to ok as a recovery, with the time spent in the previous state. A repeat-reminder interval can be set per source.
+**State tracking:** an adapter that declares `onlyChanges` returns a `key` naming what a message is about (the health-check adapter uses host plus check). With Only post when the status changes on, the default for health checks, the hub posts the first result and then only changes of severity, with the time spent in the previous state. It compares with the last state it posted, so a failure held back by a mute is posted once the mute ends. A repeat-reminder interval can be set per source. States live in the `states` table.
 
-**Example script** (`scripts/notify-check.sh`)
-
-```bash
-#!/usr/bin/env bash
-# notify-check.sh: run checks and report each result to the hub
-HUB_URL="${HUB_URL:-http://hub.local:8080/hook/health-vms/YOUR_TOKEN}"
-HOST="$(hostname -s)"
-
-# send one result: check name, status (ok|warn|fail), message, optional value and unit
-report() {
-  local check="$1" status="$2" message="$3" value="${4:-null}" unit="${5:-}"
-  jq -n --arg host "$HOST" --arg check "$check" --arg status "$status" \
-        --arg message "$message" --argjson value "$value" --arg unit "$unit" \
-        '{host:$host, check:$check, status:$status, message:$message, value:$value, unit:$unit}' |
-    curl -fsS -m 10 -X POST "$HUB_URL" -H 'Content-Type: application/json' -d @- >/dev/null ||
-    echo "hub unreachable for check: $check" >&2
-}
-
-# disk usage on a mount point: warn at 80%, fail at 90%
-check_disk() {
-  local mount="$1" pct
-  pct=$(df --output=pcent "$mount" | tail -1 | tr -dc '0-9')
-  if [ "$pct" -ge 90 ]; then report "disk $mount" fail "$mount is at ${pct}%" "$pct" "%"
-  elif [ "$pct" -ge 80 ]; then report "disk $mount" warn "$mount is at ${pct}%" "$pct" "%"
-  else report "disk $mount" ok "$mount is at ${pct}%" "$pct" "%"
-  fi
-}
-
-# HTTP endpoint answers with a success code
-check_http() {
-  local name="$1" url="$2"
-  if curl -fsS -m 10 -o /dev/null "$url"; then report "$name" ok "$url responded"
-  else report "$name" fail "$url did not respond"
-  fi
-}
-
-# systemd unit is active
-check_service() {
-  local unit="$1"
-  if systemctl is-active --quiet "$unit"; then report "service $unit" ok "$unit is running"
-  else report "service $unit" fail "$unit is not running"
-  fi
-}
-
-# edit below: list the checks for this machine
-check_disk /
-check_http "plex" "http://localhost:32400/identity"
-check_service docker
-```
+**Example script:** `scripts/notify-check.sh` checks disks, HTTP endpoints, and systemd units, and calls `report` for each result.
 
 - Needs `bash`, `curl`, and `jq`.
 - The Sources page for a health-check source shows this script with that source's URL and token already filled in, plus a copy button.
@@ -724,7 +676,7 @@ To publish a release later, publish it on GitHub's release page with a new versi
 * [ ] Plex (multipart) with play, stop, and new-library events
 * [ ] Proxmox with a recommended body template
 * [ ] SABnzbd notification script
-* [ ] Health-check adapter with state tracking, the JSON contract, the README health-check section, and the notify-check.sh example script, plus a sample `curl` script
+* [x] Health-check adapter with state tracking, the JSON contract, the README health-check section, and the notify-check.sh example script, plus a sample `curl` script
 
 - Done when: every service on your list sends through the hub.
 

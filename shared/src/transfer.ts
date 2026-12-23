@@ -4,7 +4,7 @@ import { backupSettingsSchema } from './backups.js';
 import { discardedSettingsSchema } from './discarded.js';
 import { createRouteSchema, routeConditionsSchema } from './routing.js';
 import { hubSettingsSchema } from './settings.js';
-import { HUB_SOURCE_ID, sourceNameSchema } from './sources.js';
+import { HUB_SOURCE_ID, remindMinutesSchema, sourceNameSchema } from './sources.js';
 import { updateSettingsSchema } from './updates.js';
 
 export const EXPORT_FORMAT = 'notify-hub-settings';
@@ -31,6 +31,9 @@ export const exportSourceSchema = z.strictObject({
   name: sourceNameSchema,
   type: z.string().min(1).max(64),
   enabled: z.boolean().default(true),
+  // Left out while the source uses the adapter's default.
+  onlyChanges: z.boolean().optional(),
+  remindMinutes: remindMinutesSchema.optional(),
   config: z.record(z.string().max(100), z.union([z.string(), z.number(), z.boolean()])).optional(),
 });
 export type ExportSource = z.infer<typeof exportSourceSchema>;

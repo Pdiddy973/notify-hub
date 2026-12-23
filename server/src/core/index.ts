@@ -6,6 +6,7 @@ import type { Queue } from '../queue/index.js';
 import { renderEmbed } from './render.js';
 import { createMuteCheck, route } from './router.js';
 import type { SettingsStore } from './settings.js';
+import { TEST_USER_AGENT, trackState, type TrackedMessage } from './states.js';
 
 export { embedLimits, embedLength, renderEmbed, severityColors, truncate } from './render.js';
 export {
@@ -64,9 +65,15 @@ export function createPipeline({ db, adapters, queue, settings }: PipelineDeps):
       }
 
       let messages: StandardMessage[];
+      let onlyChanges = false;
       try {
         const adapter = adapters.get(source.type);
         if (!adapter) throw new Error(`No adapter named ${source.type}`);
+        // Only adapters that declare onlyChanges give keys that stand for a lasting state.
+        onlyChanges =
+          adapter.onlyChanges !== undefined &&
+          (source.onlyChanges ?? adapter.onlyChanges) &&
+          stored.headers['user-agent'] !== TEST_USER_AGENT;
         const body = parseBody(stored.rawPayload, adapter.parse);
         const outputs = await adapters.normalize(adapter.id, {
           body,
@@ -87,8 +94,19 @@ export function createPipeline({ db, adapters, queue, settings }: PipelineDeps):
         db.updateMessage(messageId, { status: 'dropped', normalized: [] });
         return;
       }
-      db.updateMessage(messageId, { status: 'normalized', normalized: messages });
-      routeStored(source, messageId, messages);
+      // One transaction, so a message processed again after a crash is still seen as news.
+      db.transaction(() => {
+        const tracked = messages.map((message): TrackedMessage => {
+          const { key } = message;
+          return onlyChanges && key
+            ? trackState(db, { ...message, key }, source.remindMinutes)
+            : { message, post: true };
+        });
+        db.updateMessage(messageId, { status: 'normalized', normalized: tracked.map((t) => t.message) });
+        routeStored(source, messageId, tracked, ({ key, severity, timestamp }) => {
+          if (onlyChanges && key) db.markPosted(source.id, key, severity, timestamp);
+        });
+      });
     },
 
     reroute(messageId) {
@@ -96,21 +114,35 @@ export function createPipeline({ db, adapters, queue, settings }: PipelineDeps):
       const source = stored && db.getSource(stored.sourceId);
       if (!stored?.normalized?.length || !source) return false;
       db.deleteDeliveries(messageId);
-      routeStored(source, messageId, stored.normalized);
+      routeStored(
+        source,
+        messageId,
+        stored.normalized.map((message) => ({ message, post: true })),
+      );
       return true;
     },
   };
 
-  // Routes each normalized message with the current rules and mutes, queueing one
-  // delivery per channel.
-  function routeStored(source: Source, messageId: number, messages: StandardMessage[]) {
+  // Routes each message that is to be posted with the current rules and mutes, queueing one
+  // delivery per channel. Calls onSent for each message with at least one delivery.
+  function routeStored(
+    source: Source,
+    messageId: number,
+    messages: TrackedMessage[],
+    onSent?: (message: StandardMessage) => void,
+  ) {
     const routes = db.listRoutes();
     const { fallbackChannelId } = settings.hub();
     const mutes = createMuteCheck(db.listActiveMutes(new Date().toISOString()));
     const outcomes = new Set<string>();
-    for (const message of messages) {
+    for (const { message, post } of messages) {
+      if (!post) {
+        outcomes.add('unchanged');
+        continue;
+      }
       const result = route(message, source.id, routes, fallbackChannelId, mutes);
       outcomes.add(result.outcome);
+      if (result.outcome === 'sent') onSent?.(message);
       for (const { channelId, routeId, mentions } of result.deliveries) {
         const embed = renderEmbed(message, { sourceName: source.name });
         queue.enqueue(messageId, channelId, embed, {
@@ -125,7 +157,9 @@ export function createPipeline({ db, adapters, queue, settings }: PipelineDeps):
         ? 'muted'
         : outcomes.has('dropped')
           ? 'dropped'
-          : 'unrouted';
+          : outcomes.has('unrouted')
+            ? 'unrouted'
+            : 'unchanged';
     db.updateMessage(messageId, { status });
   }
 }

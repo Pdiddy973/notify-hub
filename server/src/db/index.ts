@@ -22,6 +22,10 @@ export interface Source {
   token: string;
   enabled: boolean;
   config: Record<string, unknown>;
+  // Absent uses the adapter's default.
+  onlyChanges?: boolean;
+  // Repeats a warning or error that lasts this long; absent or 0 never repeats.
+  remindMinutes?: number;
   // The token from before the last rotation and when it stops working.
   previousToken?: string;
   previousTokenExpiresAt?: string;
@@ -36,7 +40,20 @@ export interface SourceListing {
   type: string;
   enabled: boolean;
   createdAt: string;
+  onlyChanges?: boolean;
+  remindMinutes?: number;
   previousTokenExpiresAt?: string;
+}
+
+// The last known state of one message key.
+export interface KeyState {
+  severity: Severity;
+  // When the severity last changed.
+  since: string;
+  updatedAt: string;
+  // The last message for this key that was routed to a channel.
+  postedSeverity?: Severity;
+  postedAt?: string;
 }
 
 export type Route = RouteInfo;
@@ -190,12 +207,24 @@ export interface Database {
   saveSource(source: NewSource): void;
   // False when the id is taken.
   createSource(source: NewSource): boolean;
-  updateSource(id: string, changes: Partial<Pick<Source, 'name' | 'enabled' | 'config'>>): boolean;
+  updateSource(
+    id: string,
+    changes: Partial<Pick<Source, 'name' | 'enabled' | 'config' | 'onlyChanges' | 'remindMinutes'>>,
+  ): boolean;
   // Also removes the source's routes; its messages stay in the log.
   deleteSource(id: string): boolean;
   // Makes token current and keeps the old one valid until previousExpiresAt.
   rotateSourceToken(id: string, token: string, previousExpiresAt: string): void;
   listSources(): SourceListing[];
+
+  getState(sourceId: string, key: string): KeyState | undefined;
+  // Keeps the posted fields that are not given.
+  saveState(sourceId: string, key: string, state: KeyState): void;
+  markPosted(sourceId: string, key: string, severity: Severity, at: string): void;
+  clearStates(sourceId: string): void;
+  // Removes states without a message since the given time.
+  pruneStates(before: string): number;
+
   // Time of the newest message per source.
   lastMessageTimes(): Map<string, string>;
 

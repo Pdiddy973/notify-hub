@@ -48,6 +48,8 @@ export const messageStatusSchema = z.enum([
   'dropped',
   // Stored and logged, but a mute kept it from being posted.
   'muted',
+  // The status was the same as the last posted one, so it was not posted again.
+  'unchanged',
 ]);
 export type MessageStatus = z.infer<typeof messageStatusSchema>;
 

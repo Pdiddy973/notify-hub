@@ -152,17 +152,52 @@ An adapter turns one service's request into standard messages. Each adapter is a
 | Sonarr | Settings, Connect, Webhook | Grab, import, upgrade, rename, health, test, and the rest under their own name |
 | Radarr | Settings, Connect, Webhook | Grab, import, upgrade, movie-added, rename, health, test |
 | Prowlarr | Settings, Notifications, Webhook | Grab, health, test |
+| Health check | The script below, on each machine | `health-check`, posted only when a check's status changes |
 | Standard message | Any script or service that can send JSON | Whatever you send, in the format below |
 
 <details>
 <summary>Send from a script</summary>
 
-Create a source of type Standard message and post JSON with `event`, `severity` (`info`, `success`, `warning`, `error`, or `debug`), and `title`. `body`, `fields`, `url`, and `imageUrl` are optional.
+Create a source of type Standard message and post JSON with `event`, `severity` (`info`, `success`, `warning`, `error`, or `debug`), and `title`. `body`, `fields`, `url`, `imageUrl`, and `key` are optional.
 
 ```bash
 curl -fsS -X POST "$HUB_URL" -H 'Content-Type: application/json' \
   -d '{"event":"backup","severity":"success","title":"Backup finished","body":"nas: 42 GB in 12 min"}'
 ```
+
+</details>
+
+<details>
+<summary>Health checks for your machines</summary>
+
+For anything without its own adapter, a small script checks disks, web addresses, and services, and reports each result.
+
+1. Add a source of type Health check and choose **Copy script with URL** on its page. The copy contains the source's token, so keep it private.
+2. Save it on the machine as `/opt/notify-check.sh`, run `chmod 700 /opt/notify-check.sh`, and edit the list of checks at the bottom. It needs `bash`, `curl`, and `jq`.
+3. Run it from root's crontab: `*/5 * * * * /opt/notify-check.sh`.
+
+Any other script can post the same JSON:
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `host`, `check` | Yes | The machine and the check, shown as the title |
+| `status` | Yes | `ok` (success), `warn` (warning), or `fail` (error) |
+| `message` | No | One line of detail |
+| `value`, `unit` | No | A number and its unit |
+| `details` | No | An object of extra names and values, shown as fields |
+
+A machine that is switched off sends nothing, so the hub does not notice it yet.
+
+</details>
+
+<details>
+<summary>Only post when the status changes</summary>
+
+Health check sources post the first result of each check, then only changes, with how long the previous status lasted. Repeats stay in the log as `unchanged`.
+
+- Turn it off on the source page to post every result, or set how often a lasting warning or error repeats.
+- A failure that arrives while the source is muted is posted with the next report after the mute ends.
+- The Standard message type has the same option, off by default: give each message a `key` that names what it is about.
 
 </details>
 
@@ -211,6 +246,7 @@ export default {
 | `samples` | Yes | At least one `{ name, body, headers? }` |
 | `version` | No | Shown on the Adapters page |
 | `config` | No | Per-source fields, each `{ type: 'string' \| 'number' \| 'boolean', label, default?, help?, secret? }`. `secret: true` keeps the value out of settings exports |
+| `onlyChanges` | No | `true` or `false` offers "Only post when the status changes", on or off by default; messages then need a `key` |
 | `help` | No | Setup text on the source page |
 | `permissions` | No | Hosts the adapter may call, such as `['fetch:api.example.com']`; each is approved on the Adapters page |
 
@@ -405,6 +441,7 @@ No new lines while the page fails means the requests are not reaching the hub: c
 
 - **Not in the log:** the request was rejected. Check the Discarded page for a wrong token or a blocked address.
 - **In the log as an adapter error:** the adapter could not read the payload; the message shows the error and the raw body.
+- **Unchanged:** the source posts only when a status changes, and this one had not.
 - **Unrouted or dropped:** no rule sent it anywhere. Try it in the rule tester.
 - **Queued with an error:** Discord was unreachable or had a problem. The hub tries again after 2 s, 10 s, 1 min, 5 min, and 30 min, and the message shows when. Later messages for that channel wait behind it, so they arrive in order.
 - **Failed:** Discord refused it (missing permissions, a deleted channel), or every retry failed; the delivery shows why. Fix the cause and use Resend.
@@ -517,7 +554,7 @@ The admin API under `/api` serves the web UI and needs a login. Its routes are i
 Planned next, with full designs in [PLAN.md](PLAN.md) and [TODO.md](TODO.md):
 
 - Self-checks with alerts
-- Adapters for Plex, SABnzbd, Proxmox, and Uptime Kuma, plus a health-check script
+- Adapters for Plex, SABnzbd, Proxmox, and Uptime Kuma
 - A formatting editor
 
 ## License

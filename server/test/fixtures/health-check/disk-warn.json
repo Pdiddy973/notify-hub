@@ -1,0 +1,1 @@
+{ "host": "nas", "check": "disk /", "status": "warn", "message": "/ is at 84%", "value": 84, "unit": "%" }
