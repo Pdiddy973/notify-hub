@@ -69,6 +69,10 @@ export default {
     },
   ],
 
+  // The events normalize sends, each with a short description. The Routing page offers them
+  // before the first one arrives; events that are not listed still work.
+  events: { check: 'The result of a check' },
+
   // Setup steps shown on the source page, as plain text.
   help: 'Add the webhook URL from this page in My Service, under its notification settings.',
 

@@ -168,6 +168,21 @@ export default {
     'Event names: grab, import, upgrade, import-complete, rename, episode-file-delete, series-add, ' +
     'series-delete, manual-interaction-required, application-update, health, health-restored, test, ' +
     'and the lowercase eventType for anything else.',
+  events: {
+    grab: 'A release was sent to the download client',
+    import: 'An episode was imported',
+    upgrade: 'An episode was replaced by a better one',
+    'import-complete': 'All files of a download are imported',
+    'manual-interaction-required': 'A download needs a manual import',
+    'series-add': 'A series was added',
+    'series-delete': 'A series was removed',
+    'episode-file-delete': 'An episode file was deleted',
+    rename: 'Files were renamed',
+    health: 'A health problem',
+    'health-restored': 'A health problem is over',
+    'application-update': 'The app was updated',
+    test: 'Test message',
+  },
   samples: [
     {
       name: 'grab',

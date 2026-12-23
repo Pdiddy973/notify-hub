@@ -279,6 +279,8 @@ webhook-triggered automation (outbound). Test the adapter against fixtures.
 
 - [ ] Customize titles, bodies, and fields per source or route.
 
+Done per source on the Formatting page: a title with placeholders, and which fields show, in what order. Still open: templates for the body and field values, and templates per route.
+
 **Scope**
 
 - Handlebars (no code execution) templates over the standard message, stored per source and per route; route templates win.

@@ -211,6 +211,26 @@ describe('health checks', () => {
     expect((await report(check('fail'))).status).toBe('unchanged');
   });
 
+  it('routes a message that is sent again by the fields it came with', async () => {
+    const field = { name: 'Previously', contains: 'for' };
+    hub.db.replaceRoutes(VMS, [{ channelId: 'other', conditions: { field } }, { channelId: 'first' }]);
+    await report(check('ok'));
+    const mute = hub.db.insertMute({
+      scope: 'source',
+      target: VMS,
+      until: null,
+      reason: '',
+      keepErrors: false,
+    });
+    await report(check('fail'));
+    hub.db.deleteMute(mute.id);
+    await api('POST', '/api/messages/2/resend');
+    await vi.waitFor(() => expect(hub.db.getMessage(2)!.status).toBe('delivered'));
+    const [channelId, embed] = hub.send.mock.calls.at(-1)!;
+    expect(channelId).toBe('first');
+    expect(embed.fields).toContainEqual(expect.objectContaining({ name: 'Previously' }));
+  });
+
   it('counts a muted failure that is routed again as posted, but not an outdated one', async () => {
     await report(check('ok'));
     const muted = async (status: string) => {

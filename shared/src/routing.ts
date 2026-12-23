@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { snowflakeSchema } from './api.js';
-import { severitySchema } from './message.js';
+import { messageFieldSchema, severitySchema } from './message.js';
 
 // Every condition that is set must match; within a list, any entry matches.
 export const routeConditionsSchema = z.object({
@@ -9,6 +9,13 @@ export const routeConditionsSchema = z.object({
   severities: z.array(severitySchema).max(5).optional(),
   // Found in the title, body, or fields, without case.
   text: z.string().trim().min(1).max(200).optional(),
+  // A field whose value contains the text, such as Library and Movies, both without case.
+  field: z
+    .strictObject({
+      name: z.string().trim().min(1, 'Enter the name of the field').max(256),
+      contains: z.string().trim().min(1, 'Enter what the field contains').max(200),
+    })
+    .optional(),
 });
 export type RouteConditions = z.infer<typeof routeConditionsSchema>;
 
@@ -63,6 +70,29 @@ export const reorderRoutesSchema = z.object({
   ids: z.array(z.number().int().positive()).max(1000),
 });
 
+// A saved rule as the API returned it; only compared, never stored.
+const seenRouteSchema = createRouteSchema.omit({ sourceId: true }).extend({
+  id: z.number().int().positive(),
+  channelId: z.string().nullable(),
+});
+
+// All rules made only for one source, in order. Rules with an id keep it, and with it their
+// mutes; rules of the source that are left out are deleted.
+export const sourceRoutesSchema = z.object({
+  // The source's rules as the page loaded them, so newer changes are not overwritten.
+  seen: z.array(seenRouteSchema).max(1000),
+  rules: z
+    .array(
+      createRouteSchema.omit({ sourceId: true }).extend({
+        id: z.number().int().positive().optional(),
+        // For a new rule split off a muted one: the rule whose active mutes it also gets.
+        mutesFrom: z.number().int().positive().optional(),
+      }),
+    )
+    .max(200),
+});
+export type SourceRoutesRequest = z.input<typeof sourceRoutesSchema>;
+
 export interface RouteInfo {
   id: number;
   name: string;
@@ -87,6 +117,7 @@ export const routePreviewSchema = z.object({
   severity: severitySchema,
   title: z.string().max(256).default(''),
   body: z.string().max(4096).optional(),
+  fields: z.array(messageFieldSchema).max(100).optional(),
   // An unsaved rule to test: with an id it replaces that saved rule, without one it is
   // checked after all saved rules.
   draft: createRouteSchema.extend({ id: z.number().int().positive().optional() }).optional(),

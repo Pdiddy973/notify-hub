@@ -10,10 +10,21 @@ export const messageFieldSchema = z.object({
 });
 export type MessageField = z.infer<typeof messageFieldSchema>;
 
+export const MAX_EVENT_NAME = 100;
+
+export function normalizeEvent(event: string): string {
+  return event.trim().slice(0, MAX_EVENT_NAME).trim() || 'unknown';
+}
+
+// Fields the hub adds to messages with a key, after the rules ran.
+export const PREVIOUS_STATE_FIELD = 'Previously';
+export const ONGOING_STATE_FIELD = 'Ongoing for';
+
 // The one shape every adapter produces (PLAN.md section 6).
 export const standardMessageSchema = z.object({
   source: z.string(),
-  event: z.string(),
+  // Trimmed and shortened, so a rule can always hold the name.
+  event: z.string().transform(normalizeEvent),
   severity: severitySchema,
   title: z.string(),
   body: z.string().optional(),
@@ -39,7 +50,15 @@ export const embedSchema = z.object({
   color: z.number().int().optional(),
   fields: z.array(messageFieldSchema).optional(),
   image: z.object({ url: z.string() }).optional(),
+  thumbnail: z.object({ url: z.string() }).optional(),
   footer: z.object({ text: z.string() }).optional(),
   timestamp: z.string().optional(),
 });
 export type Embed = z.infer<typeof embedSchema>;
+
+// The message as the rules see it, without the fields the hub added.
+export function withoutStateFields<T extends Pick<StandardMessage, 'key' | 'fields'>>(message: T): T {
+  if (message.key === undefined || !message.fields) return message;
+  const added = [PREVIOUS_STATE_FIELD, ONGOING_STATE_FIELD];
+  return { ...message, fields: message.fields.filter(({ name }) => !added.includes(name)) };
+}

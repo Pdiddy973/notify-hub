@@ -123,6 +123,12 @@ export default {
     'from this page. Then send a test alert. TrueNAS sends no alert level, so the hub judges it by the ' +
     'words: errors and failures are errors, updates and scrubs are info, the rest are warnings. Event ' +
     'names: alert, alert-cleared, test, and message.',
+  events: {
+    alert: 'New alerts',
+    'alert-cleared': 'Alerts are over',
+    message: 'Any other message',
+    test: 'Test message',
+  },
   samples: [
     {
       name: 'alert',

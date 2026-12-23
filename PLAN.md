@@ -133,7 +133,7 @@ Every adapter outputs one internal shape, and one renderer turns it into a Disco
 - Footer: event type; timestamp is the received time.
 - Limits enforced by the renderer: title 256, description 4096, 25 fields, 6000 total characters; overflow is truncated with an ellipsis and the full text stays in the log.
 
-Per-source style overrides (color map, icon, which fields to show, title template) are stored on the source and previewed live in the UI.
+Per-source style overrides are stored on the source and previewed live in the UI: color map, icon, and a layout (which parts and fields to show, field order, names, and width, image size, title template). A layout applies to every event, and one event can have its own. The renderer is in `shared/`, so the preview and the bot use the same code. Adapter errors ignore layouts.
 
 ## 7. Sources and adapters
 
@@ -280,8 +280,8 @@ Senders only ever touch the ingest endpoint on port 8080, and everything except 
 | --- | --- |
 | Setup and session | `POST /api/setup`, `POST /api/login`, `POST /api/logout` |
 | Discord | `GET/PUT /api/discord` (token, guild), `POST /api/discord/sync-channels` |
-| Sources | `GET/POST /api/sources`, `PATCH/DELETE /api/sources/:id`, `POST /api/sources/:id/rotate-token`, `POST /api/sources/:id/test` |
-| Routes | `GET/POST /api/routes`, `PATCH/DELETE /api/routes/:id`, `POST /api/routes/preview` |
+| Sources | `GET/POST /api/sources`, `PATCH/DELETE /api/sources/:id`, `POST /api/sources/:id/rotate-token`, `POST /api/sources/:id/test`, `GET/PUT /api/sources/:id/style` |
+| Routes | `GET/POST /api/routes`, `PATCH/DELETE /api/routes/:id`, `POST /api/routes/preview`, `PUT /api/sources/:id/routes` (all rules of one source) |
 | Messages | `GET /api/messages` (filters, paging), `GET /api/messages/:id`, `POST /api/messages/:id/resend` |
 | Live feed | `GET /api/stream` (server-sent events) |
 | Adapters | `GET /api/adapters`, `POST /api/adapters`, `POST /api/adapters/:id/run-samples` |
@@ -324,8 +324,8 @@ The UI is the control plane: nine pages cover setup, daily monitoring, and every
 | Live log | Streaming table of messages with source, event, destination, status, and time; filters for source, status, severity, and text search |
 | Message detail | Tabs for raw payload (headers and body), normalized message, rendered Discord embed preview, delivery attempts and errors, and a resend button |
 | Sources | Add a source by choosing a type; generates a token automatically and shows the full webhook URL, a copy button, setup instructions, test-send, enable toggle, rotate token |
-| Routing | Table of rules with drag-to-reorder priority, conditions (event, severity, text contains), target channel dropdown, and a rule tester |
-| Formatting | Per-source colors, icon, title template, and visible fields, with a live embed preview; adapter-specific options come from the adapter file's config |
+| Routing | By source: a channel for each event the adapter declares or the hub has seen, a channel for other events, and exceptions by field, severity, or text. All rules: the table of rules behind it, with drag-to-reorder priority. Also the fallback channel and a rule tester |
+| Formatting | Per-source colors, icon, title template, and fields (shown or hidden, order, name, width), for every event or one, with a live embed preview; adapter-specific options come from the adapter file's config |
 | Settings | A list of sections on the left and the chosen one on the right: General (webhook address, body size limit, retention days), Discord (connection, channels), Security (admin password, trusted proxies), Backups (with export and import), and Updates. Each form saves from one bar that shows while there are unsaved changes, and leaving a section with unsaved changes asks first |
 
 **Two more pages:** Adapters (loaded files, status and errors, run samples, New adapter, approve permissions) and Discarded (requests rejected for a wrong token or unknown source, with filters, a Clear button, and the retention and blocking settings).
@@ -684,7 +684,7 @@ To publish a release later, publish it on GitHub's release page with a new versi
 
 **Phase 6: Formatting and adapter tools**
 
-- [ ] Per-source style editor with live preview
+- [x] Per-source style editor with live preview, and layouts per event
 - [ ] Adapter scaffold script, New adapter button, README adapter guide, and per-adapter config forms in the UI (the config forms are done)
 - [ ] Discord-format passthrough endpoint
 

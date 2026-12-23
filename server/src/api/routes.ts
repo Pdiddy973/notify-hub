@@ -38,6 +38,7 @@ import { registerMuteRoutes } from './mutes.js';
 import { registerRoutingRoutes } from './routing.js';
 import { registerSettingsRoutes } from './settings.js';
 import { registerSourceRoutes } from './sources.js';
+import { registerStyleRoutes } from './styles.js';
 import { registerTransferRoutes } from './transfer.js';
 import { registerUpdateRoutes } from './updates.js';
 import type { UpdateManager } from '../updates/index.js';
@@ -273,6 +274,7 @@ export function registerAdminApi(app: FastifyInstance, deps: AdminApiDeps) {
       api.get('/channels', async (): Promise<ChannelInfo[]> => listGuildChannels());
 
       registerSourceRoutes(api, { db, ingest, adapters });
+      registerStyleRoutes(api, { db, adapters });
       registerAdapterRoutes(api, { adapters });
       registerRoutingRoutes(api, { db, settings });
       registerMuteRoutes(api, { db });

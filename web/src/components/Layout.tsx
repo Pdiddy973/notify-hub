@@ -67,6 +67,7 @@ const pages = [
   { to: '/log', label: 'Live log' },
   { to: '/sources', label: 'Sources' },
   { to: '/routing', label: 'Routing' },
+  { to: '/formatting', label: 'Formatting' },
   { to: '/muted', label: 'Muted' },
   { to: '/discarded', label: 'Discarded' },
   { to: '/adapters', label: 'Adapters' },

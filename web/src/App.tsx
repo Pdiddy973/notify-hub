@@ -3,6 +3,7 @@ import { RequireSession } from './components/Layout';
 import { AdaptersPage } from './pages/AdaptersPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { DiscardedPage } from './pages/DiscardedPage';
+import { FormattingPage } from './pages/FormattingPage';
 import { LogPage } from './pages/LogPage';
 import { LoginPage } from './pages/LoginPage';
 import { MutedPage } from './pages/MutedPage';
@@ -27,6 +28,7 @@ const router = createBrowserRouter([
       { path: '/log', element: <LogPage /> },
       { path: '/sources', element: <SourcesPage /> },
       { path: '/routing', element: <RoutingPage /> },
+      { path: '/formatting', element: <FormattingPage /> },
       { path: '/discarded', element: <DiscardedPage /> },
       { path: '/muted', element: <MutedPage /> },
       { path: '/adapters', element: <AdaptersPage /> },

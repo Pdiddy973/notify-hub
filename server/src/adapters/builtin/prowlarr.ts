@@ -40,6 +40,13 @@ export default {
     'Save. Grabs repeat what Sonarr and Radarr already report, so a routing rule can drop event ' +
     'grab from this source. Event names: grab, health, health-restored, test, and the lowercase ' +
     'eventType for anything else.',
+  events: {
+    grab: 'An app grabbed a release',
+    health: 'A health problem',
+    'health-restored': 'A health problem is over',
+    'application-update': 'The app was updated',
+    test: 'Test message',
+  },
   samples: [
     {
       name: 'grab',

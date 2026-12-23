@@ -126,6 +126,11 @@ export default {
     '{ "title": "{{ escape title }}", "message": "{{ escape message }}", "severity": "{{ severity }}", ' +
     '"fields": {{ json fields }} }. Then add the target to a notification matcher. Event names: backup, ' +
     'system-mail, mail-returned, and the Proxmox notification type for anything else.',
+  events: {
+    backup: 'A backup job finished',
+    'system-mail': 'Mail from the system, such as disk health',
+    'mail-returned': 'An email could not be delivered',
+  },
   samples: [
     {
       name: 'backup',

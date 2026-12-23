@@ -105,6 +105,19 @@ export default {
     'media-pause, media-resume, media-stop, media-scrobble (watched), playback-started, library-new, ' +
     'library-on-deck, device-new, media-rate, admin-database-backup, and the Plex event with dashes for anything else. Pause, resume, watched, ' +
     'on deck, trailers, and playback-started (sent together with media-play) are debug messages.',
+  events: {
+    'media-play': 'Playback started',
+    'media-pause': 'Playback paused',
+    'media-resume': 'Playback resumed',
+    'media-stop': 'Playback stopped',
+    'media-scrobble': 'Watched to the end',
+    'media-rate': 'Something was rated',
+    'playback-started': 'Playback started, as seen by the server owner',
+    'library-new': 'New in the library',
+    'library-on-deck': 'New on deck',
+    'device-new': 'A new device signed in',
+    'admin-database-backup': 'The database was backed up',
+  },
   samples: [
     {
       name: 'play',

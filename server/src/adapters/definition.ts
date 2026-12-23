@@ -69,6 +69,11 @@ const sampleSchema = z
   })
   .strict();
 
+// Event names with a short description, in the order the UI lists them.
+const eventsSchema = z
+  .record(z.string().min(1).max(100), z.string().max(200))
+  .refine((events) => Object.keys(events).length <= 100, 'List up to 100 events');
+
 // Checks an adapter file as the worker describes it: functions cannot leave the adapter's
 // context, so normalize arrives as true and any other function as the text '[function]'.
 export const adapterFileSchema = z
@@ -83,6 +88,7 @@ export const adapterFileSchema = z
     config: z.record(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/), configFieldSchema).optional(),
     style: styleSchema.optional(),
     help: z.string().max(4000).optional(),
+    events: eventsSchema.optional(),
     permissions: z.array(permissionSchema).optional(),
     onlyChanges: z.boolean().optional(),
   })
@@ -131,6 +137,8 @@ export interface AdapterDefinition {
   config?: Record<string, ConfigField>;
   style?: AdapterStyle;
   help?: string;
+  // The events it sends, for choosing channels before the first one arrives. Others still work.
+  events?: Record<string, string>;
   permissions?: string[];
   // Offers "Only post when the status changes" on the source page, on or off by default. The
   // status is the severity of the messages with the same key.
@@ -147,6 +155,7 @@ export interface AdapterMeta {
   config: Record<string, ConfigField>;
   style?: AdapterStyle;
   help?: string;
+  events?: Record<string, string>;
   permissions: string[];
   onlyChanges?: boolean;
 }
@@ -161,6 +170,7 @@ export function adapterMeta(file: Omit<AdapterDefinition, 'normalize'>): Adapter
     config: file.config ?? {},
     ...(file.style ? { style: file.style } : {}),
     ...(file.help ? { help: file.help } : {}),
+    ...(file.events ? { events: file.events } : {}),
     permissions: [...new Set(file.permissions ?? [])],
     ...(file.onlyChanges === undefined ? {} : { onlyChanges: file.onlyChanges }),
   };

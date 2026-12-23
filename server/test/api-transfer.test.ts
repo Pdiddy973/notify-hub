@@ -80,6 +80,7 @@ describe('settings export and import', () => {
         type: 'standard',
         enabled: true,
         minSeverity: 'debug',
+        style: {},
         config: { appUrl: '[redacted]', apiKey: '[redacted]' },
       },
     ]);
@@ -196,6 +197,38 @@ describe('settings export and import', () => {
     ]);
     await importFile(yaml);
     expect(hub.db.getSource(SOURCE_ID)?.minSeverity).toBe('debug');
+  });
+
+  it('carries the style of a source, and returns it to the standard look', async () => {
+    const plain = await exported();
+    const style = {
+      colors: { info: '#112233' },
+      layout: { footer: false, fields: [{ name: 'Quality', show: false }] },
+      events: { grab: {} },
+    };
+    hub.db.updateSource(SOURCE_ID, { style });
+    const styled = await exported();
+    expect(parse(styled).sources[0].style).toEqual(style);
+    expect((await preview(styled)).json()).toMatchObject({ changes: [] });
+
+    const { changes } = (await preview(plain)).json<ImportPreview>();
+    expect(changes).toMatchObject([
+      {
+        area: 'source',
+        fields: [
+          { field: 'style.colors', before: 'info: #112233', after: 'none' },
+          { field: 'style.layout', after: 'none' },
+          { field: 'style.events.grab', before: 'standard', after: 'none' },
+        ],
+      },
+    ]);
+    await importFile(plain);
+    expect(hub.db.getSource(SOURCE_ID)?.style).toBeUndefined();
+    await importFile(styled);
+    expect(hub.db.getSource(SOURCE_ID)?.style).toEqual(style);
+
+    const without = await edit((file) => delete file.sources[0].style);
+    expect((await preview(without)).json()).toMatchObject({ changes: [] });
   });
 
   it('refuses option values that do not fit, except ones the hub already has', async () => {
@@ -357,7 +390,7 @@ describe('settings export and import', () => {
       [await edit((f) => (f.rules[0].sourceId = 'gone')), 'rules.0.sourceId', 'no source gone'],
       [await edit((f) => delete f.rules[0].channelId), 'rules.0.channelId', 'channel'],
       [await edit((f) => f.sources.push(f.sources[0])), '', 'aliases'],
-      [await edit((f) => f.sources.push({ ...f.sources[0] })), 'sources.1.id', 'twice'],
+      [await edit((f) => f.sources.push(structuredClone(f.sources[0]))), 'sources.1.id', 'twice'],
       [await edit((f) => (f.sources[0].type = 'radarr')), 'sources.0.type', 'standard'],
       [
         await edit((f) => f.sources.push({ id: 'hub', name: 'Hub', type: 'standard' })),

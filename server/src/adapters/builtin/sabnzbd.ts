@@ -52,6 +52,15 @@ export default {
     'the test button. Event names: download-completed, download-failed, queue-finished, update-available, nzb-added-to-queue and ' +
     'post-processing (both debug), notification (started or shutting down), and the notification title in ' +
     'lowercase with dashes for anything else.',
+  events: {
+    'download-completed': 'A download finished',
+    'download-failed': 'A download failed',
+    'queue-finished': 'The queue is empty',
+    'nzb-added-to-queue': 'A download was added',
+    'post-processing': 'Unpacking or repairing',
+    'update-available': 'A new version is out',
+    notification: 'Started, stopped, and other notices',
+  },
   samples: [
     {
       name: 'download-completed',

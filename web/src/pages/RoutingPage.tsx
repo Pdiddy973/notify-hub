@@ -1,15 +1,17 @@
-import type {
-  CreateRouteRequest,
-  MessageDetail,
-  RouteInfo,
-  RoutePreview,
-  RoutePreviewRequest,
-  Severity,
-  SettingsInfo,
-  SourceSummary,
+import {
+  normalizeEvent,
+  withoutStateFields,
+  type MessageDetail,
+  type MessageField,
+  type RouteInfo,
+  type RoutePreview,
+  type RoutePreviewRequest,
+  type SettingsInfo,
+  type SourceSummary,
 } from '@notify-hub/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { MuteControl } from '../components/MuteControl';
 import {
   Badge,
@@ -20,279 +22,24 @@ import {
   ErrorBox,
   PageHeader,
   SelectField,
-  SeverityDot,
   Spinner,
   TextField,
   Toggle,
 } from '../components/ui';
-import { api, ApiRequestError, errorMessage } from '../lib/api';
+import { api, errorMessage } from '../lib/api';
 import { keys, useChannelNames, useChannels, useRoutes, useSettings, useSources } from '../lib/queries';
+import {
+  describeConditions,
+  fieldErrors,
+  RuleForm,
+  RuleTarget,
+  severities,
+  type EditedRule,
+} from './routing/rules';
+import { SourceRouting } from './routing/SourceRouting';
 
-const severities: Severity[] = ['info', 'success', 'warning', 'error', 'debug'];
 // The id the hub gives the unsaved rule in previews.
 const DRAFT_ID = 0;
-const fieldErrors = (error: unknown) => (error instanceof ApiRequestError ? error.fieldErrors() : {});
-
-function describeConditions(rule: Pick<RouteInfo, 'conditions'>): string {
-  const parts: string[] = [];
-  if (rule.conditions.events?.length) parts.push(`event ${rule.conditions.events.join(' or ')}`);
-  if (rule.conditions.severities?.length) parts.push(`severity ${rule.conditions.severities.join(' or ')}`);
-  if (rule.conditions.text) parts.push(`text contains "${rule.conditions.text}"`);
-  return parts.length ? parts.join(', ') : 'every message';
-}
-
-interface Draft {
-  name: string;
-  sourceId: string;
-  events: string;
-  severities: Severity[];
-  text: string;
-  action: 'send' | 'drop';
-  channelId: string;
-  mentions: string;
-  enabled: boolean;
-  continueMatching: boolean;
-}
-
-const emptyDraft: Draft = {
-  name: '',
-  sourceId: '',
-  events: '',
-  severities: [],
-  text: '',
-  action: 'send',
-  channelId: '',
-  mentions: '',
-  enabled: true,
-  continueMatching: false,
-};
-
-const draftOf = (rule: RouteInfo): Draft => ({
-  name: rule.name,
-  sourceId: rule.sourceId ?? '',
-  events: rule.conditions.events?.join(', ') ?? '',
-  severities: rule.conditions.severities ?? [],
-  text: rule.conditions.text ?? '',
-  action: rule.action,
-  channelId: rule.channelId ?? '',
-  mentions: rule.mentions.join(' '),
-  enabled: rule.enabled,
-  continueMatching: rule.continueMatching,
-});
-
-const requestOf = (draft: Draft): CreateRouteRequest => {
-  const events = draft.events
-    .split(',')
-    .map((event) => event.trim())
-    .filter(Boolean);
-  const send = draft.action === 'send';
-  return {
-    name: draft.name.trim(),
-    sourceId: draft.sourceId || null,
-    conditions: {
-      ...(events.length ? { events } : {}),
-      ...(draft.severities.length ? { severities: draft.severities } : {}),
-      ...(draft.text.trim() ? { text: draft.text.trim() } : {}),
-    },
-    action: draft.action,
-    channelId: send ? draft.channelId || null : null,
-    mentions: send ? draft.mentions.split(/\s+/).filter(Boolean) : [],
-    enabled: draft.enabled,
-    continueMatching: draft.continueMatching,
-  };
-};
-
-// The rule being edited, for the tester; id is set when it replaces a saved rule.
-export interface EditedRule {
-  id?: number;
-  request: CreateRouteRequest;
-}
-
-function RuleForm({
-  rule,
-  sources,
-  onDone,
-  onChange,
-}: {
-  rule?: RouteInfo;
-  sources: SourceSummary[];
-  onDone: () => void;
-  onChange: (edited: EditedRule | undefined) => void;
-}) {
-  const queryClient = useQueryClient();
-  const channels = useChannels();
-  const [draft, setDraft] = useState<Draft>(rule ? draftOf(rule) : emptyDraft);
-  const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((d) => ({ ...d, [key]: value }));
-  const save = useMutation({
-    mutationFn: () =>
-      rule
-        ? api<RouteInfo>(`/routes/${rule.id}`, { method: 'PATCH', body: requestOf(draft) })
-        : api<RouteInfo>('/routes', { method: 'POST', body: requestOf(draft) }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: keys.routes });
-      onDone();
-    },
-  });
-
-  useEffect(() => {
-    onChange({ ...(rule ? { id: rule.id } : {}), request: requestOf(draft) });
-  }, [draft, rule, onChange]);
-  useEffect(() => () => onChange(undefined), [onChange]);
-
-  const fields = fieldErrors(save.error);
-  const conditionError = Object.entries(fields).find(([path]) => path.startsWith('conditions'))?.[1];
-  const mentionError = Object.entries(fields).find(([path]) => path.startsWith('mentions'))?.[1];
-  const sending = draft.action === 'send';
-
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    save.mutate();
-  };
-
-  return (
-    <form onSubmit={submit} className="grid gap-4 border-b border-line bg-page/40 p-4 md:grid-cols-2">
-      <h2 className="font-semibold text-white md:col-span-2">{rule ? 'Edit rule' : 'New rule'}</h2>
-      {save.error && !Object.keys(fields).length && (
-        <div className="md:col-span-2">
-          <ErrorBox>{save.error.message}</ErrorBox>
-        </div>
-      )}
-      <TextField
-        label="Name"
-        value={draft.name}
-        onChange={(e) => set('name', e.target.value)}
-        placeholder="Errors to #alerts"
-        error={fields.name}
-      />
-      <SelectField
-        label="Source"
-        value={draft.sourceId}
-        onChange={(e) => set('sourceId', e.target.value)}
-        error={fields.sourceId}
-      >
-        <option value="">Any source</option>
-        {sources.map((source) => (
-          <option key={source.id} value={source.id}>
-            {source.name}
-          </option>
-        ))}
-      </SelectField>
-      <TextField
-        label="Events"
-        value={draft.events}
-        onChange={(e) => set('events', e.target.value)}
-        placeholder="download, grab"
-        hint="Comma-separated; empty matches every event."
-      />
-      <TextField
-        label="Text contains"
-        value={draft.text}
-        onChange={(e) => set('text', e.target.value)}
-        placeholder="4K"
-        hint="Searched in the title, body, and fields."
-      />
-      <fieldset className="space-y-1 md:col-span-2">
-        <legend className="text-xs font-semibold tracking-wide text-muted uppercase">Severities</legend>
-        <div className="flex flex-wrap gap-3">
-          {severities.map((severity) => (
-            <label key={severity} className="flex items-center gap-1.5 text-sm">
-              <input
-                type="checkbox"
-                checked={draft.severities.includes(severity)}
-                onChange={(e) =>
-                  set(
-                    'severities',
-                    e.target.checked
-                      ? [...draft.severities, severity]
-                      : draft.severities.filter((s) => s !== severity),
-                  )
-                }
-              />
-              <SeverityDot severity={severity} /> {severity}
-            </label>
-          ))}
-        </div>
-        <p className="text-xs text-muted">None checked matches every severity.</p>
-      </fieldset>
-      {conditionError && (
-        <div className="md:col-span-2">
-          <ErrorBox>{conditionError}</ErrorBox>
-        </div>
-      )}
-      <SelectField
-        label="When it matches"
-        value={draft.action}
-        onChange={(e) => set('action', e.target.value as Draft['action'])}
-      >
-        <option value="send">Send to a channel</option>
-        <option value="drop">Drop it: send nothing, not even to the fallback</option>
-      </SelectField>
-      {sending ? (
-        <ChannelSelect
-          label="Send to"
-          value={draft.channelId}
-          onChange={(value) => set('channelId', value)}
-          channels={channels.data ?? []}
-          error={fields.channelId}
-        />
-      ) : (
-        <p className="self-end text-xs text-muted">
-          Dropped messages stay in the log with status dropped. Earlier rules that continue still send.
-        </p>
-      )}
-      {sending && (
-        <div className="md:col-span-2">
-          <TextField
-            label="Mentions"
-            value={draft.mentions}
-            onChange={(e) => set('mentions', e.target.value)}
-            placeholder="<@&123456789012345678> @here"
-            error={mentionError}
-            spellCheck={false}
-            hint={
-              <>
-                Space-separated: <code>@here</code>, <code>@everyone</code>, a role as{' '}
-                <code>&lt;@&amp;role id&gt;</code>, or a user as <code>&lt;@user id&gt;</code>. In Discord,
-                turn on Developer Mode and right-click a role or user to copy its id. The bot needs the
-                Mention Everyone permission for @here, @everyone, and roles that are not mentionable.
-              </>
-            }
-          />
-        </div>
-      )}
-      <div className="space-y-3 md:col-span-2">
-        <Toggle label="Rule is on" checked={draft.enabled} onChange={(value) => set('enabled', value)} />
-        {sending && (
-          <Toggle
-            label="Also check later rules"
-            checked={draft.continueMatching}
-            onChange={(value) => set('continueMatching', value)}
-            hint="Off: a match stops here. On: later rules can send the message to more channels."
-          />
-        )}
-      </div>
-      <div className="flex gap-2 md:col-span-2">
-        <Button type="submit" disabled={save.isPending || (sending && !draft.channelId)}>
-          {rule ? 'Save rule' : 'Add rule'}
-        </Button>
-        <Button variant="secondary" onClick={onDone}>
-          Cancel
-        </Button>
-      </div>
-    </form>
-  );
-}
-
-function RuleTarget({ rule, channelNames }: { rule: RouteInfo; channelNames: Map<string, string> }) {
-  if (rule.action === 'drop') return <>drop</>;
-  const channel = rule.channelId ? (channelNames.get(rule.channelId) ?? rule.channelId) : '?';
-  return (
-    <>
-      #{channel}
-      {rule.mentions.length > 0 && ` with ${rule.mentions.join(' ')}`}
-    </>
-  );
-}
 
 function RuleList({
   rules,
@@ -480,23 +227,30 @@ const outcomeText: Record<RoutePreview['outcome'], string> = {
 function RuleTester({
   rules,
   sources,
+  selected,
   edited,
 }: {
   rules: RouteInfo[];
   sources: SourceSummary[];
+  // Used until another source is picked in the tester.
+  selected?: string;
   edited?: EditedRule;
 }) {
   const channelNames = useChannelNames();
-  const [form, setForm] = useState<Required<Omit<RoutePreviewRequest, 'body' | 'draft'>> & { body: string }>({
+  const [form, setForm] = useState<
+    Required<Omit<RoutePreviewRequest, 'body' | 'draft' | 'fields'>> & { body: string }
+  >({
     sourceId: '',
     event: '',
     severity: 'info',
     title: '',
     body: '',
   });
+  // From the loaded log message, for rules that look at a field.
+  const [fieldsOf, setFieldsOf] = useState<MessageField[]>([]);
   const [useEdited, setUseEdited] = useState(true);
   const [messageId, setMessageId] = useState('');
-  const sourceId = form.sourceId || sources[0]?.id || '';
+  const sourceId = form.sourceId || selected || sources[0]?.id || '';
   const withDraft = edited && useEdited;
   const preview = useMutation({
     mutationFn: () =>
@@ -506,6 +260,7 @@ function RuleTester({
           ...form,
           sourceId,
           ...(form.body ? {} : { body: undefined }),
+          ...(fieldsOf.length ? { fields: fieldsOf } : {}),
           ...(withDraft ? { draft: { ...edited.request, ...(edited.id ? { id: edited.id } : {}) } } : {}),
         },
       }),
@@ -516,11 +271,12 @@ function RuleTester({
       const first = message.normalized?.[0];
       setForm({
         sourceId: message.sourceId,
-        event: first?.event ?? '',
+        event: first ? normalizeEvent(first.event) : '',
         severity: first?.severity ?? 'info',
-        title: first?.title ?? '',
-        body: first?.body ?? '',
+        title: (first?.title ?? '').slice(0, 256),
+        body: (first?.body ?? '').slice(0, 4096),
       });
+      setFieldsOf(first ? (withoutStateFields(first).fields ?? []).slice(0, 100) : []);
       preview.reset();
     },
   });
@@ -584,6 +340,14 @@ function RuleTester({
         <div className="sm:col-span-2">
           <TextField label="Body" value={form.body} onChange={set('body')} />
         </div>
+        {fieldsOf.length > 0 && (
+          <p className="text-xs text-muted sm:col-span-2">
+            With the message's fields: {fieldsOf.map(({ name }) => name).join(', ')}.{' '}
+            <button type="button" className="text-accent hover:underline" onClick={() => setFieldsOf([])}>
+              Leave them out
+            </button>
+          </p>
+        )}
         {edited && (
           <div className="sm:col-span-2">
             <Toggle
@@ -641,25 +405,63 @@ function RuleTester({
   );
 }
 
+const tabClass = (active: boolean) =>
+  `rounded px-3 py-1.5 text-sm ${active ? 'bg-raised font-medium text-white' : 'text-muted hover:text-ink'}`;
+
 export function RoutingPage() {
   const routes = useRoutes();
   const sources = useSources();
+  const [params, setParams] = useSearchParams();
   const [edited, setEdited] = useState<EditedRule>();
   const ready = routes.data && sources.data;
+  const showAll = params.get('view') === 'rules';
+  const wanted = params.get('s');
+  const selected = sources.data?.some(({ id }) => id === wanted) ? wanted! : sources.data?.[0]?.id;
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title="Routing" />
+      <PageHeader title="Routing">
+        <button
+          type="button"
+          aria-pressed={!showAll}
+          className={tabClass(!showAll)}
+          onClick={() => setParams({})}
+        >
+          By source
+        </button>
+        <button
+          type="button"
+          aria-pressed={showAll}
+          className={tabClass(showAll)}
+          onClick={() => setParams({ view: 'rules' })}
+        >
+          All rules
+        </button>
+      </PageHeader>
       {(routes.isError || sources.isError) && (
         <ErrorBox>{errorMessage(routes.error ?? sources.error)}</ErrorBox>
       )}
-      {!ready && !routes.isError && <Spinner />}
+      {!ready && !routes.isError && !sources.isError && <Spinner />}
       {ready && (
         <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_28rem]">
-          <RuleList rules={routes.data} sources={sources.data} onEdit={setEdited} />
-          <div className="flex flex-col gap-4">
+          {showAll ? (
+            <RuleList rules={routes.data} sources={sources.data} onEdit={setEdited} />
+          ) : (
+            <SourceRouting
+              rules={routes.data}
+              sources={sources.data}
+              selected={selected}
+              onSelect={(id) => setParams({ s: id }, { replace: true })}
+            />
+          )}
+          <div className="flex min-w-0 flex-col gap-4">
             <FallbackChannel />
-            <RuleTester rules={routes.data} sources={sources.data} edited={edited} />
+            <RuleTester
+              rules={routes.data}
+              sources={sources.data}
+              selected={showAll ? undefined : selected}
+              edited={edited}
+            />
           </div>
         </div>
       )}
