@@ -27,6 +27,7 @@ what-was-done/       work log, one file per day (YYYY-MM-DD.md)
 scripts/             create-lxc.sh, install.sh, setup-tunnel.sh, launcher.sh, notify-check.sh
 adapters/            _template.js, copied to the data folder on first run
 .github/workflows/   ci.yml, release.yml
+.github/assets/      logo, README banner, social preview
 server/src/          index.ts, config/, db/, ingest/, adapters/, core/, queue/, discord/, api/, security/
 server/test/         fixtures/ holds captured payloads per source
 web/src/             pages/, components/, lib/
