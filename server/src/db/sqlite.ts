@@ -188,6 +188,8 @@ export function createSqliteDatabase({ orm }: SqliteHandle, secrets: SecretBox):
       }
     },
 
+    transaction: (fn) => orm.transaction(() => fn()),
+
     getSetting(key) {
       const row = orm.select().from(schema.settings).where(eq(schema.settings.key, key)).get();
       if (!row) return undefined;

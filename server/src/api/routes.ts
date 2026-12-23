@@ -38,6 +38,7 @@ import { registerMuteRoutes } from './mutes.js';
 import { registerRoutingRoutes } from './routing.js';
 import { registerSettingsRoutes } from './settings.js';
 import { registerSourceRoutes } from './sources.js';
+import { registerTransferRoutes } from './transfer.js';
 import { registerUpdateRoutes } from './updates.js';
 import type { UpdateManager } from '../updates/index.js';
 import { openMessageStream } from './stream.js';
@@ -281,6 +282,13 @@ export function registerAdminApi(app: FastifyInstance, deps: AdminApiDeps) {
         schema: deps.schema,
       });
       registerUpdateRoutes(api, { ...(deps.updates ? { updates: deps.updates } : {}), settings });
+      registerTransferRoutes(api, {
+        db,
+        settings,
+        adapters,
+        ...(deps.backups ? { backups: deps.backups } : {}),
+        ...(deps.updates ? { updates: deps.updates } : {}),
+      });
       registerDiscardedRoutes(api, { db, settings, blocker });
       registerSettingsRoutes(api, {
         db,

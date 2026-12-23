@@ -39,6 +39,13 @@ function proxyRangeProblem(range: string): string | null {
     : null;
 }
 
+export function checkTrustedProxies(ranges: string[] | undefined, prefix = '') {
+  ranges?.forEach((range, index) => {
+    const problem = rangeProblem(range) ?? proxyRangeProblem(range);
+    if (problem) throw fieldProblem(`${prefix}trustedProxies.${index}`, problem);
+  });
+}
+
 export function registerSettingsRoutes(api: FastifyInstance, deps: SettingsRouteDeps) {
   const { db, settings, auth, limiter, version, activeBodyLimitBytes, webhookPort } = deps;
 
@@ -53,10 +60,7 @@ export function registerSettingsRoutes(api: FastifyInstance, deps: SettingsRoute
 
   api.put('/settings', async (request): Promise<SettingsInfo> => {
     const changes = parseWith(updateHubSettingsSchema, request.body);
-    changes.trustedProxies?.forEach((range, index) => {
-      const problem = rangeProblem(range) ?? proxyRangeProblem(range);
-      if (problem) throw fieldProblem(`trustedProxies.${index}`, problem);
-    });
+    checkTrustedProxies(changes.trustedProxies);
     settings.updateHub(changes);
     return info();
   });

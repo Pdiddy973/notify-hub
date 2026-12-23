@@ -166,6 +166,9 @@ export interface Database {
   // Writes and reads a row; false when the database is unusable.
   ping(): boolean;
 
+  // Runs every write in fn together, or none when it throws. fn must not be async.
+  transaction<T>(fn: () => T): T;
+
   getSetting(key: string): string | undefined;
   setSetting(key: string, value: string, options?: { encrypted?: boolean }): void;
   deleteSetting(key: string): void;

@@ -17,6 +17,18 @@ export interface DiscardedRouteDeps {
   blocker: AddressBlocker;
 }
 
+export function checkExemptRanges(ranges: string[] | undefined, prefix = '') {
+  ranges?.forEach((range, index) => {
+    const problem = rangeProblem(range);
+    if (problem) throw fieldProblem(`${prefix}exemptRanges.${index}`, problem);
+  });
+}
+
+// Removes the entries a lower cap or shorter retention no longer keeps.
+export function applyDiscardLimits(db: Database, { retentionDays, maxRows }: DiscardedSettings) {
+  db.pruneDiscarded(new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000).toISOString(), maxRows);
+}
+
 export function registerDiscardedRoutes(api: FastifyInstance, { db, settings, blocker }: DiscardedRouteDeps) {
   api.get('/discarded', async (request): Promise<DiscardedPage> => {
     const filter = parseWith(discardedQuerySchema, request.query);
@@ -42,14 +54,9 @@ export function registerDiscardedRoutes(api: FastifyInstance, { db, settings, bl
 
   api.put('/discarded/settings', async (request): Promise<DiscardedSettings> => {
     const changes = parseWith(discardedSettingsSchema.partial(), request.body);
-    changes.exemptRanges?.forEach((range, index) => {
-      const problem = rangeProblem(range);
-      if (problem) throw fieldProblem(`exemptRanges.${index}`, problem);
-    });
+    checkExemptRanges(changes.exemptRanges);
     const next = settings.updateDiscarded(changes);
-    // A lower cap or shorter retention applies at once.
-    const before = new Date(Date.now() - next.retentionDays * 24 * 60 * 60 * 1000).toISOString();
-    db.pruneDiscarded(before, next.maxRows);
+    applyDiscardLimits(db, next);
     return next;
   });
 }

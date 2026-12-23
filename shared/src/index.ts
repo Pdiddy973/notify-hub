@@ -10,3 +10,4 @@ export * from './schedule.js';
 export * from './backups.js';
 export * from './history.js';
 export * from './updates.js';
+export * from './transfer.js';
