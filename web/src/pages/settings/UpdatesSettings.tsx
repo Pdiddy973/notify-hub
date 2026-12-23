@@ -7,39 +7,33 @@ import type {
   UpdateStatus,
 } from '@notify-hub/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState, type FormEvent, type ReactNode } from 'react';
-import { ScheduleEditor } from '../components/ScheduleEditor';
+import { useState } from 'react';
 import {
   Badge,
   Button,
-  Card,
-  ChannelSelect,
+  ChannelOptions,
   ConfirmDialog,
   ErrorBox,
   Notice,
-  PageHeader,
   RestartOverlay,
-  SelectField,
-  Spinner,
   TextField,
   Toggle,
-} from '../components/ui';
-import { api, ApiRequestError, errorMessage } from '../lib/api';
-import { formatFull, formatTime } from '../lib/format';
-import { keys, useChannels, useUpdates } from '../lib/queries';
-import { useStreamEvent } from '../lib/stream';
-
-function Section({ title, children, actions }: { title: string; children: ReactNode; actions?: ReactNode }) {
-  return (
-    <Card className="space-y-4 p-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 className="font-semibold text-white">{title}</h2>
-        {actions && <div className="ml-auto flex flex-wrap gap-2">{actions}</div>}
-      </div>
-      {children}
-    </Card>
-  );
-}
+} from '../../components/ui';
+import { api, errorMessage } from '../../lib/api';
+import { formatFull, formatTime } from '../../lib/format';
+import { keys, useChannels, useUpdates } from '../../lib/queries';
+import { useStreamEvent } from '../../lib/stream';
+import {
+  Group,
+  Groups,
+  Loading,
+  SelectRow,
+  SettingsForm,
+  TextRow,
+  ToggleRow,
+  useSettingsForm,
+} from './parts';
+import { ScheduleRows } from './ScheduleRows';
 
 const stepLabel: Record<UpdateProgress['step'], string> = {
   download: 'Downloading',
@@ -146,7 +140,13 @@ function UpdateDialog({
   );
 }
 
-function ReleaseCard({ status, onRestart }: { status: UpdateStatus; onRestart: (restart: Restart) => void }) {
+function ReleaseGroup({
+  status,
+  onRestart,
+}: {
+  status: UpdateStatus;
+  onRestart: (restart: Restart) => void;
+}) {
   const queryClient = useQueryClient();
   const [confirming, setConfirming] = useState(false);
   const skip = useMutation({
@@ -155,19 +155,11 @@ function ReleaseCard({ status, onRestart }: { status: UpdateStatus; onRestart: (
     onSuccess: (data) => queryClient.setQueryData(keys.updates, data),
   });
   const release = status.available ?? status.latest;
-  if (!release) {
-    return (
-      <Section title="Latest release">
-        <p className="text-sm text-muted">
-          {status.lastCheckedAt ? `${status.running} is the newest version.` : 'Not checked yet.'}
-        </p>
-      </Section>
-    );
-  }
+  if (!release) return null;
   const shownIsLatest = release.version === status.latest?.version;
 
   return (
-    <Section
+    <Group
       title={`Version ${release.version}`}
       actions={
         <a
@@ -223,11 +215,11 @@ function ReleaseCard({ status, onRestart }: { status: UpdateStatus; onRestart: (
           }}
         />
       )}
-    </Section>
+    </Group>
   );
 }
 
-function RollbackCard({
+function RollbackGroup({
   status,
   onRestart,
 }: {
@@ -246,7 +238,7 @@ function RollbackCard({
   });
   if (!target) return null;
   return (
-    <Section title="Roll back">
+    <Group title="Roll back">
       <p className="text-sm">
         Go back to {target.version}, the version that ran before this one, and restore the backup taken before
         the update.
@@ -272,138 +264,127 @@ function RollbackCard({
         </p>
         <p>A backup of the database as it is now is taken first. The hub restarts, and you log in again.</p>
       </ConfirmDialog>
-    </Section>
+    </Group>
   );
 }
 
-type Draft = Omit<UpdateSettings, 'timezone' | 'pinnedVersion' | 'notifyChannelId'> & {
-  timezone: string;
-  pinnedVersion: string;
-  notifyChannelId: string;
-};
-
-function AutoUpdateCard({ status }: { status: UpdateStatus }) {
+function AutoUpdateForm({ status }: { status: UpdateStatus }) {
   const queryClient = useQueryClient();
-  const channels = useChannels();
-  const [draft, setDraft] = useState<Draft>(() => ({
-    ...status.settings,
-    timezone: status.settings.timezone ?? '',
-    pinnedVersion: status.settings.pinnedVersion ?? '',
-    notifyChannelId: status.settings.notifyChannelId ?? '',
-  }));
-  const save = useMutation({
-    mutationFn: (body: Partial<UpdateSettings>) =>
-      api<UpdateSettings>('/updates/settings', { method: 'PUT', body }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.updates }),
-  });
-  const fields = save.error instanceof ApiRequestError ? save.error.fieldErrors() : {};
-  const set =
-    <K extends keyof Draft>(key: K) =>
-    (value: Draft[K]) => {
-      save.reset();
-      setDraft((d) => ({ ...d, [key]: value }));
-    };
-
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    save.mutate({
-      channel: draft.channel,
-      autoUpdate: draft.autoUpdate,
-      schedule: draft.schedule.trim(),
-      timezone: draft.timezone.trim() || null,
-      backupBeforeAuto: draft.backupBeforeAuto,
-      allowMajor: draft.allowMajor,
-      pauseWhenBusy: draft.pauseWhenBusy,
-      pinnedVersion: draft.pinnedVersion.trim() || null,
-      notifyChannelId: draft.notifyChannelId || null,
-    });
+  const channels = useChannels().data ?? [];
+  const { settings } = status;
+  const store = (next: UpdateSettings) => {
+    queryClient.setQueryData<UpdateStatus>(keys.updates, (data) => data && { ...data, settings: next });
+    void queryClient.invalidateQueries({ queryKey: keys.updates });
   };
+  const put = (body: Partial<UpdateSettings>) =>
+    api<UpdateSettings>('/updates/settings', { method: 'PUT', body });
+  const form = useSettingsForm({
+    saved: {
+      channel: settings.channel as string,
+      autoUpdate: settings.autoUpdate,
+      schedule: settings.schedule,
+      timezone: settings.timezone ?? '',
+      backupBeforeAuto: settings.backupBeforeAuto,
+      allowMajor: settings.allowMajor,
+      pauseWhenBusy: settings.pauseWhenBusy,
+      pinnedVersion: settings.pinnedVersion ?? '',
+      notifyChannelId: settings.notifyChannelId ?? '',
+    },
+    submit: (values) =>
+      put({
+        ...values,
+        channel: values.channel as UpdateSettings['channel'],
+        schedule: values.schedule.trim(),
+        timezone: values.timezone.trim() || null,
+        pinnedVersion: values.pinnedVersion.trim() || null,
+        notifyChannelId: values.notifyChannelId || null,
+      }),
+    onSaved: store,
+  });
+  const clearSkipped = useMutation({ mutationFn: () => put({ skippedVersions: [] }), onSuccess: store });
+  const { values, errors, set } = form;
 
   return (
-    <Section title="Automatic updates">
-      <form onSubmit={submit} className="space-y-4">
-        {save.error && !Object.keys(fields).length && <ErrorBox>{save.error.message}</ErrorBox>}
-        <SelectField
-          label="Releases"
-          value={draft.channel}
-          onChange={(e) => set('channel')(e.target.value as Draft['channel'])}
-        >
-          <option value="stable">Stable releases only</option>
-          <option value="prerelease">Include pre-releases</option>
-        </SelectField>
-        <Toggle
-          label="Update automatically on a schedule"
-          checked={draft.autoUpdate}
+    <SettingsForm form={form}>
+      <Group title="Automatic updates">
+        <ToggleRow
+          label="Update on a schedule"
+          hint={
+            values.autoUpdate
+              ? undefined
+              : 'Off: the hub checks every 6 hours and posts when a release is available.'
+          }
+          checked={values.autoUpdate}
           onChange={set('autoUpdate')}
-          hint="Off: the hub checks every 6 hours and posts when a release is available."
         />
-        {draft.autoUpdate && (
+        {values.autoUpdate && (
           <>
-            <ScheduleEditor
-              expression={draft.schedule}
-              timezone={draft.timezone}
+            <ScheduleRows
+              expression={values.schedule}
+              timezone={values.timezone}
               serverTimezone={status.serverTimezone}
               onExpression={set('schedule')}
               onTimezone={set('timezone')}
-              expressionError={fields.schedule}
-              timezoneError={fields.timezone}
+              expressionError={errors.schedule}
+              timezoneError={errors.timezone}
             />
-            <Toggle
-              label="Back up before an automatic update"
-              checked={draft.backupBeforeAuto}
-              onChange={set('backupBeforeAuto')}
+            <ToggleRow
+              label="Back up first"
               hint="Off: releases that change the database are skipped, since no one is there to approve them."
+              checked={values.backupBeforeAuto}
+              onChange={set('backupBeforeAuto')}
             />
-            <Toggle
+            <ToggleRow
               label="Allow new major versions"
-              checked={draft.allowMajor}
+              checked={values.allowMajor}
               onChange={set('allowMajor')}
             />
-            <Toggle
+            <ToggleRow
               label="Wait for an empty queue"
-              checked={draft.pauseWhenBusy}
-              onChange={set('pauseWhenBusy')}
               hint="Waits up to 10 minutes, then tries again at the next scheduled time."
+              checked={values.pauseWhenBusy}
+              onChange={set('pauseWhenBusy')}
             />
           </>
         )}
-        <TextField
-          label="Stay on version (optional)"
-          value={draft.pinnedVersion}
-          onChange={(e) => set('pinnedVersion')(e.target.value)}
-          placeholder="1.2.0"
-          spellCheck={false}
-          error={fields.pinnedVersion}
+      </Group>
+      <Group title="Releases">
+        <SelectRow label="Release channel" value={values.channel} onChange={set('channel')}>
+          <option value="stable">Stable releases only</option>
+          <option value="prerelease">Include pre-releases</option>
+        </SelectRow>
+        <TextRow
+          label="Stay on version"
           hint="Newer releases are ignored while this is set."
+          value={values.pinnedVersion}
+          onChange={set('pinnedVersion')}
+          placeholder="Not set"
+          error={errors.pinnedVersion}
         />
-        <ChannelSelect
+        <SelectRow
           label="Post update news to"
-          value={draft.notifyChannelId}
+          value={values.notifyChannelId}
           onChange={set('notifyChannelId')}
-          channels={channels.data ?? []}
-          emptyLabel="The alert channel"
-        />
-        {status.settings.skippedVersions.length > 0 && (
+          error={errors.notifyChannelId}
+        >
+          <ChannelOptions value={values.notifyChannelId} channels={channels} emptyLabel="The alert channel" />
+        </SelectRow>
+        {settings.skippedVersions.length > 0 && (
           <p className="text-xs text-muted">
-            Skipped: {status.settings.skippedVersions.join(', ')}.{' '}
+            Skipped: {settings.skippedVersions.join(', ')}.{' '}
             <button
               type="button"
               className="underline hover:text-ink"
-              onClick={() => save.mutate({ skippedVersions: [] })}
+              onClick={() => clearSkipped.mutate()}
+              disabled={clearSkipped.isPending}
             >
               Clear
             </button>
           </p>
         )}
-        <p className="text-xs text-muted">How many backups are kept is set on the Backups page.</p>
-        <div className="flex items-center gap-2">
-          <Button type="submit" disabled={save.isPending}>
-            Save
-          </Button>
-          {save.isSuccess && <span className="text-xs text-ok">Saved</span>}
-        </div>
-      </form>
-    </Section>
+        {clearSkipped.error && <ErrorBox>{errorMessage(clearSkipped.error)}</ErrorBox>}
+      </Group>
+    </SettingsForm>
   );
 }
 
@@ -417,10 +398,10 @@ const statusTone: Record<HistoryEntry['status'], 'muted' | 'ok' | 'warn' | 'bad'
 };
 
 function HistoryTable({ history }: { history: HistoryEntry[] }) {
+  if (history.length === 0) return <p className="text-sm text-muted">Nothing yet.</p>;
   return (
-    <Card className="overflow-x-auto">
-      <h2 className="px-4 pt-4 font-semibold text-white">History</h2>
-      <table className="mt-2 w-full text-sm">
+    <div className="overflow-x-auto rounded border border-line">
+      <table className="w-full text-sm">
         <thead className="border-b border-line text-left text-xs tracking-wide text-muted uppercase">
           <tr>
             <th className="px-3 py-2 font-semibold">When</th>
@@ -433,13 +414,6 @@ function HistoryTable({ history }: { history: HistoryEntry[] }) {
           </tr>
         </thead>
         <tbody>
-          {history.length === 0 && (
-            <tr>
-              <td colSpan={7} className="px-3 py-6 text-center text-muted">
-                Nothing yet.
-              </td>
-            </tr>
-          )}
           {history.map((entry) => (
             <tr key={entry.id} className="border-b border-line/50 last:border-0">
               <td className="px-3 py-2 whitespace-nowrap" title={formatFull(entry.startedAt)}>
@@ -460,7 +434,7 @@ function HistoryTable({ history }: { history: HistoryEntry[] }) {
           ))}
         </tbody>
       </table>
-    </Card>
+    </div>
   );
 }
 
@@ -479,7 +453,7 @@ function ResultBanner({ status }: { status: UpdateStatus }) {
   );
 }
 
-export function UpdatesPage() {
+export function UpdatesSettings() {
   const queryClient = useQueryClient();
   const progress = useUpdateProgress();
   const [restart, setRestart] = useState<Restart>();
@@ -492,43 +466,36 @@ export function UpdatesPage() {
   const shownProgress = progress ?? status?.progress;
 
   return (
-    <div className="space-y-4">
-      <PageHeader title="Updates">
-        <Button variant="secondary" onClick={() => check.mutate()} disabled={check.isPending}>
-          {check.isPending ? 'Checking…' : 'Check now'}
-        </Button>
-      </PageHeader>
-      {updates.isPending && <Spinner />}
-      {updates.error && <ErrorBox>{errorMessage(updates.error)}</ErrorBox>}
-      {check.error && <ErrorBox>{errorMessage(check.error)}</ErrorBox>}
+    <>
+      {!status && <Loading error={updates.error} />}
       {status && (
-        <>
-          <ResultBanner status={status} />
-          <Card className="p-4">
-            <dl className="grid grid-cols-[10rem_1fr] gap-y-1 text-sm">
-              <dt className="text-muted">Running</dt>
-              <dd>
-                {status.running} <span className="text-muted">(Node {status.node})</span>
-              </dd>
-              <dt className="text-muted">Last checked</dt>
-              <dd>{status.lastCheckedAt ? formatTime(status.lastCheckedAt) : 'Never'}</dd>
-              {status.lastScheduledRun && (
-                <>
-                  <dt className="text-muted">Last scheduled run</dt>
-                  <dd>
-                    {formatTime(status.lastScheduledRun.at)}: {status.lastScheduledRun.outcome}
-                  </dd>
-                </>
-              )}
-              {status.pending && (
-                <>
-                  <dt className="text-muted">Pending</dt>
-                  <dd>
-                    {status.pending.from} to {status.pending.to}, being confirmed
-                  </dd>
-                </>
-              )}
-            </dl>
+        <Groups>
+          <Group
+            title={`Notify Hub ${status.running}`}
+            description={
+              <>
+                {status.lastCheckedAt
+                  ? `${status.available || status.latest ? '' : 'Up to date. '}Last checked ${formatTime(status.lastCheckedAt)}.`
+                  : 'Not checked for updates yet.'}{' '}
+                Node {status.node}.
+                {status.lastScheduledRun &&
+                  ` Last scheduled run ${formatTime(status.lastScheduledRun.at)}: ${status.lastScheduledRun.outcome}.`}
+              </>
+            }
+            actions={
+              <Button variant="secondary" onClick={() => check.mutate()} disabled={check.isPending}>
+                {check.isPending ? 'Checking…' : 'Check now'}
+              </Button>
+            }
+          >
+            <ResultBanner status={status} />
+            {updates.error && <ErrorBox>{errorMessage(updates.error)}</ErrorBox>}
+            {check.error && <ErrorBox>{errorMessage(check.error)}</ErrorBox>}
+            {status.pending && (
+              <p className="text-sm">
+                Update from {status.pending.from} to {status.pending.to} is being confirmed.
+              </p>
+            )}
             {status.checkError && (
               <div className="mt-3">
                 <Notice>The last check failed: {status.checkError}</Notice>
@@ -542,16 +509,14 @@ export function UpdatesPage() {
                   : ''}
               </p>
             )}
-          </Card>
-          <div className="grid gap-4 lg:grid-cols-2">
-            <div className="space-y-4">
-              <ReleaseCard status={status} onRestart={setRestart} />
-              <RollbackCard status={status} onRestart={setRestart} />
-            </div>
-            <AutoUpdateCard status={status} />
-          </div>
-          <HistoryTable history={status.history} />
-        </>
+          </Group>
+          <ReleaseGroup status={status} onRestart={setRestart} />
+          <RollbackGroup status={status} onRestart={setRestart} />
+          <AutoUpdateForm status={status} />
+          <Group title="History">
+            <HistoryTable history={status.history} />
+          </Group>
+        </Groups>
       )}
       {restart && (
         <RestartOverlay
@@ -569,9 +534,9 @@ export function UpdatesPage() {
               Boolean(data.lastResult && ['rolled-back', 'failed'].includes(data.lastResult.status))
             );
           }}
-          onDone={() => window.location.assign('/updates')}
+          onDone={() => window.location.assign('/settings/updates')}
         />
       )}
-    </div>
+    </>
   );
 }

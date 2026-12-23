@@ -25,7 +25,7 @@ export function Button({
   );
 }
 
-const fieldClass =
+export const fieldClass =
   'w-full rounded border border-line bg-page px-3 py-2 text-sm text-ink placeholder:text-muted ' +
   'focus:border-accent focus:outline-none';
 
@@ -232,9 +232,26 @@ export function ChannelSelect({
   emptyLabel?: string;
   error?: string;
 }) {
-  const known = channels.some((channel) => channel.id === value);
   return (
     <SelectField label={label} value={value} onChange={(e) => onChange(e.target.value)} error={error}>
+      <ChannelOptions value={value} channels={channels} emptyLabel={emptyLabel} />
+    </SelectField>
+  );
+}
+
+// The options of a channel dropdown, keeping a saved channel the bot no longer sees.
+export function ChannelOptions({
+  value,
+  channels,
+  emptyLabel,
+}: {
+  value: string;
+  channels: { id: string; name: string }[];
+  emptyLabel?: string;
+}) {
+  const known = channels.some((channel) => channel.id === value);
+  return (
+    <>
       {emptyLabel !== undefined && <option value="">{emptyLabel}</option>}
       {emptyLabel === undefined && !value && <option value="">Pick a channel</option>}
       {value && !known && <option value={value}>Unknown channel {value}</option>}
@@ -243,7 +260,7 @@ export function ChannelSelect({
           #{channel.name}
         </option>
       ))}
-    </SelectField>
+    </>
   );
 }
 

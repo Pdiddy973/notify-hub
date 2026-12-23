@@ -231,6 +231,7 @@ export interface Database {
   // Newest first.
   listDiscarded(filter?: DiscardFilter): DiscardRow[];
   countDiscarded(filter?: DiscardFilter): number;
+  // Removes every row and hourly count; returns the number of rows.
   clearDiscarded(): number;
   // Removes rows and hourly counts older than the given time, then rows beyond maxRows.
   pruneDiscarded(before: string, maxRows: number): number;

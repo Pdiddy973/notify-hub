@@ -7,24 +7,21 @@ import type {
   RestoreStarted,
 } from '@notify-hub/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState, type FormEvent, type ReactNode } from 'react';
-import { ScheduleEditor } from '../components/ScheduleEditor';
+import { useState } from 'react';
 import {
   Badge,
   Button,
-  Card,
   ConfirmDialog,
   ErrorBox,
+  fieldClass,
   Notice,
-  PageHeader,
   RestartOverlay,
-  Spinner,
-  TextField,
-  Toggle,
-} from '../components/ui';
-import { api, ApiRequestError, errorMessage } from '../lib/api';
-import { formatBytes, formatFull, formatTime } from '../lib/format';
-import { keys, useBackups } from '../lib/queries';
+} from '../../components/ui';
+import { api, errorMessage } from '../../lib/api';
+import { formatBytes, formatFull, formatTime } from '../../lib/format';
+import { keys, useBackups } from '../../lib/queries';
+import { Group, Groups, Loading, NumberRow, SettingsForm, ToggleRow, useSettingsForm } from './parts';
+import { ScheduleRows } from './ScheduleRows';
 
 const kindLabel: Record<BackupKind, string> = {
   scheduled: 'Scheduled',
@@ -33,21 +30,7 @@ const kindLabel: Record<BackupKind, string> = {
   'pre-restore': 'Before restore',
 };
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <Card className="space-y-4 p-4">
-      <h2 className="font-semibold text-white">{title}</h2>
-      {children}
-    </Card>
-  );
-}
-
-type Draft = Omit<Record<keyof BackupSettings, string>, 'scheduleEnabled' | 'compactAfterBackup'> & {
-  scheduleEnabled: boolean;
-  compactAfterBackup: boolean;
-};
-
-const toDraft = (settings: BackupSettings): Draft => ({
+const toValues = (settings: BackupSettings) => ({
   scheduleEnabled: settings.scheduleEnabled,
   schedule: settings.schedule,
   timezone: settings.timezone ?? '',
@@ -58,113 +41,116 @@ const toDraft = (settings: BackupSettings): Draft => ({
   compactThresholdPercent: String(settings.compactThresholdPercent),
 });
 
-function SettingsCard({ data }: { data: BackupList }) {
+function BackupForm({ data }: { data: BackupList }) {
   const queryClient = useQueryClient();
-  const [draft, setDraft] = useState<Draft>(() => toDraft(data.settings));
-  const save = useMutation({
-    mutationFn: (body: BackupSettings) => api<BackupSettings>('/backups/settings', { method: 'PUT', body }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.backups }),
+  const form = useSettingsForm({
+    saved: toValues(data.settings),
+    submit: (values) =>
+      api<BackupSettings>('/backups/settings', {
+        method: 'PUT',
+        body: {
+          scheduleEnabled: values.scheduleEnabled,
+          schedule: values.schedule.trim(),
+          timezone: values.timezone.trim() || null,
+          keepScheduled: Number(values.keepScheduled),
+          keepPreUpdate: Number(values.keepPreUpdate),
+          keepManual: Number(values.keepManual),
+          compactAfterBackup: values.compactAfterBackup,
+          compactThresholdPercent: Number(values.compactThresholdPercent),
+        } satisfies BackupSettings,
+      }),
+    onSaved: (settings) => {
+      queryClient.setQueryData<BackupList>(keys.backups, (list) => list && { ...list, settings });
+      void queryClient.invalidateQueries({ queryKey: keys.backups });
+    },
   });
-  const fields = save.error instanceof ApiRequestError ? save.error.fieldErrors() : {};
-  const set = (key: keyof Draft) => (value: string | boolean) => {
-    save.reset();
-    setDraft((d) => ({ ...d, [key]: value }));
-  };
-
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    save.mutate({
-      scheduleEnabled: draft.scheduleEnabled,
-      schedule: draft.schedule.trim(),
-      timezone: draft.timezone.trim() || null,
-      keepScheduled: Number(draft.keepScheduled),
-      keepPreUpdate: Number(draft.keepPreUpdate),
-      keepManual: Number(draft.keepManual),
-      compactAfterBackup: draft.compactAfterBackup,
-      compactThresholdPercent: Number(draft.compactThresholdPercent),
-    });
-  };
+  const { values, errors, set } = form;
+  const { database } = data;
+  const share = database.size > 0 ? Math.round((database.reclaimable / database.size) * 100) : 0;
 
   return (
-    <Section title="Schedule and keep counts">
-      <form onSubmit={submit} className="space-y-4">
-        {save.error && !Object.keys(fields).length && <ErrorBox>{save.error.message}</ErrorBox>}
-        <Toggle
+    <SettingsForm form={form}>
+      <Group title="Schedule">
+        <ToggleRow
           label="Back up on a schedule"
-          checked={draft.scheduleEnabled}
+          checked={values.scheduleEnabled}
           onChange={set('scheduleEnabled')}
         />
-        {draft.scheduleEnabled && (
-          <ScheduleEditor
-            expression={draft.schedule}
-            timezone={draft.timezone}
+        {values.scheduleEnabled && (
+          <ScheduleRows
+            expression={values.schedule}
+            timezone={values.timezone}
             serverTimezone={data.serverTimezone}
             onExpression={set('schedule')}
             onTimezone={set('timezone')}
-            expressionError={fields.schedule}
-            timezoneError={fields.timezone}
+            expressionError={errors.schedule}
+            timezoneError={errors.timezone}
           />
         )}
-        <div className="grid gap-3 sm:grid-cols-3">
-          <TextField
-            label="Scheduled kept"
-            type="number"
-            min={1}
-            value={draft.keepScheduled}
-            onChange={(e) => set('keepScheduled')(e.target.value)}
-            error={fields.keepScheduled}
-          />
-          <TextField
-            label="Before update kept"
-            type="number"
-            min={1}
-            value={draft.keepPreUpdate}
-            onChange={(e) => set('keepPreUpdate')(e.target.value)}
-            error={fields.keepPreUpdate}
-          />
-          <TextField
-            label="Manual kept"
-            type="number"
-            min={0}
-            value={draft.keepManual}
-            onChange={(e) => set('keepManual')(e.target.value)}
-            error={fields.keepManual}
-            hint="0 keeps them until you delete them."
-          />
-        </div>
-        <p className="text-xs text-muted">
-          Backups taken before a restore are kept until you delete them. The backup a pending update needs is
-          never removed.
-        </p>
-        <Toggle
-          label="Compact the database after a scheduled backup"
-          checked={draft.compactAfterBackup}
-          onChange={set('compactAfterBackup')}
-          hint="Only when free space is at least the share below and at least 10 MB."
+      </Group>
+      <Group
+        title="How many to keep"
+        description="Backups taken before a restore stay until you delete them, and one a pending update needs is never removed."
+      >
+        <NumberRow
+          label="Scheduled"
+          min={1}
+          value={values.keepScheduled}
+          onChange={set('keepScheduled')}
+          error={errors.keepScheduled}
         />
-        {draft.compactAfterBackup && (
-          <TextField
-            label="Free space threshold (%)"
-            type="number"
+        <NumberRow
+          label="Before an update"
+          min={1}
+          value={values.keepPreUpdate}
+          onChange={set('keepPreUpdate')}
+          error={errors.keepPreUpdate}
+        />
+        <NumberRow
+          label="Manual"
+          hint="0 keeps them until you delete them."
+          min={0}
+          value={values.keepManual}
+          onChange={set('keepManual')}
+          error={errors.keepManual}
+        />
+      </Group>
+      <Group
+        title="Database"
+        description={
+          <>
+            {formatBytes(database.size)}, of which {formatBytes(database.reclaimable)} ({share}%) is free
+            space left by deleted messages.{' '}
+            {database.lastCompaction
+              ? `Last compacted ${formatTime(database.lastCompaction.at)}, from ${formatBytes(database.lastCompaction.before)} to ${formatBytes(database.lastCompaction.after)}.`
+              : 'Never compacted.'}
+          </>
+        }
+        actions={<CompactNow busy={Boolean(data.maintenance.busy)} />}
+      >
+        <ToggleRow
+          label="Compact after a scheduled backup"
+          hint="Only when at least 10 MB is free."
+          checked={values.compactAfterBackup}
+          onChange={set('compactAfterBackup')}
+        />
+        {values.compactAfterBackup && (
+          <NumberRow
+            label="Compact when free space reaches"
+            unit="%"
             min={5}
             max={90}
-            value={draft.compactThresholdPercent}
-            onChange={(e) => set('compactThresholdPercent')(e.target.value)}
-            error={fields.compactThresholdPercent}
+            value={values.compactThresholdPercent}
+            onChange={set('compactThresholdPercent')}
+            error={errors.compactThresholdPercent}
           />
         )}
-        <div className="flex items-center gap-2">
-          <Button type="submit" disabled={save.isPending}>
-            Save
-          </Button>
-          {save.isSuccess && <span className="text-xs text-ok">Saved</span>}
-        </div>
-      </form>
-    </Section>
+      </Group>
+    </SettingsForm>
   );
 }
 
-function DatabaseCard({ data }: { data: BackupList }) {
+function CompactNow({ busy }: { busy: boolean }) {
   const queryClient = useQueryClient();
   const [confirming, setConfirming] = useState(false);
   const compact = useMutation({
@@ -174,41 +160,14 @@ function DatabaseCard({ data }: { data: BackupList }) {
       void queryClient.invalidateQueries({ queryKey: keys.backups });
     },
   });
-  const { database } = data;
-  const share = database.size > 0 ? Math.round((database.reclaimable / database.size) * 100) : 0;
-
   return (
-    <Section title="Database">
-      <dl className="grid grid-cols-[10rem_1fr] gap-y-1 text-sm">
-        <dt className="text-muted">Size</dt>
-        <dd>{formatBytes(database.size)}</dd>
-        <dt className="text-muted">Reclaimable</dt>
-        <dd>
-          {formatBytes(database.reclaimable)} ({share}%)
-        </dd>
-        <dt className="text-muted">Last compacted</dt>
-        <dd>
-          {database.lastCompaction
-            ? `${formatTime(database.lastCompaction.at)}: ${formatBytes(database.lastCompaction.before)} to ${formatBytes(database.lastCompaction.after)}`
-            : 'Never'}
-        </dd>
-        <dt className="text-muted">Free disk space</dt>
-        <dd>{formatBytes(data.disk.free)}</dd>
-      </dl>
-      <p className="text-xs text-muted">
-        Old messages are deleted by the retention setting, but the file keeps the freed space until it is
-        compacted.
-      </p>
+    <>
       {compact.isSuccess && (
-        <p className="text-sm text-ok">
-          Compacted from {formatBytes(compact.data.before)} to {formatBytes(compact.data.after)}.
-        </p>
+        <span role="status" className="text-sm text-ok">
+          Compacted
+        </span>
       )}
-      <Button
-        variant="secondary"
-        onClick={() => setConfirming(true)}
-        disabled={Boolean(data.maintenance.busy)}
-      >
+      <Button variant="secondary" onClick={() => setConfirming(true)} disabled={busy}>
         Compact now
       </Button>
       <ConfirmDialog
@@ -228,7 +187,7 @@ function DatabaseCard({ data }: { data: BackupList }) {
           their answer a little later.
         </p>
       </ConfirmDialog>
-    </Section>
+    </>
   );
 }
 
@@ -243,23 +202,22 @@ function BackUpNow({ busy }: { busy?: string }) {
     },
   });
   return (
-    <Card className="p-4">
+    <div>
       <form
-        className="flex flex-wrap items-end gap-3"
+        className="flex flex-wrap items-center gap-2"
         onSubmit={(e) => {
           e.preventDefault();
           create.mutate();
         }}
       >
-        <div className="min-w-48 flex-1">
-          <TextField
-            label="Note (optional)"
-            value={note}
-            maxLength={200}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder="Before changing the routing rules"
-          />
-        </div>
+        <input
+          aria-label="Note for the backup"
+          value={note}
+          maxLength={200}
+          onChange={(e) => setNote(e.target.value)}
+          placeholder="Note (optional)"
+          className={`${fieldClass} min-w-48 max-w-md flex-1`}
+        />
         <Button type="submit" disabled={create.isPending || Boolean(busy)}>
           {create.isPending ? 'Backing up…' : 'Back up now'}
         </Button>
@@ -271,7 +229,7 @@ function BackUpNow({ busy }: { busy?: string }) {
         </div>
       )}
       {create.isSuccess && <p className="mt-2 text-xs text-ok">Backup {create.data.name} created.</p>}
-    </Card>
+    </div>
   );
 }
 
@@ -297,7 +255,7 @@ function BackupTable({ data, onRestored }: { data: BackupList; onRestored: () =>
   const blocked = data.maintenance.restoreBlocked;
 
   return (
-    <Card className="overflow-x-auto">
+    <div className="overflow-x-auto rounded border border-line">
       {blocked && (
         <div className="p-3">
           <Notice>Restore is not available: {blocked}</Notice>
@@ -434,33 +392,34 @@ function BackupTable({ data, onRestored }: { data: BackupList; onRestored: () =>
           </p>
         )}
       </ConfirmDialog>
-    </Card>
+    </div>
   );
 }
 
-export function BackupsPage() {
+export function BackupsSettings() {
   const backups = useBackups();
   const [restarting, setRestarting] = useState(false);
 
   return (
-    <div className="space-y-4">
-      <PageHeader title="Backups" />
-      {backups.isPending && <Spinner />}
-      {backups.error && <ErrorBox>{errorMessage(backups.error)}</ErrorBox>}
+    <>
+      {!backups.data && <Loading error={backups.error} />}
       {backups.data && (
-        <>
-          <p className="text-sm text-muted">
-            Backups are copies of the hub's database in the data folder&apos;s backups folder. Secrets in them
-            stay encrypted with this hub&apos;s APP_SECRET, so restoring one on another machine needs the same{' '}
-            <code className="text-xs">/etc/notify-hub.env</code>. Login sessions are left out.
-          </p>
-          <BackUpNow busy={backups.data.maintenance.busy} />
-          <BackupTable data={backups.data} onRestored={() => setRestarting(true)} />
-          <div className="grid gap-4 lg:grid-cols-2">
-            <SettingsCard data={backups.data} />
-            <DatabaseCard data={backups.data} />
-          </div>
-        </>
+        <Groups>
+          <Group
+            title="Backups"
+            description={
+              <>
+                Copies of the hub's database, without login sessions. Restoring one on another machine needs
+                the same APP_SECRET from <code className="text-xs">/etc/notify-hub.env</code>.
+              </>
+            }
+          >
+            {backups.error && <ErrorBox>{errorMessage(backups.error)}</ErrorBox>}
+            <BackUpNow busy={backups.data.maintenance.busy} />
+            <BackupTable data={backups.data} onRestored={() => setRestarting(true)} />
+          </Group>
+          <BackupForm data={backups.data} />
+        </Groups>
       )}
       {restarting && (
         <RestartOverlay
@@ -473,9 +432,9 @@ export function BackupsPage() {
             const data = (await response.json()) as BackupList;
             return data.maintenance.busy !== 'restart';
           }}
-          onDone={() => window.location.assign('/backups')}
+          onDone={() => window.location.assign('/settings/backups')}
         />
       )}
-    </div>
+    </>
   );
 }

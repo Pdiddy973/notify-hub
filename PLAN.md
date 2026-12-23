@@ -364,7 +364,7 @@ Every source has its own token, so one leaked or mistyped token only affects tha
 
 ## 9. Web UI
 
-The UI is the control plane: eleven pages cover setup, daily monitoring, and every setting, and the log updates live without a refresh.
+The UI is the control plane: nine pages cover setup, daily monitoring, and every setting, and the log updates live without a refresh.
 
 | Page | What it does |
 | --- | --- |
@@ -375,9 +375,9 @@ The UI is the control plane: eleven pages cover setup, daily monitoring, and eve
 | Sources | Add a source by choosing a type; generates a token automatically and shows the full webhook URL, a copy button, setup instructions, test-send, enable toggle, rotate token |
 | Routing | Table of rules with drag-to-reorder priority, conditions (event, severity, text contains), target channel dropdown, and a rule tester |
 | Formatting | Per-source colors, icon, title template, and visible fields, with a live embed preview; adapter-specific options come from the adapter file's config |
-| Settings | Discord connection, retention days, body size limit, admin password, export and import, about and version |
+| Settings | A list of sections on the left and the chosen one on the right: General (webhook address, body size limit, retention days), Discord (connection, channels), Security (admin password, trusted proxies), Backups (export and import come in Phase 7), and Updates. Each form saves from one bar that shows while there are unsaved changes, and leaving a section with unsaved changes asks first |
 
-**Three more pages:** Adapters (loaded files, status and errors, run samples, New adapter, approve permissions) and Updates (running version, check now, release notes, apply, roll back, auto-update settings), and Discarded (requests rejected for a wrong token or unknown source, with filters, a Clear button, and the retention and blocking settings).
+**Two more pages:** Adapters (loaded files, status and errors, run samples, New adapter, approve permissions) and Discarded (requests rejected for a wrong token or unknown source, with filters, a Clear button, and the retention and blocking settings).
 
 **Behavior**
 
@@ -1065,7 +1065,7 @@ Each step emits `updates.progress` over SSE, with a percentage while downloading
 - Without a backup, the rollback switches code only. If the release had database changes, the result says the old version may refuse the newer schema. This is why such a release is blocked without a backup unless the admin overrides it.
 - The old version reads `update-result.json` on start, records it in history, posts a Discord alert, and shows a banner on the dashboard.
 
-**Updates page (`web/src/pages/UpdatesPage.tsx`)**
+**Updates page (Settings, Updates: `web/src/pages/settings/UpdatesSettings.tsx`)**
 
 - Shows the running version; the latest version with its date, release notes as plain preformatted text, and a link to the GitHub release (`rel="noreferrer"`); and badges for "includes database changes" or "needs Node X".
 - Buttons: Check now, Update now (with the backup checkbox), Skip this version, and Roll back to the previous version (when the previous release folder and a backup exist; same marker mechanism, in reverse).
@@ -1201,7 +1201,7 @@ Pre-restore backups are kept until deleted.
   - A compaction that cannot get the lock within 30 seconds gives up and logs it.
 - The result goes into the `updates` history as a `compact` entry, with the size before and after.
 
-**Backups page (`web/src/pages/BackupsPage.tsx`)**
+**Backups page (Settings, Backups: `web/src/pages/settings/BackupsSettings.tsx`)**
 
 - Settings card: schedule switch, cron presets and custom field, timezone, next three runs, the keep counts, and the compaction switch and threshold.
 - Database card: size, reclaimable space, last compaction, and Compact now.

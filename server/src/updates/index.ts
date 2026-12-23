@@ -271,7 +271,7 @@ export function createUpdateManager(deps: UpdateManagerDeps): UpdateManager {
         severity: 'info',
         title: `Notify Hub ${latest.version} is available`,
         body: latest.eligible
-          ? `This hub runs ${version}. Open the Updates page to see the release notes and update.`
+          ? `This hub runs ${version}. Open Settings, Updates to see the release notes and update.`
           : `This hub runs ${version}. It cannot update yet: ${latest.reason}`,
         url: latest.url,
       });

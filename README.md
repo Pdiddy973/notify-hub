@@ -98,7 +98,7 @@ The journal is kept across reboots only if `/var/log/journal` exists.
 <details>
 <summary>Update, repair, and uninstall</summary>
 
-The hub updates itself from the Updates page (see [Backups and updates](#backups-and-updates)). To repair, or to update a hub older than the Updates page, run `install.sh` again. It installs the latest release and never touches the data folder or `/etc/notify-hub.env`.
+The hub updates itself from **Settings, Updates** (see [Backups and updates](#backups-and-updates)). To repair, or to update a hub too old to have it, run `install.sh` again. It installs the latest release and never touches the data folder or `/etc/notify-hub.env`.
 
 To uninstall:
 
@@ -284,9 +284,11 @@ Setup, monitoring, and every setting live in the web UI, and the log updates liv
 | Muted | Active mutes |
 | Discarded | Rejected requests, blocked addresses, and their settings |
 | Adapters | Status, errors, samples, and network permissions |
-| Backups | Back up now, the backup schedule and keep counts, download, restore, delete, and database compaction |
-| Updates | Running and latest version, release notes, Update now, roll back, automatic updates, and history |
-| Settings | Discord connection, alert and fallback channels, webhook address, body size limit, message retention, and password |
+| Settings, General | Webhook address, body size limit, and message retention |
+| Settings, Discord | Bot connection, alert and fallback channels |
+| Settings, Security | Admin password and trusted proxies |
+| Settings, Backups | Back up now, the backup schedule and keep counts, download, restore, delete, and database compaction |
+| Settings, Updates | Running and latest version, release notes, Update now, roll back, automatic updates, and history |
 
 <details>
 <summary>HTTPS and the certificate</summary>
@@ -309,14 +311,14 @@ To reach the UI on a name of your own with a certificate your browsers trust, ru
 - Caddy proxies the UI to port 8080; the hub serves those requests itself instead of redirecting them.
 - `tls internal` makes Caddy sign the certificate with its own authority; install Caddy's root certificate on each device once. With a public domain, remove that line and Caddy gets a certificate from Let's Encrypt.
 - Set **Webhook address** in Settings to the hub's own address, such as `http://192.168.1.20:8080`, and keep webhooks going straight there: the sample refuses `/hook` at Caddy.
-- Add Caddy's address under **Trusted proxies** in Settings (`127.0.0.1` when Caddy runs in the hub's LXC). The hub then uses the client address, HTTPS, and host name Caddy forwards, so failed logins block only that client and the session cookie is marked Secure. Without it, the hub sees every request as coming from Caddy, and five failed logins through Caddy lock everyone out for a while.
+- Add Caddy's address under **Settings, Security, Trusted proxies** (`127.0.0.1` when Caddy runs in the hub's LXC). The hub then uses the client address, HTTPS, and host name Caddy forwards, so failed logins block only that client and the session cookie is marked Secure. Without it, the hub sees every request as coming from Caddy, and five failed logins through Caddy lock everyone out for a while.
 
 </details>
 
 <details>
 <summary>Trusted proxies</summary>
 
-Settings, **Trusted proxies**, lists the addresses or ranges of reverse proxies and tunnels in front of the hub, such as Caddy, or `127.0.0.1` for `cloudflared` on the hub's LXC. It starts empty.
+**Settings, Security, Trusted proxies** lists the addresses or ranges of reverse proxies and tunnels in front of the hub, such as Caddy, or `127.0.0.1` for `cloudflared` on the hub's LXC. It starts empty.
 
 - For a request that comes from one of these, the hub uses `X-Forwarded-For` for the client address, `X-Forwarded-Proto` for HTTPS, and `X-Forwarded-Host` for the same-origin check. Login blocks, webhook blocks, the Discarded log, and the hub log then name the real client.
 - Only the proxy that connected to the hub is trusted: the client address is the last entry of `X-Forwarded-For`. A listed proxy must add that entry itself, as Caddy and `cloudflared` do; one that passes the client's own header along lets the client choose its address. A forwarded value that is not an IP address is refused.
