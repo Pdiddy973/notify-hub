@@ -15,6 +15,7 @@ import {
   max,
   ne,
   notExists,
+  notInArray,
   or,
   sql,
   sum,
@@ -486,6 +487,8 @@ export function createSqliteDatabase({ orm }: SqliteHandle, secrets: SecretBox):
           .where(
             and(
               lt(messages.receivedAt, before),
+              // Messages not yet routed have no deliveries but are still waiting to be processed.
+              notInArray(messages.status, ['received', 'normalized'] satisfies MessageStatus[]),
               notExists(
                 tx
                   .select({ id: deliveries.id })

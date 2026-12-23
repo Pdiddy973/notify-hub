@@ -5,6 +5,7 @@ import {
   openSqlite,
   type Database,
   type DeliveryStatus,
+  type MessageStatus,
   type SqliteHandle,
 } from '../src/db/index.js';
 import { createSecretBox } from '../src/security/index.js';
@@ -13,15 +14,20 @@ import { APP_SECRET, createTestHub, type TestHub } from './support/hub.js';
 const DAY_MS = 24 * 60 * 60 * 1000;
 const daysAgo = (days: number) => new Date(Date.now() - days * DAY_MS).toISOString();
 
-// Stores a message received the given number of days ago, with one delivery per status.
-function addMessage(db: Database, ageDays: number, deliveryStatuses: DeliveryStatus[] = ['sent']) {
+// Stores a message received the given number of days ago, with one delivery per delivery status.
+function addMessage(
+  db: Database,
+  ageDays: number,
+  deliveryStatuses: DeliveryStatus[] = ['sent'],
+  status: MessageStatus = 'delivered',
+) {
   const message = db.insertMessage({
     sourceId: 'sonarr-main',
     receivedAt: daysAgo(ageDays),
     headers: {},
     rawPayload: '{}',
     rawContentType: 'application/json',
-    status: 'delivered',
+    status,
   });
   const deliveries = deliveryStatuses.map((status) =>
     db.insertDelivery({
@@ -69,6 +75,18 @@ describe('message retention in the database', () => {
     expect(db.listDeliveries(queued.message.id)).toHaveLength(2);
     expect(db.getMessage(sending.message.id)).toBeDefined();
     expect(db.getMessage(done.message.id)).toBeUndefined();
+  });
+
+  it('keeps old messages that are still waiting to be processed', () => {
+    const received = addMessage(db, 40, [], 'received');
+    const normalized = addMessage(db, 40, [], 'normalized');
+    const unrouted = addMessage(db, 40, [], 'unrouted');
+
+    expect(db.pruneMessages(daysAgo(30), 100)).toEqual({ messages: 1, deliveries: 0 });
+
+    expect(db.getMessage(received.message.id)).toBeDefined();
+    expect(db.getMessage(normalized.message.id)).toBeDefined();
+    expect(db.getMessage(unrouted.message.id)).toBeUndefined();
   });
 
   it('removes at most the given number of messages per call, oldest first', () => {
