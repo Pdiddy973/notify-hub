@@ -1,6 +1,7 @@
 import type {
   AdapterList,
   BackupList,
+  UpdateStatus,
   ChannelInfo,
   DashboardInfo,
   DiscardedPage,
@@ -33,6 +34,7 @@ export const keys = {
   dashboard: ['dashboard'] as const,
   mutes: ['mutes'] as const,
   backups: ['backups'] as const,
+  updates: ['updates'] as const,
 };
 
 export function useSession() {
@@ -154,5 +156,14 @@ export function useBackups() {
     queryKey: keys.backups,
     queryFn: () => api<BackupList>('/backups'),
     refetchInterval: 15_000,
+  });
+}
+
+// Every second while an update runs, otherwise every 15 seconds.
+export function useUpdates({ fast = false }: { fast?: boolean } = {}) {
+  return useQuery({
+    queryKey: keys.updates,
+    queryFn: () => api<UpdateStatus>('/updates'),
+    refetchInterval: fast ? 1000 : 15_000,
   });
 }

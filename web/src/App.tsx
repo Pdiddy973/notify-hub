@@ -11,6 +11,7 @@ import { RoutingPage } from './pages/RoutingPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SetupPage } from './pages/SetupPage';
 import { SourcesPage } from './pages/SourcesPage';
+import { UpdatesPage } from './pages/UpdatesPage';
 
 const router = createBrowserRouter([
   { path: '/setup', element: <SetupPage /> },
@@ -27,6 +28,7 @@ const router = createBrowserRouter([
       { path: '/muted', element: <MutedPage /> },
       { path: '/adapters', element: <AdaptersPage /> },
       { path: '/backups', element: <BackupsPage /> },
+      { path: '/updates', element: <UpdatesPage /> },
       { path: '/settings', element: <SettingsPage /> },
       { path: '*', element: <Navigate to="/dashboard" replace /> },
     ],
