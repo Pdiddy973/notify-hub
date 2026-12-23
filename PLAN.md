@@ -780,7 +780,7 @@ git push origin v0.1.0
 - [ ] README screenshots and a final read-through so the setup steps are still accurate
 
 * [ ] Retry and backoff tuning, rate-limit pacing, and a 200-message burst test
-* [ ] Payload redaction list, retention job, backups, export and import
+* [ ] Payload redaction list, retention job, export and import (backups are in Phase 8)
 * [ ] Localhost-only UI listener, scripts/setup-tunnel.sh, Cloudflare Access token check, the Remote access settings page, and UI polish for mobile
 
 - [ ] Self-checks with canary, alert channel, recovery messages, fallback notice, and an external Uptime Kuma monitor on `/health`
@@ -789,12 +789,22 @@ git push origin v0.1.0
 
 **Phase 8: Automatic updates**
 
-- [ ] Release checker with stable and pre-release channels, plus the Updates page
-- [ ] In-app update: download, checksum check, extract, backup, symlink switch, restart
-- [ ] `launcher.sh` rollback after failed starts, tested with a deliberately broken release
-- [ ] Maintenance window, pause-when-busy, Node version check, and a Discord notice of each result
+Details are in sections 18.1 and 18.2. Backups come first, because updates depend on them.
 
-* Done when: tagging a new release updates a test LXC by itself, and a deliberately broken release rolls back.
+- [ ] Backup service: online SQLite backup, sessions removed from the copy, sidecar metadata, and pruning by kind
+- [ ] Backups page: settings with a cron schedule, Back up now, list, download, delete, and restore with Accept and Cancel
+- [ ] `launcher.sh` restore from `restore-pending.json`, tested in CI
+- [ ] Release workflow attaches a manifest (version, Node range, schema number, checksum)
+- [ ] Updates settings group, migration for update history, and the `/api/updates` routes
+- [ ] Release checker with stable and pre-release channels, Node check, skip and pin, and the "update available" notice
+- [ ] Updates page: status, release notes, Check now, Update now with a backup checkbox, Skip, history, and live progress; Accept and Cancel warnings, and the backup block with a typed-version override
+- [ ] Apply pipeline: download, checksum, extract, optional database backup, marker, symlink switch, restart
+- [ ] Post-update self-checks, marker removal, launcher refresh, and release and backup pruning
+- [ ] `launcher.sh` rollback after two failed starts, with database restore when a backup exists, tested in CI with a fake broken release
+- [ ] Auto-update scheduler: cron expression with presets, timezone, next-run preview, backup-before-auto switch, allow-major, and pause-when-busy
+- [ ] Roll back to the previous version from the UI
+
+* Done when: a scheduled backup appears on the Backups page and restores, Update now with a backup updates a test LXC, a scheduled run applies a new pre-release on its cron time, and a deliberately broken release rolls back and restores the database.
 
 **Phase 9: Cutover and later features**
 
@@ -916,14 +926,15 @@ The hub checks your GitHub repository for new releases, shows them in the UI, an
 | --- | --- |
 | Channel | Stable releases only, or include pre-releases |
 | Mode | Notify only, or apply automatically |
-| Maintenance window | Only apply between set hours, for example overnight |
+| Auto-update schedule | A cron expression, such as `0 4 * * *`, for when automatic updates may run |
+| Backup first | Back up the database before Update now (checkbox) and before scheduled updates (switch) |
 | Pause when busy | Wait until the queue is empty |
 | Pin version | Stay on a chosen version and ignore newer ones |
 | Notifications | Post update results to a Discord channel |
 
 **Rules**
 
-- Releases that contain a database migration are marked "includes database changes" and apply only inside the maintenance window.
+- Releases that contain a database migration are marked "includes database changes", and the UI warns when one is applied without a backup.
 - Your data folder (`/var/lib/notify-hub`), including adapter files, is never touched; built-in adapters ship inside the release.
 - Updates download only from your own repository's releases and must match the checksum.
 - A release that needs a newer Node.js than the one installed is shown but not applied, and the notice says which version to install.
@@ -943,7 +954,216 @@ The hub checks your GitHub repository for new releases, shows them in the UI, an
 
 - [x] Is the GitHub repository public or private? Public.
 - [ ] Notify only at first, or apply automatically from day one?
-- [ ] What maintenance window suits you?
+- [x] What maintenance window suits you? Replaced by a cron schedule; see the implementation plan below.
+
+### 18.1 Implementation plan: Update now and scheduled auto-update
+
+Two ways to update, sharing one apply pipeline:
+
+- **Update now:** a button on the Updates page, with a "Back up the database first" checkbox (on by default). It opens a warning with Accept and Cancel before anything starts.
+- **Auto-update:** a cron expression decides when the hub may update itself; a separate "Back up before auto-update" switch (on by default) decides whether a backup is taken first.
+
+**Settings (group `updates.settings`, shared Zod schema, same store pattern as `hub.settings`)**
+
+| Setting | Default | Notes |
+| --- | --- | --- |
+| `channel` | `stable` | `stable` or `prerelease` |
+| `autoUpdate` | `false` | Off means check and notify only |
+| `schedule` | `0 4 * * *` | 5-field cron (minute hour day month weekday); seconds field rejected |
+| `timezone` | the server's zone | IANA name; the LXC is usually UTC, so the UI shows it next to the next runs |
+| `backupBeforeAuto` | `true` | Backup before a scheduled update |
+| `allowMajor` | `false` | Auto-update skips a new major version; Update now still offers it |
+| `pauseWhenBusy` | `true` | Wait up to 10 minutes for an empty queue, else skip to the next scheduled run |
+| `pinnedVersion` | none | Ignore anything newer |
+| `skippedVersions` | `[]` | Set by "Skip this version" |
+| `notifyChannelId` | the alert channel | Discord channel for "update available" and results |
+
+The UI offers presets (daily 04:00, Sundays 03:00, every 6 hours) plus a custom field, validates the expression as you type, and shows the next three run times in the chosen zone. Cron parsing uses `croner` (no dependencies, timezone support, `nextRuns`) in `shared/`, so the server and the UI agree on validation.
+
+**Release manifest (release workflow change)**
+
+The release workflow attaches a third asset, `notify-hub-vX.Y.Z.manifest.json`, so the hub can decide before downloading anything:
+
+```json
+{ "version": "1.2.0", "node": ">=22", "schema": 4, "sha256": "<tarball hash>" }
+```
+
+`schema` is the number of migrations in `server/migrations/meta/_journal.json`; a release whose `schema` is higher than the running one is marked "includes database changes". `node` comes from the root `package.json` `engines` field.
+
+**Checker (`server/src/updates/checker.ts`)**
+
+- Calls `https://api.github.com/repos/Pdiddy973/notify-hub/releases` every 6 hours and on "Check now". The repository is a constant in code, not a setting.
+- Picks the newest eligible release: matches the channel, is newer than running (semver), is not skipped, is at or below a pinned version, and its manifest's `node` range accepts `process.versions.node`. An ineligible newer release is still shown, with the reason, such as "needs Node 24".
+- Stores the result in the `updates` table and pushes an `updates.status` SSE event. It posts "update available" to Discord once per version.
+
+**Scheduler (`server/src/updates/scheduler.ts`)**
+
+- A `croner` job built from `schedule` and `timezone`, rebuilt when the settings change, stopped on shutdown, and run with overlap protection.
+- Each run: check, pick an eligible release (skipping a new major unless `allowMajor` is on), wait while busy if `pauseWhenBusy` is on, then run the apply pipeline with `backup = backupBeforeAuto`. A release with database changes is skipped when `backupBeforeAuto` is off, because no one is there to override the block; the run is logged and Discord gets a notice saying so.
+- Runs missed while the hub was down are not caught up; the next scheduled time applies.
+- Each run is logged, including "up to date" and "skipped: queue busy", so the Updates page can show the last run and its outcome.
+
+**Apply pipeline (`server/src/updates/apply.ts`)**, one at a time behind an in-process lock and the pending marker:
+
+1. Preflight:
+   - The hub must run from the release layout (`/opt/notify-hub/current` is a symlink). Otherwise, in `npm run dev` or on Windows, Apply is disabled with that reason.
+   - Free disk space must cover the tarball × 3, plus the database size when a backup is taken.
+   - **Backup block:** a release with database changes and no backup is refused unless the request carries `override` equal to the target version (see the Updates page). The server checks this; it does not rely on the UI.
+2. Download the tarball and `.sha256` into `releases/<tag>.partial`, only from `api.github.com` and GitHub's release-asset redirect hosts, with a size cap (200 MB) and a timeout.
+3. Verify the SHA-256 against both the `.sha256` asset and the manifest; on a mismatch, delete the files and fail.
+4. Extract with `tar -xzf --no-same-owner`, check that `server/dist/index.js` exists and `package.json` version equals the tag, then rename to `releases/<tag>`.
+5. Backup, if chosen: a backup of kind `pre-update` through the backup service (section 18.2).
+6. Write `update-pending.json` in the data folder: `{ from, to, backup, attempts: 0, startedAt, trigger }`.
+7. Swap the symlink atomically (`current.new` then rename over `current`), post "updating to vX" to Discord, send a `updates.restarting` SSE event, close gracefully (the SQLite queue keeps undelivered messages), and exit 0. systemd's `Restart=always` starts the new code, and migrations run.
+
+Each step emits `updates.progress` over SSE, with a percentage while downloading. The UI shows a "Hub is restarting" overlay that polls `/health` and reloads once the version changes.
+
+**Confirming the new version**
+
+- On start, when a pending marker names this version, the hub runs self-checks for 60 seconds: migrations applied, database writable, listener up, adapters loaded. Discord being disconnected is reported but does not fail the update, because a Discord outage is not the release's fault.
+- If the checks pass, the hub removes the marker, records the success, copies the new `scripts/launcher.sh` over `/opt/notify-hub/launcher.sh`, and prunes releases (keeps 3, never `current` or the previous one) and pre-update backups (by the Backups page setting). Then it posts "updated to vX" to Discord.
+- If the checks fail, the hub exits 1 so the launcher can count the attempt.
+- While a marker is present, the diagnostics watchdog kills the process after 30 seconds frozen, so a hang counts as a failed start instead of blocking forever.
+
+**Launcher rollback (`scripts/launcher.sh`)**
+
+- If `update-pending.json` exists, increment `attempts` with `jq`. On the third start (two failed), roll back:
+  - point `current` at `from`;
+  - if there is a backup, move `hub.db` aside as `hub.db.failed`, remove `-wal` and `-shm`, and copy the backup into place;
+  - write `update-result.json` with `{ status: "rolled-back", from, to, restoredBackup }` and remove the marker.
+- Without a backup, the rollback switches code only. If the release had database changes, the result says the old version may refuse the newer schema. This is why such a release is blocked without a backup unless the admin overrides it.
+- The old version reads `update-result.json` on start, records it in history, posts a Discord alert, and shows a banner on the dashboard.
+
+**Updates page (`web/src/pages/UpdatesPage.tsx`)**
+
+- Shows the running version; the latest version with its date, release notes as plain preformatted text, and a link to the GitHub release (`rel="noreferrer"`); and badges for "includes database changes" or "needs Node X".
+- Buttons: Check now, Update now (with the backup checkbox), Skip this version, and Roll back to the previous version (when the previous release folder and a backup exist; same marker mechanism, in reverse).
+- **Confirm dialogs:** Update now and Roll back each open a warning with Accept and Cancel, without asking for the password again.
+  - Update now says the hub will restart and which version it moves to, and whether a backup will be taken.
+  - Roll back says which version it returns to and that the database goes back to the backup taken before the update, so any changes made since are lost.
+- **Backup block and override:** when the backup box is unchecked and the release includes database changes, Accept is disabled and the dialog explains that a rollback could not restore the database. Below that is an "Override" field: typing the exact new version number, such as `1.2.0`, enables Accept and sends it as `override`.
+- The Auto-update card holds the switch, cron presets and custom field, timezone, next three runs, backup switch, allow-major, pause-when-busy, and notify channel. How many backups are kept is set on the Backups page.
+- A history table from the `updates` table shows when, trigger (manual or scheduled), from, to, backup file, result, and error.
+
+**API (all need a session; bodies parsed with shared schemas through `parseWith`)**
+
+| Route | Purpose |
+| --- | --- |
+| `GET /api/updates` | Status, latest release, eligibility, history, next runs |
+| `POST /api/updates/check` | Check now |
+| `POST /api/updates/apply` | `{ version, backup: boolean, override?: string }` |
+| `POST /api/updates/skip` | `{ version }` |
+| `POST /api/updates/rollback` | Roll back to the previous release |
+| `GET/PUT /api/updates/settings` | The settings group above |
+
+**Database**
+
+A numbered migration extends the existing `updates` table with `trigger`, `from_version`, `to_version`, `backup_path`, `error`, and `finished_at`, and turns it into the history log; check results stay in memory and in the settings row.
+
+**Security checklist (section 10 and `CLAUDE.md`)**
+
+- Outbound traffic only to the fixed repository on GitHub, and the checksum is verified before extraction. No GitHub token is needed, because the repository is public.
+- Logged URLs carry no tokens, and release notes are never rendered as HTML.
+- Backups are 0600, owned by `notifyhub`, and stay inside `DATA_DIR`.
+- A checksum from the same release only proves the download is intact. Signing releases (GitHub artifact attestations) is a later hardening step.
+- Tests:
+  - 401 on every route without a session;
+  - a checksum mismatch is rejected and nothing is extracted;
+  - a non-GitHub redirect host is refused;
+  - the apply route refuses a `version` the checker does not offer;
+  - a release with database changes and no backup is refused when `override` is missing or wrong.
+
+**Tests**
+
+- Unit tests:
+  - cron validation and next-run calculation across timezones and DST;
+  - eligibility (channel, pin, skip, major, Node range);
+  - scheduler decisions (busy, no release, major skipped);
+  - backup creation and pruning;
+  - the marker lifecycle.
+- Launcher tests: a shell test in CI with a fake release layout whose `node` exits 1. It checks the rollback, the restored database, and `update-result.json`.
+- On a test LXC:
+  - tag a good pre-release and let the schedule apply it;
+  - tag a pre-release that crashes on start and confirm it rolls back with the backup restored;
+  - repeat with the backup off, confirm the block, then override it by typing the version.
+
+**Decisions for this plan**
+
+- [x] No backup and a release with database changes: blocked, with an override that needs the new version number typed in. Scheduled runs skip such a release.
+- [x] Update now and Roll back show a warning with Accept and Cancel; no second password prompt.
+- [x] Backups get their own page (section 18.2), where they are configured, listed, downloaded, and restored.
+
+### 18.2 Implementation plan: Backups page
+
+Backups are built first, because updates depend on them. They cover the Phase 7 "backups" item; export and import stay in Phase 7.
+
+**Backup service (`server/src/backups/`)**
+
+- One function makes every backup: `better-sqlite3`'s online `db.backup()` into `backups/.partial`, then rename to `backups/hub-<kind>-<version>-<UTC timestamp>.db` with mode 0600, owned by `notifyhub`.
+- On the copy only, before the rename, it deletes the `sessions` rows, so a downloaded backup cannot be used to take over a login session.
+- Each backup gets a sidecar `<name>.json`: `{ kind, version, schema, createdAt, size, note }`. The page lists backups from these files.
+- Kinds:
+  - `scheduled`: taken by the backup schedule;
+  - `manual`: Back up now;
+  - `pre-update`: taken before an update;
+  - `pre-restore`: taken automatically before a restore.
+- Secrets inside stay encrypted with `APP_SECRET`, as they are in the live database. A backup restored on another machine needs the same `/etc/notify-hub.env`, and the page says so.
+- Backups always go to `DATA_DIR/backups`, which the systemd unit can already write. There is no setting for a different folder.
+
+**Settings (group `backups.settings`)**
+
+| Setting | Default | Notes |
+| --- | --- | --- |
+| `scheduleEnabled` | `true` | Scheduled backups on or off |
+| `schedule` | `30 3 * * *` | 5-field cron with the same validation, presets, and next-run preview as updates |
+| `timezone` | the server's zone | IANA name |
+| `keepScheduled` | `7` | Scheduled backups kept |
+| `keepPreUpdate` | `3` | Pre-update backups kept; the one a pending update needs is never pruned |
+| `keepManual` | `0` | 0 means manual backups are kept until deleted |
+
+Pre-restore backups are kept until deleted.
+
+**Backups page (`web/src/pages/BackupsPage.tsx`)**
+
+- Settings card: schedule switch, cron presets and custom field, timezone, next three runs, and the keep counts.
+- Back up now button, with an optional note.
+- Table of backups: created, kind, hub version, schema, size, and note, with Download, Restore, and Delete on each row. The newest backup is at the top, and a footer shows the total size and free disk space.
+- **Restore** opens a warning with Accept and Cancel. It names the backup, says that everything changed since then is lost and the hub restarts, and that a `pre-restore` backup is taken first.
+  - A backup whose `schema` is newer than the running version is refused, because older code cannot read a newer schema.
+  - A backup with an older schema is allowed; migrations bring it forward on start.
+- **Delete** also asks Accept and Cancel. The backup a pending update needs cannot be deleted.
+
+**Restore mechanics**
+
+- The hub takes the `pre-restore` backup, writes `restore-pending.json` (`{ backup, startedAt }`), and exits 0.
+- On the next start, `launcher.sh` sees the marker before Node runs:
+  - it moves `hub.db` aside as `hub.db.before-restore`;
+  - it removes `-wal` and `-shm`, copies the backup into place, and removes the marker;
+  - it then starts the hub, which records the result and posts it to Discord.
+- The database file is replaced only while the hub is stopped.
+
+**API (all need a session; bodies parsed with shared schemas through `parseWith`)**
+
+| Route | Purpose |
+| --- | --- |
+| `GET /api/backups` | List, settings, next runs, disk space |
+| `POST /api/backups` | Back up now `{ note? }` |
+| `GET /api/backups/:name/download` | Streams the file with `Content-Disposition: attachment` and `Cache-Control: no-store` |
+| `POST /api/backups/:name/restore` | Restore and restart |
+| `DELETE /api/backups/:name` | Delete |
+| `GET/PUT /api/backups/settings` | The settings group above |
+
+**Security and tests**
+
+- `:name` must match an existing backup name exactly (pattern `^hub-[a-z-]+-[0-9A-Za-z.-]+-\d{8}T\d{6}Z\.db$`), and the file is resolved inside `DATA_DIR/backups`, so path traversal is impossible.
+- Downloads and restores are logged by name only.
+- Tests:
+  - 401 on every route without a session;
+  - a traversal name such as `..%2Fhub.db` is refused;
+  - a downloaded backup has no session rows;
+  - a restore refuses a newer schema;
+  - pruning respects each keep count and the pending-update backup;
+  - the launcher's restore runs in a CI shell test.
 
 ## 19. Recommended extra features
 
