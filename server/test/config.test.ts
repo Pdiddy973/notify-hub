@@ -8,10 +8,12 @@ describe('loadConfig', () => {
     expect(loadConfig({ APP_SECRET })).toEqual({ ...defaultConfig, appSecret: APP_SECRET });
   });
 
-  it('reads PORT, UI_PORT, DATA_DIR, and LOG_LEVEL', () => {
-    expect(
-      loadConfig({ APP_SECRET, PORT: '9000', UI_PORT: '9001', DATA_DIR: './data', LOG_LEVEL: 'debug' }),
-    ).toMatchObject({ port: 9000, tunnelPort: 9001, dataDir: './data', logLevel: 'debug' });
+  it('reads PORT, DATA_DIR, and LOG_LEVEL', () => {
+    expect(loadConfig({ APP_SECRET, PORT: '9000', DATA_DIR: './data', LOG_LEVEL: 'debug' })).toMatchObject({
+      port: 9000,
+      dataDir: './data',
+      logLevel: 'debug',
+    });
   });
 
   it('reads HTTPS_PORT, where 0 turns HTTPS off', () => {
@@ -25,15 +27,12 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ APP_SECRET: 'short' })).toThrow(/at least 32/);
   });
 
-  it.each([
-    { PORT: 'abc' },
-    { PORT: '0' },
-    { UI_PORT: '70000' },
-    { HTTPS_PORT: '70000' },
-    { LOG_LEVEL: 'loud' },
-  ])('rejects %o', (env) => {
-    expect(() => loadConfig({ APP_SECRET, ...env })).toThrow(/Invalid environment/);
-  });
+  it.each([{ PORT: 'abc' }, { PORT: '0' }, { HTTPS_PORT: '70000' }, { LOG_LEVEL: 'loud' }])(
+    'rejects %o',
+    (env) => {
+      expect(() => loadConfig({ APP_SECRET, ...env })).toThrow(/Invalid environment/);
+    },
+  );
 });
 
 describe('readVersion', () => {

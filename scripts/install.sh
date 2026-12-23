@@ -138,7 +138,6 @@ write_env_file() {
 APP_SECRET=$(od -An -tx1 -N32 /dev/urandom | tr -d ' \n')
 PORT=8080
 HTTPS_PORT=8443
-UI_PORT=8081
 DATA_DIR=$DATA_DIR
 LOG_LEVEL=info
 EOF

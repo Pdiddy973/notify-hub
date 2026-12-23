@@ -300,7 +300,7 @@ template error. Disable helpers that could run code. Test the fallback.
 
 **Scope**
 
-- `GET /metrics` on the LAN listener only (never on the tunnel listener), with an optional bearer token.
+- `GET /metrics`, with an optional bearer token.
 - Metrics: `messages_received_total{source}`, `deliveries_total{status}`, delivery latency histogram, `queue_depth`, `last_message_timestamp{source}`, `health_check_status{check}`.
 - A Metrics section in `README.md` with a Prometheus scrape example, and a starter Grafana dashboard JSON.
 
@@ -308,9 +308,8 @@ template error. Disable helpers that could run code. Test the fallback.
 
 ```text
 Follow the ground rules in TODO.md. Add GET /metrics in Prometheus format using
-prom-client, registered on the LAN listener only, with an optional bearer token
-setting. Add the listed metrics, a Metrics section in README.md, and a starter Grafana
-dashboard JSON. Test that the route does not exist on the tunnel listener.
+prom-client, with an optional bearer token setting. Add the listed metrics, a Metrics section in README.md, and a starter Grafana
+dashboard JSON. Test that a wrong token is refused.
 ```
 
 ## 14. notify command-line helper
@@ -382,7 +381,6 @@ queries against seeded data.
 
 - `users` table with Argon2 password hashes and roles `admin` and `viewer`; viewers see logs but cannot edit, and raw payloads are hidden from them.
 - `audit_log` table recording config changes with before and after values (redacted).
-- Optional mapping from a Cloudflare Access email to a user.
 - Migration that turns the existing admin account into the first admin user.
 
 **Done when:** a viewer can read the log but every edit endpoint refuses them, and every config change appears in the audit page.
@@ -391,8 +389,7 @@ queries against seeded data.
 Follow the ground rules in TODO.md. Add multi-user support: a users table with
 Argon2 hashes and admin and viewer roles, role checks on every admin API route,
 hidden raw payloads for viewers, an audit_log table with redacted before and
-after values, an Audit page, and an optional Cloudflare Access email to user
-mapping. Migrate the existing admin. Test authorization on every route.
+after values, and an Audit page. Migrate the existing admin. Test authorization on every route.
 ```
 
 ---
@@ -405,4 +402,5 @@ Smaller ideas that are not yet scoped:
 - Open-in links on messages (for example, open in Sonarr or Plex).
 - Adapter sharing: export and import adapter files from the UI.
 - Multiple Discord servers.
+- Remote access to the web UI from outside the LAN, such as a Cloudflare Tunnel. Dropped from the plan for now; the earlier design is in the git history of `PLAN.md`.
 - Proxmox snapshot before each update, through an API token.

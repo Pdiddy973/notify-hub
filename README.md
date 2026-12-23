@@ -296,7 +296,7 @@ Setup, monitoring, and every setting live in the web UI, and the log updates liv
 The web UI is served over HTTPS on port 8443 with a certificate the hub makes for itself on first start. Over HTTPS the browser uses HTTP/2, which sends all of a tab's requests over one connection. Over plain HTTP a browser opens at most six connections to the hub across all its tabs, and with several hub tabs open, pages stop loading until a connection frees up.
 
 - **First visit:** the browser warns that the certificate is not trusted, because the hub signed it itself. Accept it once. The hub logs the certificate's SHA-256 fingerprint on each start, so you can compare it with the one the browser shows.
-- **Webhooks stay on plain HTTP** on port 8080, since most services refuse a self-signed certificate. The URLs on the Sources page use that port. Opening any other page on port 8080 redirects to HTTPS, except through a reverse proxy or tunnel (a request with `X-Forwarded-For` or `Forwarded`), which serves its own HTTPS.
+- **Webhooks stay on plain HTTP** on port 8080, since most services refuse a self-signed certificate. The URLs on the Sources page use that port. Opening any other page on port 8080 redirects to HTTPS, except through a reverse proxy (a request with `X-Forwarded-For` or `Forwarded`), which serves its own HTTPS.
 - **The certificate** is in `/var/lib/notify-hub/tls/` (`cert.pem`, and `key.pem` readable only by the hub). It is valid for 10 years and names the LXC's host name, `localhost`, and its IPv4 addresses at the time it was made.
 - **A new certificate**, for example after the address changes: delete the `tls` folder and restart the hub. To use your own certificate instead, put your `cert.pem` and `key.pem` there; the hub never replaces existing files.
 - **When HTTPS cannot start**, for example without `openssl` or with a key that does not match the certificate, the hub logs `HTTPS is off` with the reason and serves the UI on port 8080 over plain HTTP.
@@ -318,10 +318,10 @@ To reach the UI on a name of your own with a certificate your browsers trust, ru
 <details>
 <summary>Trusted proxies</summary>
 
-**Settings, Security, Trusted proxies** lists the addresses or ranges of reverse proxies and tunnels in front of the hub, such as Caddy, or `127.0.0.1` for `cloudflared` on the hub's LXC. It starts empty.
+**Settings, Security, Trusted proxies** lists the addresses or ranges of reverse proxies in front of the hub, such as Caddy. It starts empty.
 
 - For a request that comes from one of these, the hub uses `X-Forwarded-For` for the client address, `X-Forwarded-Proto` for HTTPS, and `X-Forwarded-Host` for the same-origin check. Login blocks, webhook blocks, the Discarded log, and the hub log then name the real client.
-- Only the proxy that connected to the hub is trusted: the client address is the last entry of `X-Forwarded-For`. A listed proxy must add that entry itself, as Caddy and `cloudflared` do; one that passes the client's own header along lets the client choose its address. A forwarded value that is not an IP address is refused.
+- Only the proxy that connected to the hub is trusted: the client address is the last entry of `X-Forwarded-For`. A listed proxy must add that entry itself, as Caddy does; one that passes the client's own header along lets the client choose its address. A forwarded value that is not an IP address is refused.
 - Failed logins are counted per client, with IPv6 clients counted per /64, and also per proxy: 20 failures through one proxy within 10 minutes block logins through it, so guesses spread over many addresses are still stopped.
 - List only proxies you run, as single addresses or ranges of at most /24 (IPv6 /64). Anything at a listed address can claim to be any client, and so dodge the per-client blocks.
 
@@ -515,9 +515,8 @@ The admin API under `/api` serves the web UI and needs a login. Its routes are i
 
 Planned next, with full designs in [PLAN.md](PLAN.md) and [TODO.md](TODO.md):
 
-- Remote access to the UI through a Cloudflare Tunnel
 - Self-checks with alerts, and automatic retries for failed deliveries
-- Adapters for Plex, SABnzbd, Proxmox, Uptime Kuma, and Dockhand, plus a health-check script
+- Adapters for Plex, SABnzbd, Proxmox, and Uptime Kuma, plus a health-check script
 - A formatting editor
 
 ## License

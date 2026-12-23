@@ -139,7 +139,7 @@ function ProxyForm({ settings }: { settings: SettingsInfo }) {
       >
         <TextAreaRow
           label="Proxy addresses"
-          hint="Such as Caddy, or 127.0.0.1 for cloudflared on this LXC. One per line; ranges up to /24 (IPv6 /64). List only proxies you run that add the client address themselves, as Caddy and cloudflared do: anything at these addresses can claim any client address."
+          hint="Such as Caddy. One per line; ranges up to /24 (IPv6 /64). List only proxies you run that add the client address themselves, as Caddy does: anything at these addresses can claim any client address."
           rows={4}
           value={form.values.trustedProxies}
           onChange={form.set('trustedProxies')}

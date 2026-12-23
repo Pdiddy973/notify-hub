@@ -11,8 +11,8 @@ Discord Notification Hub: one self-hosted Node service that receives every webho
 - Everything configured in the UI: Discord connection, sources, routing, formatting.
 - A searchable log with the raw payload, the formatted message, and any error.
 - New services are added as a single adapter file.
-- Also in scope: automatic updates from GitHub releases (backup first, rollback on failure) and remote UI access through an outbound-only Cloudflare Tunnel.
-- Launch sources: Sonarr, Radarr, Prowlarr, Plex, SABnzbd, Proxmox, Dockhand, Uptime Kuma, and VM health-check scripts.
+- Also in scope: automatic updates from GitHub releases (backup first, rollback on failure).
+- Launch sources: Sonarr, Radarr, Prowlarr, Plex, SABnzbd, Proxmox, Uptime Kuma, and VM health-check scripts.
 - Not a goal: Notifiarr's TRaSH Guides sync or library stat reporting.
 
 ## Stack
@@ -24,7 +24,7 @@ TypeScript on Node 22 LTS: Fastify, discord.js v14, SQLite via better-sqlite3, D
 ```text
 docs/                screenshots only
 what-was-done/       work log, one file per day (YYYY-MM-DD.md)
-scripts/             create-lxc.sh, install.sh, setup-tunnel.sh, launcher.sh, test-launcher.sh, notify-check.sh
+scripts/             create-lxc.sh, install.sh, launcher.sh, test-launcher.sh, notify-check.sh
 adapters/            _template.js, copied to the data folder on first run
 examples/            Caddyfile for running Caddy in front of the hub
 .github/workflows/   ci.yml, release.yml
@@ -66,7 +66,7 @@ The hub holds the bot token, source tokens, and the admin login, so every change
 **Rules for every change**
 
 - Admin API routes need a session; a route marked `config: { public: true }` needs a stated reason. Validate every body and query with a shared Zod schema through `parseWith`.
-- Secrets (bot token, source tokens, API keys, GitHub and tunnel tokens) are stored through the `SecretBox`, never returned by the API after saving, never logged, and left out of exports unless encrypted. Compare them with `tokensMatch`. The one exception: `POST /api/sources/:id/url` returns a source's webhook URL, token included, when the admin asks for it on the source page; it sends `Cache-Control: no-store`, and no other response may contain a source token.
+- Secrets (bot token, source tokens, API keys) are stored through the `SecretBox`, never returned by the API after saving, never logged, and left out of exports unless encrypted. Compare them with `tokensMatch`. The one exception: `POST /api/sources/:id/url` returns a source's webhook URL, token included, when the admin asks for it on the source page; it sends `Cache-Control: no-store`, and no other response may contain a source token.
 - Source options (`sources.config`) can hold service keys: the database layer seals the whole object, and exports and import previews show only what `maskOptions` allows.
 - Never log request bodies, headers, or full webhook URLs; logged URLs go through `maskHookToken`. Read every new log line and error message for secrets.
 - Ingest checks the token before reading the body; a rejected request gets the shared 404 and only a discarded-log row. Every stored payload goes through the redactor, and a new body format (such as multipart) needs redaction before it is stored.
@@ -81,7 +81,7 @@ The hub holds the bot token, source tokens, and the admin login, so every change
 
 - Phase 4: adapters run in worker threads with time limits and no access to the database or secrets; network use only with an approved `fetch` permission.
 - Phase 5: redact multipart bodies (Plex) before storage.
-- Phase 6 tunnel: consider the `__Host-` cookie prefix; send HSTS only where the certificate is publicly trusted, never with the LAN self-signed one; verify the Cloudflare Access token on every tunneled request; make the redaction list configurable; exports leave secrets out.
+- Phase 6 web UI: consider the `__Host-` cookie prefix; send HSTS only where the certificate is publicly trusted, never with the LAN self-signed one; make the redaction list configurable; exports leave secrets out.
 - Phase 6 service: test further systemd hardening on the LXC (PrivateDevices, ProtectKernelTunables, ProtectKernelModules, ProtectControlGroups, RestrictNamespaces, an empty CapabilityBoundingSet).
 
 **Backups and updates (done in Phase 8)**
