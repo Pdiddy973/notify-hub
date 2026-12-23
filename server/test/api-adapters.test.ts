@@ -35,10 +35,8 @@ describe('adapters API', () => {
       'boom',
       'demo',
       'health-check',
-      'plex',
       'prowlarr',
       'radarr',
-      'sabnzbd',
       'sonarr',
       'standard',
     ]);

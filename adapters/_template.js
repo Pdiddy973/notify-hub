@@ -17,7 +17,7 @@ export default {
   // Your own version number, shown on the Adapters page.
   version: 1,
 
-  // How the request body is read: 'json', 'form' (URL-encoded or multipart), or 'text'.
+  // How the request body is read: 'json', 'form' (URL-encoded), or 'text'.
   parse: 'json',
 
   // Settings each source of this type can have; normalize receives them as config.
