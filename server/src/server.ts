@@ -7,6 +7,7 @@ import Fastify, {
 import { existsSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { Http2SecureServer } from 'node:http2';
+import { isIP } from 'node:net';
 import { join, relative, sep } from 'node:path';
 import type { TLSSocket } from 'node:tls';
 import { maskHookToken, watchRequests, type RequestWatchOptions } from './core/diagnostics.js';
@@ -76,8 +77,9 @@ export function buildServer({
           }
         : logger,
     bodyLimit: ADMIN_BODY_LIMIT,
-    // Only the proxy that connected to the hub is checked: request.ip is then the address
-    // it forwarded for, the last entry of X-Forwarded-For, which a client cannot forge.
+    // Only the proxy that connected to the hub is checked: request.ip is then the last entry
+    // of X-Forwarded-For, which a proxy that appends the client address, as Caddy and
+    // cloudflared do, writes itself.
     trustProxy: (address: string, hop: number) => hop === 0 && isTrustedProxy(address),
     // Live log streams stay open; closing the server ends them.
     forceCloseConnections: true,
@@ -92,6 +94,16 @@ export function buildServer({
     }) as FastifyHttp2SecureOptions<Http2SecureServer>;
   const app = (tls ? Fastify(secure(tls)) : Fastify(options)) as unknown as FastifyInstance;
   if (tls) closeTlsConnectionsOnClose(app);
+
+  // A trusted proxy must forward the client as a plain IP address; anything else, such as
+  // "unknown" or an address with a port, is refused rather than used as a block key.
+  app.addHook('onRequest', async (request, reply) => {
+    if (!isIP(request.ip)) {
+      return reply
+        .code(400)
+        .send({ error: 'The proxy forwarded a client address that is not an IP address' });
+    }
+  });
 
   if (requestWatch) watchRequests(app, { ignore: ['/api/stream'], ...requestWatch });
 

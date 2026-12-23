@@ -30,7 +30,7 @@ import { hashPassword, verifyPassword } from '../security/password.js';
 import type { BackupManager } from '../backups/index.js';
 import { registerAdapterRoutes } from './adapters.js';
 import { registerBackupRoutes } from './backups.js';
-import { createAuth, createLoginLimiter } from './auth.js';
+import { createAuth, createLoginGuard } from './auth.js';
 import { registerDiscardedRoutes } from './discarded.js';
 import { ApiProblem, fieldProblem, parseWith } from './errors.js';
 import { messageDetail, summarizeMessages } from './messages.js';
@@ -108,7 +108,7 @@ export function registerAdminApi(app: FastifyInstance, deps: AdminApiDeps) {
       await api.register(fastifyCookie);
       const auth = createAuth(db);
       // Counts failed logins and wrong setup codes together.
-      const limiter = createLoginLimiter();
+      const limiter = createLoginGuard();
       const hasAdmin = () => Boolean(db.getSetting(settingKeys.adminPasswordHash));
 
       if (!hasAdmin()) {
@@ -164,12 +164,12 @@ export function registerAdminApi(app: FastifyInstance, deps: AdminApiDeps) {
 
       api.post('/setup/account', { config: { public: true } }, async (request, reply) => {
         if (hasAdmin()) throw new ApiProblem(409, 'An admin account already exists; log in instead');
-        if (limiter.blocked(request.ip)) {
+        if (limiter.blocked(request)) {
           throw new ApiProblem(429, 'Too many wrong setup codes; wait a few minutes and try again');
         }
         const { username, password, setupCode: given } = parseWith(setupAccountSchema, request.body);
         if (!setupCodesMatch(given, setupCode)) {
-          limiter.fail(request.ip);
+          limiter.fail(request);
           throw fieldProblem(
             'setupCode',
             'That setup code is not right; check the hub log for the current one',
@@ -182,7 +182,7 @@ export function registerAdminApi(app: FastifyInstance, deps: AdminApiDeps) {
       });
 
       api.post('/login', { config: { public: true } }, async (request, reply) => {
-        if (limiter.blocked(request.ip)) {
+        if (limiter.blocked(request)) {
           throw new ApiProblem(429, 'Too many failed logins; wait a few minutes and try again');
         }
         const { username, password } = parseWith(loginSchema, request.body);
@@ -190,10 +190,10 @@ export function registerAdminApi(app: FastifyInstance, deps: AdminApiDeps) {
         if (!passwordHash) throw new ApiProblem(409, 'Finish the first-run setup first');
         const passwordOk = await verifyPassword(passwordHash, password);
         if (!passwordOk || username !== db.getSetting(settingKeys.adminUsername)) {
-          limiter.fail(request.ip);
+          limiter.fail(request);
           throw new ApiProblem(401, 'Wrong username or password');
         }
-        limiter.reset(request.ip);
+        limiter.reset(request);
         auth.startSession(request, reply);
         return { username };
       });
