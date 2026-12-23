@@ -55,6 +55,8 @@ export interface HubDeps {
   webhookPort?: number;
   // How long the delivery worker waits when the queue is empty.
   idleMs?: number;
+  // Waits before each automatic retry of a failed send.
+  retryDelaysMs?: number[];
   // Keep-alive interval of the live log stream.
   keepAliveMs?: number;
   // First-run setup code; generated and logged when not given.
@@ -101,6 +103,8 @@ const SELF_CHECK_WAIT_MS = 45_000;
 
 const elapsed = (started: number) => Math.round(performance.now() - started);
 const DAY_MS = 24 * 60 * 60 * 1000;
+// Channels the bot sends to at the same time.
+const DELIVERY_LANES = 4;
 // Messages removed per step of the retention job.
 const MESSAGE_PRUNE_BATCH = 500;
 
@@ -138,7 +142,10 @@ export function createHub(deps: HubDeps): Hub {
   let connection: DiscordConnection | undefined;
   let closing = false;
 
-  const queue = createQueue(db, { onEnqueue: () => worker?.wake() });
+  const queue = createQueue(db, {
+    onEnqueue: () => worker?.wake(),
+    ...(deps.retryDelaysMs ? { retryDelaysMs: deps.retryDelaysMs } : {}),
+  });
   const pipeline = createPipeline({ db, adapters, queue, settings });
   const redact = createRedactor();
   const alerts = createHubAlerts({ db, queue, settings, redact });
@@ -361,6 +368,7 @@ export function createHub(deps: HubDeps): Hub {
       deliverNext: () => bot.deliverNext(),
       isReady: () => current.isReady(),
       idleMs,
+      lanes: DELIVERY_LANES,
       onError: (err) => app.log.error({ err }, 'Delivery worker error'),
     });
     worker.start();

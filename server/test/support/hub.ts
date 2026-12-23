@@ -46,6 +46,7 @@ export interface TestHubOptions {
   // Serves the app over HTTPS with HTTP/2.
   tls?: HubDeps['tls'];
   webhookPort?: number;
+  retryDelaysMs?: number[];
 }
 
 // A full hub on an in-memory database, with one source and route and a fake Discord connection.
@@ -66,6 +67,7 @@ export function createTestHub({
   version,
   tls,
   webhookPort,
+  retryDelaysMs,
 }: TestHubOptions = {}) {
   const logs: string[] = [];
   const sqlite = openSqlite(dataDir ? join(dataDir, 'hub.db') : ':memory:');
@@ -130,6 +132,7 @@ export function createTestHub({
       ...(version ? { version } : {}),
       ...(tls ? { tls } : {}),
       ...(webhookPort ? { webhookPort } : {}),
+      ...(retryDelaysMs ? { retryDelaysMs } : {}),
       updateOptions: {
         checkIntervalMs: null,
         fetch: async () => {

@@ -417,8 +417,8 @@ No message is silently lost: every request is stored first, delivery is retried,
 | --- | --- |
 | Store first | The raw request is written to SQLite before the 202 response is sent |
 | Queue | A worker reads queued deliveries in order; the queue survives restarts |
-| Retries | Exponential backoff (for example 2s, 10s, 1m, 5m, 30m) up to a set maximum, then status failed |
-| Discord rate limits | Per-channel send pacing; honor `retry-after` headers; discord.js handles the bucket details |
+| Retries | Temporary errors (network, timeout, 408, 429, 5xx) are tried again after 2s, 10s, 1m, 5m, and 30m, then status failed. A refusal (other 4xx) fails at once. Later messages for the channel wait for the retry, which keeps their order. A nonce stops Discord posting a message twice when only its answer was lost |
+| Discord rate limits | One send at a time per channel, up to four channels side by side; discord.js waits out `retry-after` |
 | Bursts | A queue with per-channel pacing absorbs bursts; merging them into one embed is a later feature (grouping, item 3 in TODO.md) |
 | Bot offline | Messages wait in the queue and send when the bot reconnects; status shown on the dashboard |
 | Unrouted messages | Go to a configurable fallback channel, or are logged as unrouted if none is set |
@@ -740,7 +740,7 @@ To publish a release later, publish it on GitHub's release page with a new versi
 
 - [ ] README screenshots and a final read-through so the setup steps are still accurate
 
-* [ ] Retry and backoff tuning, rate-limit pacing, and a 200-message burst test
+* [x] Retry and backoff tuning, rate-limit pacing, and a 200-message burst test
 * [ ] Payload redaction list and retention job (backups are in Phase 8)
 * [x] Settings export and import as YAML, with a preview and a backup first
 * [ ] UI polish for mobile

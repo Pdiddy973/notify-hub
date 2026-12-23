@@ -496,11 +496,23 @@ export function createSqliteDatabase({ orm }: SqliteHandle, secrets: SecretBox):
         .map(toDelivery);
     },
 
-    oldestQueuedDelivery() {
+    oldestQueuedDelivery(now, exceptChannels = []) {
+      const { deliveries } = schema;
+      const waiting = orm
+        .selectDistinct({ channelId: deliveries.channelId })
+        .from(deliveries)
+        .where(and(eq(deliveries.status, 'queued'), gt(deliveries.nextAttemptAt, now)))
+        .all()
+        .map((row) => row.channelId);
       const row = orm
         .select()
-        .from(schema.deliveries)
-        .where(eq(schema.deliveries.status, 'queued'))
+        .from(deliveries)
+        .where(
+          and(
+            eq(deliveries.status, 'queued'),
+            notInArray(deliveries.channelId, [...waiting, ...exceptChannels]),
+          ),
+        )
         .orderBy(asc(schema.deliveries.id))
         .limit(1)
         .get();
@@ -522,7 +534,7 @@ export function createSqliteDatabase({ orm }: SqliteHandle, secrets: SecretBox):
     requeueFailedDeliveries(messageId) {
       return orm
         .update(schema.deliveries)
-        .set({ status: 'queued', error: null })
+        .set({ status: 'queued', error: null, retries: 0, nextAttemptAt: null })
         .where(and(eq(schema.deliveries.messageId, messageId), eq(schema.deliveries.status, 'failed')))
         .run().changes;
     },

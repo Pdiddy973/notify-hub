@@ -406,7 +406,8 @@ No new lines while the page fails means the requests are not reaching the hub: c
 - **Not in the log:** the request was rejected. Check the Discarded page for a wrong token or a blocked address.
 - **In the log as an adapter error:** the adapter could not read the payload; the message shows the error and the raw body.
 - **Unrouted or dropped:** no rule sent it anywhere. Try it in the rule tester.
-- **Failed:** Discord refused it; the delivery shows why. Fix the cause and use Resend.
+- **Queued with an error:** Discord was unreachable or had a problem. The hub tries again after 2 s, 10 s, 1 min, 5 min, and 30 min, and the message shows when. Later messages for that channel wait behind it, so they arrive in order.
+- **Failed:** Discord refused it (missing permissions, a deleted channel), or every retry failed; the delivery shows why. Fix the cause and use Resend.
 
 </details>
 
@@ -515,7 +516,7 @@ The admin API under `/api` serves the web UI and needs a login. Its routes are i
 
 Planned next, with full designs in [PLAN.md](PLAN.md) and [TODO.md](TODO.md):
 
-- Self-checks with alerts, and automatic retries for failed deliveries
+- Self-checks with alerts
 - Adapters for Plex, SABnzbd, Proxmox, and Uptime Kuma, plus a health-check script
 - A formatting editor
 
