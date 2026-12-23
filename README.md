@@ -567,6 +567,32 @@ Nothing inside the hub can announce that it is down. Add an Uptime Kuma HTTP mon
 
 </details>
 
+<details>
+<summary>If the web UI stops loading</summary>
+
+Run these inside the LXC before restarting anything, then read the log for the lines below:
+
+```bash
+systemctl status notify-hub --no-pager
+curl -sv -m 5 http://127.0.0.1:8080/health
+journalctl -u notify-hub --since "15 min ago" --no-pager -o cat
+```
+
+| Log line | Meaning |
+| --- | --- |
+| `The server is frozen: the main thread has not run for N s` | The hub is stuck on one task and answers nothing; written by a watchdog thread, so it appears even while the hub cannot log |
+| `The server was blocked and did not answer requests` | The hub was stuck and has recovered; `blockedMs` says for how long |
+| `Request is still running` | A request has run for over 10 s; `route` names the page or action |
+| `Slow request` | A request took over 2 s |
+| `Admin change` | A change made in the UI, with the route only (never the body) |
+| `Adapters are still loading` | Adapter loading has taken over 30 s; adding a source and source pages wait for it |
+| `Discord connecting`, `Discord connection stopped` | Bot reconnects, with how long the stop took |
+| `Shutdown step done`, `Shutdown did not finish in time` | Each step of a stop or restart; a stop that takes over 10 s exits anyway |
+
+No line in the log while the page is failing means the requests never reached the hub, which points to the network or the browser rather than the hub.
+
+</details>
+
 ---
 
 ## Remote access

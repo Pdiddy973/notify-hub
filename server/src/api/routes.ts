@@ -122,6 +122,20 @@ export function registerAdminApi(app: FastifyInstance, deps: AdminApiDeps) {
         if (!auth.currentUser(request)) return reply.code(401).send({ error: 'Log in to continue' });
       });
 
+      // One line per change, with the route pattern only: no body and no ids from the URL.
+      api.addHook('onResponse', async (request, reply) => {
+        if (!UNSAFE_METHODS.has(request.method)) return;
+        request.log.info(
+          {
+            method: request.method,
+            route: request.routeOptions.url,
+            statusCode: reply.statusCode,
+            ms: Math.round(reply.elapsedTime),
+          },
+          'Admin change',
+        );
+      });
+
       // Session and setup
 
       api.get('/session', { config: { public: true } }, async (request): Promise<SessionInfo> => {
