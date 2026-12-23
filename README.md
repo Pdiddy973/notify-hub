@@ -4,8 +4,6 @@
 
 Self-hosted webhook router for Discord. Point all your services at one endpoint; the hub gives each one its own token, standardizes every message, and posts it to the right channel through a bot, all managed from a live web UI.
 
-![Live log](docs/live-log.png)
-
 **Contents:** [Quick start](#quick-start) · [Install](#install) · [Sources and tokens](#sources-and-tokens) · [Adapters](#adapters) · [Routing and formatting](#routing-and-formatting) · [Web UI](#web-ui) · [Reliability and self-checks](#reliability-and-self-checks) · [Remote access](#remote-access) · [Updates](#updates) · [Security](#security) · [API reference](#api-reference) · [Moving from Notifiarr](#moving-from-notifiarr) · [Development](#development) · [Roadmap](#roadmap)
 
 ## Quick start
