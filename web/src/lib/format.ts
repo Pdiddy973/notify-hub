@@ -51,3 +51,8 @@ export function formatBytes(bytes: number): string {
   if (bytes < 1024 ** 3) return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
   return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
 }
+
+// Six hex digits, with or without the #.
+export const isHexColor = (text: string) => /^#?[0-9a-f]{6}$/i.test(text.trim());
+
+export const toHexColor = (text: string) => `#${text.trim().replace('#', '').toLowerCase()}`;

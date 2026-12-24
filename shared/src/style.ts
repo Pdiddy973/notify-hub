@@ -32,6 +32,8 @@ export const MAX_FIELD_LAYOUTS = 100;
 
 // What an embed shows; anything absent looks as it does without a layout.
 export const embedLayoutSchema = z.strictObject({
+  // One color for every severity.
+  color: colorSchema.optional(),
   // Text with {{title}}, {{event}}, {{severity}}, {{source}}, or a field name in double braces.
   title: z.string().trim().max(256).optional(),
   link: z.boolean().optional(),

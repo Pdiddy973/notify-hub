@@ -121,7 +121,7 @@ export function renderEmbed(
   const image = layout.image ?? 'large';
   const imageUrl = image === 'off' ? undefined : safeUrl(message.imageUrl);
   const authorIcon = iconUrl(style?.icon ?? icon);
-  const color = style?.colors?.[message.severity] ?? colors?.[message.severity];
+  const color = layout.color ?? style?.colors?.[message.severity] ?? colors?.[message.severity];
   const fields = arrangeFields(message.fields ?? [], layout);
   const embed: Embed = {
     ...(layout.author === false
