@@ -165,6 +165,7 @@ An adapter turns one service's request into standard messages. Each adapter is a
 | Seerr | Settings, Notifications, Webhook, with the default JSON payload | `media-pending`, `media-approved`, `media-auto-approved`, `media-available`, `media-declined`, `media-failed`, `issue-created`, `issue-comment`, `issue-resolved`, `issue-reopened`, `test` |
 | Proxmox | Datacenter, Notifications, Webhook, with the body from the source page | `backup`, `system-mail`, `mail-returned` |
 | TrueNAS | Alert settings, an alert service of type Slack | `alert`, `alert-cleared`, `test` |
+| Uptime Kuma | Settings, Notifications, Webhook, with the custom body from the source page | `monitor-down`, `monitor-up`, `monitor-pending`, `monitor-maintenance`, `expiry`, `test` |
 | Health check | The script below, on each machine | `health-check`, posted only when a check's status changes |
 | Standard message | Any script or service that can send JSON | Whatever you send, in the format below |
 
@@ -177,6 +178,53 @@ Plex messages show the summary, genre, score, age rating, release date, and an I
 2. On the Adapters page, approve `radarrUrl` and `sonarrUrl` for Plex.
 
 A poster shows only for what Radarr or Sonarr has in its library; a title it lacks is asked for again after 10 minutes, and an app that does not answer after 5. Changing a URL to another host clears its API key, so enter the key again. Without one, or when the app does not answer, the message is posted without a poster. The API keys are sent only to the addresses you enter. Discord loads the poster itself, from the public address the app gives.
+
+</details>
+
+<details>
+<summary>Uptime Kuma notifications</summary>
+
+1. In the hub, add a source of type Uptime Kuma. The form and the source page have the custom body and headers below with copy buttons. Copy the webhook URL from the source page.
+2. In Uptime Kuma, open Settings, Notifications, **Setup Notification**, and choose the type **Webhook**.
+3. Paste the webhook URL into **Post URL**.
+4. Set **Request Body** to **Custom Body** and paste:
+
+```liquid
+{%- assign s = heartbeatJSON.status -%}
+{%- assign name = monitorJSON.name | default: "Uptime Kuma" -%}
+{%- if s == 0 -%}{%- assign ev = "monitor-down" -%}{%- assign sev = "error" -%}{%- assign word = "is down" -%}
+{%- elsif s == 1 -%}{%- assign ev = "monitor-up" -%}{%- assign sev = "success" -%}{%- assign word = "is up" -%}
+{%- elsif s == 2 -%}{%- assign ev = "monitor-pending" -%}{%- assign sev = "warning" -%}{%- assign word = "is pending" -%}
+{%- elsif s == 3 -%}{%- assign ev = "monitor-maintenance" -%}{%- assign sev = "info" -%}{%- assign word = "is in maintenance" -%}
+{%- else -%}{%- assign ev = "test" -%}{%- assign sev = "info" -%}{%- assign word = "test notification" -%}{%- endif -%}
+{%- assign target = monitorJSON.url | default: "https://" -%}
+{%- if target == "https://" or target == "http://" -%}{%- assign target = monitorJSON.hostname | default: "-" -%}{%- endif -%}
+{
+  "event": "{{ ev }}",
+  "severity": "{{ sev }}",
+  "title": {{ name | append: " " | append: word | json }},
+  "body": {{ heartbeatJSON.msg | default: msg | default: "" | json }},
+  "fields": [
+    {"name": "Type", "value": {{ monitorJSON.type | default: "-" | json }}, "inline": true},
+    {"name": "Ping", "value": {{ heartbeatJSON.ping | default: "-" | append: "" | json }}, "inline": true},
+    {"name": "Target", "value": {{ target | json }}}
+  ],
+  "key": {{ "kuma-" | append: monitorJSON.id | json }}
+}
+```
+
+5. Turn on **Additional Headers** and paste:
+
+```json
+{"Content-Type": "application/json"}
+```
+
+6. Turn on **Apply on all existing monitors**, and **Default enabled** to include new monitors.
+7. Press **Test**, check that the message arrives, and save.
+
+The JSON preset of Uptime Kuma is not read; it shows as an adapter error in the log. To keep the token out of the URL, use `/hook/<source-id>` as the URL and add `"X-Hub-Token": "<token>"` to the headers.
+
+Expiry notices for certificates and domains arrive as the event `expiry`. Logins and query strings in monitored addresses are left out of the Discord message, but the raw payload in the log can hold them.
 
 </details>
 
@@ -223,6 +271,7 @@ Health check sources post the first result of each check, then only changes, wit
 - Turn it off on the source page to post every result, or set how often a lasting warning or error repeats.
 - Each channel is compared with what it last showed. A failure that a mute held back, or that Discord refused, is posted with the next report.
 - The Standard message type has the same option, off by default: give each message a `key` that names what it is about.
+- Uptime Kuma has it too, off by default, because Kuma already sends only changes. Turned on, a recovery shows how long the monitor was down, but a new outage can be taken for a repeat: Kuma sends no recovery for a monitor that comes back during maintenance.
 
 </details>
 
@@ -273,7 +322,8 @@ export default {
 | `config` | No | Per-source fields, each `{ type: 'string' \| 'number' \| 'boolean' \| 'url', label, default?, help?, secret? }`. `secret: true` keeps the value out of settings exports. `sentTo: 'appUrl'` names the `url` option a secret goes to; the secret is cleared when that address becomes another host. Without it, a secret is cleared when any address does |
 | `onlyChanges` | No | `true` or `false` offers "Only post when the status changes", on or off by default; messages then need a `key` |
 | `events` | No | Event names with a short description, such as `{ grab: 'A download started' }`; the Routing page offers them before the first one arrives |
-| `help` | No | Setup text on the source page |
+| `help` | No | Setup text on the source page and when adding a source |
+| `snippets` | No | Up to 5 texts to paste into the service, each `{ label, text }`, shown below `help` with a copy button |
 | `permissions` | No | Hosts the adapter may call, such as `['fetch:api.example.com']`; each is approved on the Adapters page. `fetch:{appUrl}` stands for the address in the `url` option `appUrl` of the source |
 
 Unknown fields are refused, so a typo shows as an error instead of being ignored.
@@ -630,7 +680,6 @@ The admin API under `/api` serves the web UI and needs a login. Its routes are i
 Planned next, with full designs in [PLAN.md](PLAN.md) and [TODO.md](TODO.md):
 
 - Self-checks with alerts
-- An adapter for Uptime Kuma
 
 ## License
 

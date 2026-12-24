@@ -48,6 +48,11 @@ describe('sources API', () => {
         help: expect.stringContaining('JSON'),
       }),
       expect.objectContaining({ id: 'truenas', name: 'TrueNAS' }),
+      expect.objectContaining({
+        id: 'uptime-kuma',
+        name: 'Uptime Kuma',
+        snippets: expect.arrayContaining([expect.objectContaining({ label: 'Custom body' })]),
+      }),
     ]);
   });
 

@@ -6,6 +6,12 @@ import type { Embed, StandardMessage } from './message.js';
 // and the last working version keeps running.
 export type AdapterStatus = 'ok' | 'samples-failing' | 'error';
 
+// Text to paste into the service, shown with a copy button.
+export interface SetupSnippet {
+  label: string;
+  text: string;
+}
+
 export interface AdapterInfo {
   id: string;
   name: string;
@@ -20,6 +26,7 @@ export interface AdapterInfo {
   error?: string;
   // Setup instructions shown on the source page, as plain text.
   help?: string;
+  snippets?: SetupSnippet[];
   parse: 'json' | 'form' | 'text';
   samples: string[];
   permissions: { requested: string[]; approved: string[] };

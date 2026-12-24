@@ -144,7 +144,7 @@ An adapter is a small module that takes one raw request and returns zero or more
 | Sonarr | Settings, Connect, Webhook | JSON | Map grab, import, upgrade, rename, health, and test events; show series, episode, quality |
 | Radarr | Settings, Connect, Webhook | JSON | Same pattern as Sonarr with movie fields |
 | Prowlarr | Settings, Connect, Webhook | JSON | Health and application-update events; indexer status |
-| Uptime Kuma | Settings, Notifications, Webhook | JSON | Map up, down, pending, and maintenance statuses; show monitor name, URL, message, and ping |
+| Uptime Kuma | Settings, Notifications, Webhook | JSON from a custom body | Map up, down, pending, and maintenance statuses; show monitor name, URL, message, and ping |
 | Plex | Webhooks (you have Plex Pass) | Multipart form with a JSON `payload` field | Parse the form, handle play, stop, new library item; ignore the thumbnail upload; posters come from the admin's Radarr and Sonarr, with an approved `fetch` permission for the addresses in the source's options |
 | SABnzbd | Config, Notifications, Apprise with a `json://` URL | JSON (title, message, type) | Severity from the Apprise type; the event is named after the title |
 | Proxmox | Notification target of type webhook | Templated body you define | Provide a recommended body template to paste into Proxmox; map severity |
@@ -154,7 +154,7 @@ An adapter is a small module that takes one raw request and returns zero or more
 **Adapter interface**
 
 - Required: `id`, `name`, `parse`, `samples`, and either `normalize` or `map`.
-- Optional: `version`, `config`, `style`, `help`, `permissions`, `onlyChanges`.
+- Optional: `version`, `config`, `style`, `help`, `snippets`, `permissions`, `onlyChanges`.
 - `normalize({ body, headers, config })` returns an array of standard messages; an empty array means the event is ignored on purpose.
 - Adapters never handle tokens: ingest checks the source's token first, and a request with a wrong token never reaches an adapter (see section 8).
 
@@ -221,9 +221,9 @@ For simple services, a declarative `map` can replace `normalize`, for example `m
 
 Uptime Kuma sends one webhook per status change, so the built-in `uptime-kuma` adapter turns each one into a single message.
 
-- In Uptime Kuma, open Settings, Notifications, add a notification of type Webhook, paste the source URL from the hub, and choose the JSON content type.
+- In Uptime Kuma, open Settings, Notifications, add a notification of type Webhook, paste the source URL from the hub, and use the custom body and the `Content-Type` header given on the source page.
 - Heartbeat status maps to severity: up is success, down is error, pending is warning, maintenance is info.
-- The message shows the monitor name, URL, status message, and ping time; a recovery also shows how long the monitor was down, using the hub's state tracking.
+- The message shows the monitor name, URL, status message, and ping time; with Only post when the status changes on (off by default), a recovery also shows how long the monitor was down.
 - Turn on Apply on all existing monitors so every monitor reports through the one source.
 - As with every adapter, a real payload from your install is saved as a fixture before the mapping is written.
 
@@ -675,7 +675,7 @@ To publish a release later, publish it on GitHub's release page with a new versi
 
 **Phase 5: More adapters**
 
-- [ ] Uptime Kuma adapter, with a fixture captured from your install
+- [x] Uptime Kuma adapter, with a fixture captured from your install
 
 * [x] Plex (multipart) with play, stop, and new-library events
 * [x] Proxmox with a recommended body template
