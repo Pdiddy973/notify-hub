@@ -349,7 +349,7 @@ The hub holds your bot token and routing, so it is LAN-first, authenticates ever
 | LAN web UI | HTTPS with HTTP/2 and a self-signed certificate the hub makes on first start; plain HTTP serves only webhooks and health and redirects the rest; no HSTS, which would make the certificate warning impossible to pass |
 | Reverse proxies | A Trusted proxies setting (addresses or ranges of at most /24 or /64, empty by default); only from those, and one hop deep, the hub reads `X-Forwarded-For`, `-Proto`, and `-Host` for the client address, HTTPS, and the same-origin check. A forwarded client that is not an IP is refused. Failed logins count per client (IPv6 per /64) and per proxy (20 in 10 minutes) |
 | Secrets at rest | Bot token and any API keys encrypted with AES-256-GCM using a key from `APP_SECRET` in the environment |
-| Payload redaction | Configurable list of header and field names (authorization, apikey, token, password) masked before storage and display |
+| Payload redaction | Configurable list of header and field names (authorization, apikey, token, password) masked before storage and display; in URLs inside a body, the login and query parameters with such names are masked too |
 | Request limits | Body size cap, per-source rate limit, and a request timeout to blunt abuse or loops |
 | Discord token | Bot gets only the permissions it needs: view channel, send messages, embed links |
 | Backups | Export file never contains secrets; an encrypted export is a possible later addition |
