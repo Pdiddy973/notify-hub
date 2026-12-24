@@ -82,6 +82,10 @@ describe('Plex and SABnzbd adapters', () => {
         { name: 'Player', value: 'Firefox', inline: true },
         { name: 'Location', value: 'Remote', inline: true },
         { name: 'Library', value: 'Movies', inline: true },
+        { name: 'Genre', value: 'Comedy, Sport', inline: true },
+        { name: 'Score', value: '6.6/10', inline: true },
+        { name: 'Age rating', value: 'PG-13', inline: true },
+        { name: 'Released', value: '2006-08-04', inline: true },
         { name: 'Runtime', value: '108 min', inline: true },
       ]);
       expect(JSON.stringify(message)).not.toContain('203.0.113.10');
@@ -90,7 +94,23 @@ describe('Plex and SABnzbd adapters', () => {
     it('describes a new item and leaves out the server owner', async () => {
       const message = await plex(fixture('plex/library-new'));
       expect(message.body).toBe('A surprise confronts Dexter Morgan with uncertainty.');
-      expect(message.fields).toEqual([{ name: 'Library', value: 'TV Shows', inline: true }]);
+      expect(message).not.toHaveProperty('searchBody');
+      expect(message.fields).toEqual([
+        { name: 'Library', value: 'TV Shows', inline: true },
+        { name: 'Age rating', value: 'TV-MA', inline: true },
+        { name: 'Released', value: '2027-01-03', inline: true },
+      ]);
+    });
+
+    it('describes what was watched, and leaves the summary out of a pause', async () => {
+      const watched = await plex(fixture('plex/media-scrobble'));
+      expect(watched).toMatchObject({
+        body: 'Twisted fairy tales decide who reaches the finale.',
+        searchBody: false,
+        url: 'https://www.imdb.com/title/tt49985199/',
+      });
+      expect(watched).not.toHaveProperty('imageUrl');
+      expect(await plex(fixture('plex/media-pause'))).not.toHaveProperty('body');
     });
 
     it.each([
@@ -106,6 +126,10 @@ describe('Plex and SABnzbd adapters', () => {
     it('counts the seasons and episodes of a new show, and shows a rating', async () => {
       expect((await plex(fixture('plex/library-new-show'))).fields).toEqual([
         { name: 'Library', value: 'TV Shows', inline: true },
+        { name: 'Genre', value: 'Drama, Fantasy, Action', inline: true },
+        { name: 'Score', value: '7.2/10', inline: true },
+        { name: 'Age rating', value: 'TV-14', inline: true },
+        { name: 'Released', value: '2022-09-01', inline: true },
         { name: 'Seasons', value: '3', inline: true },
         { name: 'Episodes', value: '24', inline: true },
       ]);

@@ -37,6 +37,7 @@ export default {
   // Receives body, headers, and config, plus fetch when a fetch permission is approved.
   // Each message needs event, severity (info, success, warning, error, or debug), and title;
   // body, fields (up to 25 of { name, value, inline }), url, imageUrl, and key are optional.
+  // searchBody: false keeps rules that look for text out of the body.
   normalize({ body, config }) {
     return [
       {
@@ -82,6 +83,7 @@ export default {
   // onlyChanges: true,
 
   // Network access, each entry approved on the Adapters page: fetch:<host> lets normalize
-  // call fetch for that host only. Without an approved permission there is no fetch.
+  // call fetch for that host only, and fetch:{appUrl} for the address in the url option appUrl.
+  // Without an approved permission there is no fetch.
   permissions: [],
 };

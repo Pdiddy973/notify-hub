@@ -107,6 +107,7 @@ describe('source style API', () => {
       [{ icon: 'https://nas/a.png' }, 'icon'],
       [{ colors: { info: 'blue' } }, 'colors.info'],
       [{ layout: { nope: true } }, 'layout'],
+      [{ layout: { color: 'red' } }, 'layout.color'],
       [{ layout: { fields: [twice, twice] } }, 'layout.fields'],
     ];
     for (const [body, path] of cases) {
@@ -122,12 +123,28 @@ describe('source style API', () => {
     expect((await sent(grab([]))).title).toBe('Grabbed');
   });
 
+  it('leaves out events only the adapter used before made', async () => {
+    await sent({ ...grab([]), event: 'Health.Restored' });
+    await sent({ ...grab([]), event: 'download', eventType: 'Download' });
+    await sent({ ...grab([]), event: 'series-watched', eventType: 'SeriesWatched' });
+    await api('PATCH', `/api/sources/${SOURCE_ID}`, { type: 'sonarr' });
+    const events = (await info()).examples.map(({ message }) => message.event);
+    expect(events).not.toContain('Health.Restored');
+    expect(events).not.toContain('download');
+    // Not declared, but Sonarr's adapter reads the message the same way.
+    expect(events).toContain('series-watched');
+  });
+
   it('drops the layouts, not the icon and colors, when the type changes', async () => {
     const look = { icon: 'https://cdn.example.com/a.png', colors: { info: '#0000ff' } };
-    await api('PUT', URL_PATH, { ...look, layout: { otherFields: false }, events: { grab: {} } });
+    await api('PUT', URL_PATH, {
+      ...look,
+      layout: { color: '#00ff00', otherFields: false },
+      events: { grab: {} },
+    });
     await api('PATCH', `/api/sources/${SOURCE_ID}`, { type: 'sonarr' });
     const { style, events } = await info();
-    expect(style).toEqual(look);
+    expect(style).toEqual({ ...look, layout: { color: '#00ff00' } });
     expect(Object.keys(events)).toEqual(expect.arrayContaining(['grab', 'import', 'upgrade']));
   });
 });

@@ -10,7 +10,10 @@ import {
 import type { Mute, Route } from '../db/index.js';
 
 // The parts of a message the conditions look at.
-export type RoutableMessage = Pick<StandardMessage, 'event' | 'severity' | 'title' | 'body' | 'fields'>;
+export type RoutableMessage = Pick<
+  StandardMessage,
+  'event' | 'severity' | 'title' | 'body' | 'searchBody' | 'fields'
+>;
 
 // Explains why the conditions do not match, or returns null when they do.
 export function conditionsMismatch(conditions: RouteConditions, message: RoutableMessage): string | null {
@@ -25,7 +28,7 @@ export function conditionsMismatch(conditions: RouteConditions, message: Routabl
   if (text) {
     const haystack = [
       message.title,
-      message.body ?? '',
+      message.searchBody === false ? '' : (message.body ?? ''),
       ...(message.fields ?? []).flatMap((field) => [field.name, field.value]),
     ]
       .join('\n')

@@ -5,7 +5,13 @@
 import vm from 'node:vm';
 import { parentPort } from 'node:worker_threads';
 import { z } from 'zod';
-import { adapterFileSchema, adapterMeta, configWithDefaults, type AdapterMeta } from './definition.js';
+import {
+  adapterFileSchema,
+  adapterMeta,
+  configWithDefaults,
+  permissionOption,
+  type AdapterMeta,
+} from './definition.js';
 import { applyMap } from './map.js';
 
 export interface NormalizeInput {
@@ -97,6 +103,7 @@ const BRIDGE = `'use strict';
             method: StringCtor(options.method === undefined ? 'GET' : options.method),
             headers,
             body: options.body === undefined || options.body === null ? null : StringCtor(options.body),
+            timeoutMs: options.timeoutMs,
           });
         } catch (error) {
           reject(error);
@@ -200,16 +207,27 @@ interface Slot {
   file: unknown;
   meta: AdapterMeta;
   map?: z.infer<typeof adapterFileSchema>['map'];
-  // Hosts from permissions that are both requested and approved.
-  hosts: string[];
+  // Permissions that are both requested and approved.
+  granted: string[];
 }
 
 const slots = new Map<string, Slot>();
 
-function approvedHosts(meta: AdapterMeta, approved: string[]): string[] {
-  return meta.permissions
-    .filter((permission) => approved.includes(permission))
-    .map((permission) => permission.slice('fetch:'.length).toLowerCase());
+function grantedPermissions(meta: AdapterMeta, approved: string[]): string[] {
+  return meta.permissions.filter((permission) => approved.includes(permission));
+}
+
+// The hosts one call may reach; an option without an address gives none. An address without a
+// port gets the standard one, so the other ports of that machine stay out of reach.
+function hostsFor(granted: string[], config: Record<string, unknown>): string[] {
+  return granted.flatMap((permission) => {
+    const option = permissionOption(permission);
+    if (option === undefined) return [permission.slice('fetch:'.length).toLowerCase()];
+    const address = config[option];
+    if (typeof address !== 'string' || !URL.canParse(address)) return [];
+    const { protocol, hostname, port } = new URL(address);
+    return [`${hostname}:${port || (protocol === 'https:' ? 443 : 80)}`];
+  });
 }
 
 class AdapterFailure extends Error {
@@ -259,6 +277,8 @@ const fetchRequestSchema = z.object({
   method: z.string().max(20),
   headers: z.array(z.tuple([z.string(), z.string()])).max(100),
   body: z.string().nullable(),
+  // Ends a slow request before the adapter's own time limit does.
+  timeoutMs: z.number().int().min(1).max(60_000).optional(),
 });
 
 // fetch limited to the approved hosts; redirects are refused so they cannot lead elsewhere.
@@ -268,7 +288,10 @@ async function fetchFor(hosts: string[], requestText: string) {
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     throw new Error(`fetch only allows http and https, not ${url.protocol}`);
   }
-  const allowed = hosts.some((host) => (host.includes(':') ? url.host === host : url.hostname === host));
+  const port = url.port || (url.protocol === 'https:' ? '443' : '80');
+  const allowed = hosts.some((host) =>
+    host.includes(':') ? `${url.hostname}:${port}` === host : url.hostname === host,
+  );
   if (!allowed)
     throw new Error(`fetch to ${url.host} is not approved; the adapter needs fetch:${url.hostname}`);
   const response = await realFetch(url, {
@@ -276,6 +299,7 @@ async function fetchFor(hosts: string[], requestText: string) {
     headers: request.headers,
     ...(request.body === null ? {} : { body: request.body }),
     redirect: 'error',
+    ...(request.timeoutMs === undefined ? {} : { signal: AbortSignal.timeout(request.timeoutMs) }),
   });
   return {
     status: response.status,
@@ -306,7 +330,8 @@ function hostFetchFor(hosts: string[]) {
 function normalize(slot: Slot, input: NormalizeInput): Promise<unknown[]> {
   if (slot.map) return Promise.resolve([applyMap(slot.map, input)]);
   const inputText = JSON.stringify(input);
-  const hostFetch = slot.hosts.length ? hostFetchFor(slot.hosts) : null;
+  const hosts = hostsFor(slot.granted, input.config);
+  const hostFetch = hosts.length ? hostFetchFor(hosts) : null;
   return new Promise<unknown[]>((resolve, reject) => {
     const hostDone = (text: unknown) => {
       try {
@@ -353,7 +378,7 @@ function slotFor(name: string): Slot {
 }
 
 // Evaluates a bundled file in a new context and checks what it exports.
-function load(code: string, filename: string): Omit<Slot, 'hosts'> {
+function load(code: string, filename: string): Omit<Slot, 'granted'> {
   const context = vm.createContext(vm.constants.DONT_CONTEXTIFY);
   const bridge = vm.runInContext(BRIDGE, context) as Bridge;
   const compiled = vm.compileFunction(code, ['module', 'exports'], { parsingContext: context, filename });
@@ -373,7 +398,7 @@ async function handle(request: WorkerRequest): Promise<WorkerResult> {
   switch (request.type) {
     case 'load': {
       const loaded = load(request.code, request.slot);
-      const slot: Slot = { ...loaded, hosts: approvedHosts(loaded.meta, request.approved) };
+      const slot: Slot = { ...loaded, granted: grantedPermissions(loaded.meta, request.approved) };
       const samples = request.runSamples ? await runSamples(slot) : [];
       slots.set(request.slot, slot);
       return { type: 'loaded', meta: slot.meta, samples };
@@ -383,7 +408,7 @@ async function handle(request: WorkerRequest): Promise<WorkerResult> {
       return { type: 'done' };
     case 'approve': {
       const slot = slotFor(request.slot);
-      slot.hosts = approvedHosts(slot.meta, request.approved);
+      slot.granted = grantedPermissions(slot.meta, request.approved);
       return { type: 'done' };
     }
     case 'normalize':

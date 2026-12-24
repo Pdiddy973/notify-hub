@@ -38,6 +38,12 @@ describe('route conditions', () => {
     expect(conditionsMismatch({ severities: ['error'] }, message)).toMatch(/severity is success/);
   });
 
+  it('leaves out a body the adapter keeps from text rules', () => {
+    const plot = { ...message, body: 'After a failed heist', searchBody: false };
+    expect(conditionsMismatch({ text: 'failed' }, plot)).toMatch(/does not contain/);
+    expect(conditionsMismatch({ text: 'failed' }, { ...plot, searchBody: true })).toBeNull();
+  });
+
   it('finds text in the title, body, and fields', () => {
     expect(conditionsMismatch({ text: 'EPISODE' }, message)).toBeNull();
     expect(conditionsMismatch({ text: 's01e01' }, message)).toBeNull();

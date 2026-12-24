@@ -1,23 +1,18 @@
 import { useState } from 'react';
-import { NavLink, Outlet, useBlocker } from 'react-router';
-import { Card, ConfirmDialog, PageHeader } from '../components/ui';
+import { Outlet, useBlocker } from 'react-router';
+import { SideNavLayout } from '../components/SideNav';
+import { ConfirmDialog, PageHeader } from '../components/ui';
 import { UnsavedContext } from './settings/unsaved';
 
 const sections = [
-  { to: 'general', label: 'General' },
-  { to: 'discord', label: 'Discord' },
-  { to: 'security', label: 'Security' },
-  { to: 'backups', label: 'Backups' },
-  { to: 'updates', label: 'Updates' },
+  { to: '/settings/general', label: 'General' },
+  { to: '/settings/discord', label: 'Discord' },
+  { to: '/settings/security', label: 'Security' },
+  { to: '/settings/backups', label: 'Backups' },
+  { to: '/settings/updates', label: 'Updates' },
 ];
 
-const linkClass = ({ isActive }: { isActive: boolean }) =>
-  `block rounded px-3 py-2 text-sm whitespace-nowrap ${
-    isActive ? 'bg-raised font-medium text-white' : 'text-muted hover:bg-surface hover:text-ink'
-  }`;
-
-// The list of sections on the left, above the content on narrow screens, and the chosen
-// section's settings on the right.
+// The list of sections and the chosen section's settings.
 export function SettingsPage() {
   const [unsaved] = useState(() => new Set<string>());
   const blocker = useBlocker(
@@ -28,23 +23,11 @@ export function SettingsPage() {
   return (
     <div className="flex flex-col gap-4">
       <PageHeader title="Settings" />
-      <div className="grid items-start gap-4 lg:grid-cols-[12rem_minmax(0,1fr)] lg:gap-6">
-        <nav
-          aria-label="Settings sections"
-          className="flex min-w-0 gap-1 overflow-x-auto lg:sticky lg:top-18 lg:flex-col"
-        >
-          {sections.map((section) => (
-            <NavLink key={section.to} to={section.to} className={linkClass}>
-              {section.label}
-            </NavLink>
-          ))}
-        </nav>
-        <Card className="min-w-0">
-          <UnsavedContext value={unsaved}>
-            <Outlet />
-          </UnsavedContext>
-        </Card>
-      </div>
+      <SideNavLayout label="Settings sections" items={sections}>
+        <UnsavedContext value={unsaved}>
+          <Outlet />
+        </UnsavedContext>
+      </SideNavLayout>
       <ConfirmDialog
         open={blocker.state === 'blocked'}
         title="Leave without saving?"

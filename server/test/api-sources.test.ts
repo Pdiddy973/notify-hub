@@ -248,6 +248,24 @@ describe('sources API', () => {
     });
   });
 
+  it('clears a saved key when the address it goes to becomes another host', async () => {
+    await create({ id: 'plex', name: 'Plex', type: 'plex' });
+    const url = '/api/sources/plex';
+    const save = async (options: Record<string, string | null>) => {
+      expect((await api('PATCH', url, { options })).statusCode).toBe(200);
+      return hub.db.getSource('plex')!.config;
+    };
+    const keys = { radarrKey: 'radarr-1', sonarrKey: 'sonarr-1' };
+    await save({ radarrUrl: 'http://10.0.0.5:7878', sonarrUrl: 'http://10.0.0.5:8989', ...keys });
+    expect(await save({ radarrUrl: 'http://10.0.0.5:7878/radarr' })).toMatchObject(keys);
+    const moved = await save({ radarrUrl: 'http://evil.example.com' });
+    expect(moved).not.toHaveProperty('radarrKey');
+    expect(moved).toMatchObject({ sonarrKey: 'sonarr-1' });
+    expect(await save({ sonarrUrl: null })).not.toHaveProperty('sonarrKey');
+    const both = { radarrUrl: 'http://10.0.0.6:7878', radarrKey: 'radarr-2' };
+    expect(await save(both)).toMatchObject(both);
+  });
+
   describe('minimum severity', () => {
     const url = `/api/sources/${SOURCE_ID}`;
     const send = async (severity: string) => {

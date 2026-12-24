@@ -133,7 +133,7 @@ Every adapter outputs one internal shape, and one renderer turns it into a Disco
 - Footer: event type; timestamp is the received time.
 - Limits enforced by the renderer: title 256, description 4096, 25 fields, 6000 total characters; overflow is truncated with an ellipsis and the full text stays in the log.
 
-Per-source style overrides are stored on the source and previewed live in the UI: color map, icon, and a layout (which parts and fields to show, field order, names, and width, image size, title template). A layout applies to every event, and one event can have its own. The renderer is in `shared/`, so the preview and the bot use the same code. Adapter errors ignore layouts.
+Per-source style overrides are stored on the source and previewed live in the UI: color map, icon, and a layout (one color in place of the color map, which parts and fields to show, field order, names, and width, image size, title template). A layout applies to every event, and one event can have its own. The renderer is in `shared/`, so the preview and the bot use the same code. Adapter errors ignore layouts.
 
 ## 7. Sources and adapters
 
@@ -145,7 +145,7 @@ An adapter is a small module that takes one raw request and returns zero or more
 | Radarr | Settings, Connect, Webhook | JSON | Same pattern as Sonarr with movie fields |
 | Prowlarr | Settings, Connect, Webhook | JSON | Health and application-update events; indexer status |
 | Uptime Kuma | Settings, Notifications, Webhook | JSON | Map up, down, pending, and maintenance statuses; show monitor name, URL, message, and ping |
-| Plex | Webhooks (you have Plex Pass) | Multipart form with a JSON `payload` field | Parse the form, handle play, stop, new library item; ignore the thumbnail upload |
+| Plex | Webhooks (you have Plex Pass) | Multipart form with a JSON `payload` field | Parse the form, handle play, stop, new library item; ignore the thumbnail upload; posters come from the admin's Radarr and Sonarr, with an approved `fetch` permission for the addresses in the source's options |
 | SABnzbd | Config, Notifications, Apprise with a `json://` URL | JSON (title, message, type) | Severity from the Apprise type; the event is named after the title |
 | Proxmox | Notification target of type webhook | Templated body you define | Provide a recommended body template to paste into Proxmox; map severity |
 | Health-check script | `curl` POST from the script | Fixed JSON contract | Built-in adapter plus a ready-made example script for VMs and anything without a built-in adapter (see below) |
@@ -328,7 +328,7 @@ The UI is the control plane: nine pages cover setup, daily monitoring, and every
 | Formatting | Per-source colors, icon, title template, and fields (shown or hidden, order, name, width), for every event or one, with a live embed preview; adapter-specific options come from the adapter file's config |
 | Settings | A list of sections on the left and the chosen one on the right: General (webhook address, body size limit, retention days), Discord (connection, channels), Security (admin password, trusted proxies), Backups (with export and import), and Updates. Each form saves from one bar that shows while there are unsaved changes, and leaving a section with unsaved changes asks first |
 
-**Two more pages:** Adapters (loaded files, status and errors, run samples, New adapter, approve permissions) and Discarded (requests rejected for a wrong token or unknown source, with filters, a Clear button, and the retention and blocking settings).
+**Two more pages:** Adapters (a list on the left and the chosen one on the right: status and errors, samples run when it is opened, New adapter, approve permissions) and Discarded (requests rejected for a wrong token or unknown source, with filters, a Clear button, and the retention and blocking settings).
 
 **Behavior**
 

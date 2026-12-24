@@ -28,6 +28,8 @@ export const standardMessageSchema = z.object({
   severity: severitySchema,
   title: z.string(),
   body: z.string().optional(),
+  // False keeps rules that look for text out of the body, such as the plot of a film.
+  searchBody: z.boolean().optional(),
   fields: z.array(messageFieldSchema).optional(),
   url: z.string().optional(),
   imageUrl: z.string().optional(),

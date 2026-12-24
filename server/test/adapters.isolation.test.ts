@@ -184,6 +184,7 @@ ${adapterSource({
 
     beforeAll(async () => {
       server = createServer((request, response) => {
+        if (request.url === '/hang') return;
         if (request.url === '/redirect') {
           response.writeHead(302, { location: `http://${otherHost}/` }).end();
         } else {
@@ -195,6 +196,7 @@ ${adapterSource({
       otherHost = await listen(other);
     });
     afterAll(() => {
+      server.closeAllConnections();
       server.close();
       other.close();
     });
@@ -204,7 +206,7 @@ ${adapterSource({
         id: 'fetcher',
         normalize: `
     if (!fetch) return [{ event: 'f', severity: 'info', title: 'no fetch' }];
-    const response = await fetch(body.url);
+    const response = await fetch(body.url, { timeoutMs: body.timeoutMs });
     return [{ event: 'f', severity: 'info', title: await response.text() }];`,
         extra: `permissions: ['fetch:${host}'],`,
       });
@@ -225,8 +227,34 @@ ${adapterSource({
       await expect(call(`http://${host}/redirect`)).rejects.toThrow(/fetch failed/);
       await expect(call('file:///etc/passwd')).rejects.toThrow('fetch only allows http and https');
 
+      const hang = input({ url: `http://${host}/hang`, timeoutMs: 100 });
+      await expect(loader.normalize('fetcher', hang)).rejects.toThrow(/timeout/);
+
       await loader.setApprovals('fetcher', []);
       await expect(call(`http://${host}/`)).resolves.toMatchObject([{ title: 'no fetch' }]);
+    });
+
+    it('limits an option permission to the host and port of that option', async () => {
+      const file = (type: string) =>
+        fetcher().replace(
+          /permissions: .*/,
+          `permissions: ['fetch:{appUrl}'], config: { appUrl: { type: '${type}', label: 'App' } },`,
+        );
+      folder.write('fetcher.js', file('string'));
+      folder.write('ok.js', file('url').replace("id: 'fetcher'", "id: 'ok'"));
+      const loader = await folder.open();
+      expect(loader.list().failed[0]?.error).toContain('must name a config field of type url');
+      const call = (url: string, config: Record<string, unknown>) =>
+        loader.normalize('ok', { body: { url }, headers: {}, config });
+      const appUrl = `http://${host}/base`;
+      await expect(call(`http://${host}/`, { appUrl })).resolves.toMatchObject([{ title: 'no fetch' }]);
+      await loader.setApprovals('ok', ['fetch:{appUrl}']);
+      await expect(call(`http://${host}/`, { appUrl })).resolves.toMatchObject([{ title: 'poster.jpg' }]);
+      await expect(call(`http://${host}/`, {})).resolves.toMatchObject([{ title: 'no fetch' }]);
+      await expect(call(`http://${otherHost}/`, { appUrl })).rejects.toThrow('is not approved');
+      await expect(call(`http://${host}/`, { appUrl: 'http://127.0.0.1' })).rejects.toThrow(
+        'is not approved',
+      );
     });
 
     it('keeps approvals across a restart of the hub and of the worker', async () => {

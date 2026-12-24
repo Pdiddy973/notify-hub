@@ -62,6 +62,44 @@ export function isOpenOption(name: string, value: unknown, field: ConfigField | 
   );
 }
 
+// Protocol, host, and port of an address, or empty.
+const originOf = (value: unknown) =>
+  typeof value === 'string' && URL.canParse(value) ? new URL(value).origin : '';
+
+// The saved secrets that must be entered again because the address they go to is now another
+// one, so a key never reaches a host it was not entered for. A secret that names no address
+// goes with every address. entered lists the options given with this change.
+// Without the adapter's declarations every address counts, and every value kept from before that
+// is not an address may be secret.
+export function outdatedSecrets(
+  declared: Record<string, ConfigField> | undefined,
+  before: Record<string, unknown>,
+  after: Record<string, unknown>,
+  entered: string[],
+): string[] {
+  const fieldOf = (name: string) => (declared && Object.hasOwn(declared, name) ? declared[name] : undefined);
+  const names = Object.keys(declared ?? { ...before, ...after });
+  const moved = names.filter((name) => {
+    const field = fieldOf(name);
+    if (field && field.type !== 'url') return false;
+    const old = originOf(before[name] ?? field?.default);
+    return old !== '' && old !== originOf(after[name] ?? field?.default);
+  });
+  if (!moved.length) return [];
+  return names.filter((name) => {
+    const field = fieldOf(name);
+    const isAddress = field ? field.type === 'url' : originOf(after[name]) !== '';
+    return (
+      !isAddress &&
+      Object.hasOwn(before, name) &&
+      Object.hasOwn(after, name) &&
+      !entered.includes(name) &&
+      !isOpenOption(name, after[name], field) &&
+      (field?.sentTo === undefined || moved.includes(field.sentTo))
+    );
+  });
+}
+
 // Replaces options that may be secret. Only options that isOpenOption allows are shown.
 function maskOptions(
   config: Record<string, unknown>,
@@ -357,6 +395,15 @@ export function planImport(file: ExportFile, { db, settings, adapterOptions }: T
       if (value !== SECRET_PLACEHOLDER) config[key] = value;
       else if (key in oldConfig) config[key] = oldConfig[key];
       else warnings.add(`${source.name} needs its ${key} option set again; the file does not contain it.`);
+    }
+    const inFile = Object.entries(source.config ?? {})
+      .filter(([, value]) => value !== SECRET_PLACEHOLDER)
+      .map(([key]) => key);
+    for (const key of outdatedSecrets(options, oldConfig, config, inFile)) {
+      delete config[key];
+      warnings.add(
+        `${source.name} needs its ${key} option set again, because the address it goes to changes.`,
+      );
     }
     const step = {
       id: source.id,

@@ -140,6 +140,7 @@ describe('renderEmbed', () => {
     it('prefers the source color and icon over the adapter ones', () => {
       expect(styled({}).color).toBe(1);
       expect(styled({ colors: { success: '#0000ff' } }).color).toBe(255);
+      expect(styled({ colors: { success: '#0000ff' }, layout: { color: '#000002' } }).color).toBe(2);
       const icon = 'https://cdn.example.com/own.png';
       expect(
         renderEmbed(base, { sourceName: 'S', icon: 'https://cdn.example.com/a.png', style: { icon } }).author,

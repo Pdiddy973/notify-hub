@@ -24,6 +24,9 @@ export const keys = {
   discord: ['discord'] as const,
   channels: ['channels'] as const,
   adapters: ['adapters'] as const,
+  // Apart from the list, so a change to that does not run the samples again.
+  adapterSamples: (id: string, loadedAt: string, approved: string[]) =>
+    ['adapter-samples', id, loadedAt, ...approved] as const,
   sources: ['sources'] as const,
   source: (id: string) => ['source', id] as const,
   sourceStyle: (id: string) => ['source-style', id] as const,

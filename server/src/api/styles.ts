@@ -11,13 +11,17 @@ import {
 } from '@notify-hub/shared';
 import type { FastifyInstance } from 'fastify';
 import type { AdapterRegistry } from '../adapters/index.js';
-import type { Database } from '../db/index.js';
+import { readStored } from '../core/index.js';
+import type { Database, Source } from '../db/index.js';
 import { adaptersReady } from './adapters.js';
 import { ApiProblem, parseWith } from './errors.js';
 
 // How many of the newest messages are searched for events and fields.
 const EXAMPLE_SCAN = 200;
 const MAX_EXAMPLES = 100;
+
+// How many events the adapter does not declare are checked against it.
+const MAX_CHECKED = 20;
 
 // Collects one example per event, newest first, that holds every field seen for the event.
 function collectExamples(messages: StandardMessage[], samples: StandardMessage[]): StyleExample[] {
@@ -69,22 +73,48 @@ export function registerStyleRoutes(
       });
   };
 
+  // The recent messages, without events that only the adapter the source used before made. An
+  // event the adapter does not declare is kept when it still reads one of its messages that way.
+  const recentMessages = async (source: Source, declared: Record<string, string>) => {
+    const recent = db.listMessages({ source: source.id, limit: EXAMPLE_SCAN }).flatMap((stored) =>
+      (stored.normalized ?? []).map((message) => ({
+        stored,
+        message: { ...message, event: normalizeEvent(message.event) },
+      })),
+    );
+    const adapter = adapters.get(source.type);
+    if (!adapter || !Object.keys(declared).length) return recent.map(({ message }) => message);
+    const undeclared = new Map(
+      recent
+        .filter(({ message }) => !Object.hasOwn(declared, message.event))
+        .reverse()
+        .map(({ message, stored }) => [message.event, stored] as const),
+    );
+    undeclared.delete(ADAPTER_ERROR_EVENT);
+    const outdated = new Set<string>();
+    for (const [event, stored] of [...undeclared].slice(-MAX_CHECKED)) {
+      const read = await readStored(adapters, adapter, stored, source.config).catch(() => []);
+      if (!read.some((message) => message.event === event)) outdated.add(event);
+    }
+    return recent.map(({ message }) => message).filter(({ event }) => !outdated.has(event));
+  };
+
   api.get('/sources/:id/style', async (request): Promise<SourceStyleInfo> => {
     const source = requireSource(request.params);
     await adaptersReady(adapters);
     const adapter = adapters.get(source.type);
     const adapterStyle = adapter?.style;
-    const recent = db
-      .listMessages({ source: source.id, limit: EXAMPLE_SCAN })
-      .flatMap(({ normalized }) => normalized ?? [])
-      .map((message) => ({ ...message, event: normalizeEvent(message.event) }));
+    const events = adapter?.events ?? {};
     return {
       style: source.style ?? {},
       sourceName: source.name,
       ...(adapterStyle?.icon ? { adapterIcon: adapterStyle.icon } : {}),
       ...(adapterStyle?.colors ? { adapterColors: adapterStyle.colors } : {}),
-      events: adapter?.events ?? {},
-      examples: collectExamples(recent, await sampleMessages(source.type, source.id)),
+      events,
+      examples: collectExamples(
+        await recentMessages(source, events),
+        await sampleMessages(source.type, source.id),
+      ),
     };
   });
 

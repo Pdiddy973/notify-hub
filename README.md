@@ -169,6 +169,18 @@ An adapter turns one service's request into standard messages. Each adapter is a
 | Standard message | Any script or service that can send JSON | Whatever you send, in the format below |
 
 <details>
+<summary>Plex posters</summary>
+
+Plex messages show the summary, genre, score, age rating, release date, and an IMDb link when Plex sends them. Plex sends no poster that Discord can load, so the hub asks your own Radarr for movie posters and Sonarr for show posters. An episode or season shows the poster of its season, or the show's when that season has none. Sonarr finds the show by name, and the episode's TVDB id tells shows with the same name apart; when it stays unclear, there is no poster.
+
+1. On the Sources page, open the Plex source, fill in the URL and API key of Radarr, Sonarr, or both, and save. The key is in each app under Settings, General.
+2. On the Adapters page, approve `radarrUrl` and `sonarrUrl` for Plex.
+
+A poster shows only for what Radarr or Sonarr has in its library; a title it lacks is asked for again after 10 minutes, and an app that does not answer after 5. Changing a URL to another host clears its API key, so enter the key again. Without one, or when the app does not answer, the message is posted without a poster. The API keys are sent only to the addresses you enter. Discord loads the poster itself, from the public address the app gives.
+
+</details>
+
+<details>
 <summary>Send from a script</summary>
 
 Create a source of type Standard message and post JSON with `event`, `severity` (`info`, `success`, `warning`, `error`, or `debug`), and `title`. `body`, `fields`, `url`, `imageUrl`, and `key` are optional.
@@ -258,11 +270,11 @@ export default {
 | `normalize` or `map` | Yes | `normalize({ body, headers, config, fetch })` returns an array of messages, or a promise of one. `map` is a declarative version with `{{body.x}}` placeholders |
 | `samples` | Yes | At least one `{ name, body, headers? }` |
 | `version` | No | Shown on the Adapters page |
-| `config` | No | Per-source fields, each `{ type: 'string' \| 'number' \| 'boolean' \| 'url', label, default?, help?, secret? }`. `secret: true` keeps the value out of settings exports |
+| `config` | No | Per-source fields, each `{ type: 'string' \| 'number' \| 'boolean' \| 'url', label, default?, help?, secret? }`. `secret: true` keeps the value out of settings exports. `sentTo: 'appUrl'` names the `url` option a secret goes to; the secret is cleared when that address becomes another host. Without it, a secret is cleared when any address does |
 | `onlyChanges` | No | `true` or `false` offers "Only post when the status changes", on or off by default; messages then need a `key` |
 | `events` | No | Event names with a short description, such as `{ grab: 'A download started' }`; the Routing page offers them before the first one arrives |
 | `help` | No | Setup text on the source page |
-| `permissions` | No | Hosts the adapter may call, such as `['fetch:api.example.com']`; each is approved on the Adapters page |
+| `permissions` | No | Hosts the adapter may call, such as `['fetch:api.example.com']`; each is approved on the Adapters page. `fetch:{appUrl}` stands for the address in the `url` option `appUrl` of the source |
 
 Unknown fields are refused, so a typo shows as an error instead of being ignored.
 
@@ -273,7 +285,7 @@ Unknown fields are refused, so a typo shows as an error instead of being ignored
 
 - Adapters run in a worker thread, each in its own context with only the JavaScript built-ins: no `process`, `require`, files, timers, or network, and never the database or secrets.
 - Each call may take 5 seconds and 64 MB of memory. An adapter that runs over is stopped, and its message is posted as a plain error message with the raw payload kept in the log.
-- `fetch` exists only after you approve a `fetch:<host>` permission, and reaches only those hosts.
+- `fetch` exists only after you approve a `fetch:<host>` permission, and reaches only those hosts. `fetch(url, { timeoutMs: 2000 })` gives up on a slow host before the 5 seconds are over.
 - This is not a hard sandbox, so only use adapter files you wrote or trust.
 
 </details>
@@ -305,6 +317,7 @@ The choices above are stored as rules, which **All rules** shows and edits direc
 
 - Rules form one list, checked from the top; drag to reorder.
 - A rule applies to one source or all, and can match event names, severities, a field, and text in the message. Every condition that is set must match.
+- Text rules do not search the summary Plex sends with a film or episode, except for `library-new`. An adapter does this with `searchBody: false` on a message.
 - The first match sends to its channel and stops. Turn on **Also check later rules** to send to more channels, such as every error to `#alerts` as well.
 - A **drop** rule posts nothing, for example for debug messages.
 - **Mentions** such as `@here`, `<@&role id>`, or `<@user id>` ping only from the rule, never from message text.
@@ -343,12 +356,13 @@ The author line shows the source, the footer shows the event, and the timestamp 
 The **Formatting** page sets the look of each source, with a preview next to the settings. Nothing changes until you save, and only new messages use it.
 
 - **Fields:** turn each one on or off, drag it or use the arrows to move it, show it under another name, and place it side by side or on its own line. New kinds of messages can bring fields that are not in the list; choose whether those are shown.
+- **Color:** by severity, or one color picked from swatches, the color picker, or a hex code. With one color, errors no longer stand out by color.
 - **Parts:** turn off the source name and icon, the link, the text, the event name, or the time. The image can be large, small in the corner, or off. Discord sets the order of these parts.
 - **Title:** write your own with `{{title}}`, `{{event}}`, `{{severity}}`, `{{source}}`, or a field name such as `{{Quality}}`. When nothing is left, the normal title is used.
-- **One event:** pick an event and give it its own layout, which replaces the one for every event.
-- **Icon and colors:** for the whole source. The icon needs an https address without a login or query.
+- **One event:** pick an event and give it its own layout and color, which replace the ones for every event.
+- **Icon and severity colors:** for the whole source. The icon needs an https address without a login or query.
 
-The log keeps every field, also hidden ones. Adapter errors always use the standard layout. Changing a source's type removes its layouts and keeps its icon and colors.
+The log keeps every field, also hidden ones. Adapter errors always use the standard layout. Changing a source's type removes its layouts and keeps its icon, its severity colors, and the one color for every event.
 
 </details>
 
@@ -367,7 +381,7 @@ Setup, monitoring, and every setting live in the web UI, and the log updates liv
 | Formatting | How each source's messages look: fields, order, title, image, icon, and colors, with a preview |
 | Muted | Active mutes |
 | Discarded | Rejected requests, blocked addresses, and their settings |
-| Adapters | Status, errors, samples, and network permissions |
+| Adapters | A list of adapters on the left; the chosen one's status, errors, network permissions, and samples on the right |
 | Settings, General | Webhook address, body size limit, and message retention |
 | Settings, Discord | Bot connection, alert and fallback channels |
 | Settings, Security | Admin password and trusted proxies |

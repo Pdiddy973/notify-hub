@@ -11,6 +11,7 @@ import {
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { Link, useBlocker, useSearchParams } from 'react-router';
+import { ColorField } from '../components/ColorField';
 import { EmbedPreview } from '../components/EmbedPreview';
 import {
   Button,
@@ -38,6 +39,20 @@ import {
   sameStyle,
 } from '../lib/layout';
 import { keys, useSources, useSourceStyle } from '../lib/queries';
+
+// Offered beside the picker, with the names screen readers use.
+const swatches: [string, string][] = [
+  ['#5865f2', 'Blurple'],
+  ['#3498db', 'Blue'],
+  ['#1abc9c', 'Teal'],
+  ['#2ecc71', 'Green'],
+  ['#f1c40f', 'Yellow'],
+  ['#e67e22', 'Orange'],
+  ['#e74c3c', 'Red'],
+  ['#e91e63', 'Pink'],
+  ['#9b59b6', 'Purple'],
+  ['#95a5a6', 'Grey'],
+];
 
 const severities: Severity[] = ['info', 'success', 'warning', 'error', 'debug'];
 
@@ -185,6 +200,46 @@ function LayoutEditor({
   const rows = fieldRows(layout, known);
   return (
     <>
+      <Section title="Color" hint="The bar along the left side of the message.">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <SelectField
+            label="Embed color"
+            value={layout.color ? 'one' : 'severity'}
+            onChange={(e) => set({ color: e.target.value === 'one' ? swatches[0]![0] : undefined })}
+          >
+            <option value="severity">By severity</option>
+            <option value="one">One color</option>
+          </SelectField>
+        </div>
+        {layout.color ? (
+          <>
+            <div className="flex flex-wrap items-center gap-2">
+              <ColorField label="Embed color" value={layout.color} onChange={(color) => set({ color })} />
+              {swatches.map(([color, name]) => (
+                <button
+                  key={color}
+                  type="button"
+                  title={name}
+                  aria-label={name}
+                  aria-pressed={layout.color === color}
+                  onClick={() => set({ color })}
+                  style={{ backgroundColor: color }}
+                  className={`size-7 cursor-pointer rounded-full border-2 ${
+                    layout.color === color ? 'border-white' : 'border-transparent'
+                  }`}
+                />
+              ))}
+            </div>
+            <p className="text-xs text-muted">
+              Used for every severity, so errors no longer stand out by color.
+            </p>
+          </>
+        ) : (
+          <p className="text-xs text-muted">
+            The color of each severity is set under Icon and severity colors, below.
+          </p>
+        )}
+      </Section>
       <Section title="Parts" hint="Discord sets the order of these parts; the fields below can be moved.">
         <div className="grid gap-3 sm:grid-cols-2">
           {part('author', 'Source name and icon')}
@@ -290,7 +345,10 @@ function StyleEditor({ sourceId, info }: { sourceId: string; info: SourceStyleIn
   return (
     <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,34rem)]">
       <Card className="order-2 min-w-0 xl:order-1">
-        <Section title="Layout for" hint="An event without its own layout uses the one for every event.">
+        <Section
+          title="Layout for"
+          hint="Pick an event to give it its own color and layout. An event without its own layout uses the one for every event."
+        >
           <SelectField label="Event" value={scope} onChange={(e) => setScope(e.target.value)}>
             <option value="">Every event</option>
             {events.map((event) => (
@@ -324,7 +382,10 @@ function StyleEditor({ sourceId, info }: { sourceId: string; info: SourceStyleIn
             onChange={setLayout}
           />
         )}
-        <Section title="Icon and colors" hint="These apply to every event of this source.">
+        <Section
+          title="Icon and severity colors"
+          hint="These apply to every event of this source. A layout set to one color does not use the severity colors."
+        >
           <TextField
             label="Icon address"
             type="url"
@@ -341,12 +402,10 @@ function StyleEditor({ sourceId, info }: { sourceId: string; info: SourceStyleIn
               const standard = info.adapterColors?.[severity] ?? colorHex(severityColors[severity]);
               return (
                 <div key={severity} className="flex items-center gap-2 text-sm">
-                  <input
-                    type="color"
-                    aria-label={`Color for ${severity}`}
+                  <ColorField
+                    label={`Color for ${severity}`}
                     value={chosen ?? standard}
-                    onChange={(e) => edit({ colors: { ...style.colors, [severity]: e.target.value } })}
-                    className="size-8 cursor-pointer rounded border border-line bg-page"
+                    onChange={(color) => edit({ colors: { ...style.colors, [severity]: color } })}
                   />
                   {severity}
                   {chosen && (
