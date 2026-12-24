@@ -13,6 +13,7 @@ export interface ArrMessage {
   severity: Severity;
   title: string;
   body?: string;
+  searchBody?: boolean;
   fields?: ArrField[];
   url?: string;
   imageUrl?: string;

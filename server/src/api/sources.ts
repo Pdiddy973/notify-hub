@@ -17,7 +17,7 @@ import type { AdapterRegistry } from '../adapters/index.js';
 import { optionProblem, type ConfigField } from '../adapters/definition.js';
 import { describeError, readStored } from '../core/index.js';
 import { TEST_USER_AGENT } from '../core/states.js';
-import { isOpenOption } from '../core/transfer.js';
+import { isOpenOption, outdatedSecrets } from '../core/transfer.js';
 import type { Database, SourceListing } from '../db/index.js';
 import type { Ingest } from '../ingest/index.js';
 import { generateToken } from '../security/index.js';
@@ -49,12 +49,17 @@ function mergeOptions(
     if (problem) throw fieldProblem(`options.${name}`, problem);
     merged[name] = value;
   }
+  for (const name of outdatedSecrets(declared, saved, merged, Object.keys(changes))) delete merged[name];
   return merged;
 }
 
 // Layouts name the fields and events of one adapter; the icon and colors suit any.
-function withoutLayouts({ icon, colors }: SourceStyle = {}): SourceStyle {
-  return { ...(icon ? { icon } : {}), ...(colors ? { colors } : {}) };
+function withoutLayouts({ icon, colors, layout }: SourceStyle = {}): SourceStyle {
+  return {
+    ...(icon ? { icon } : {}),
+    ...(colors ? { colors } : {}),
+    ...(layout?.color ? { layout: { color: layout.color } } : {}),
+  };
 }
 
 export interface SourceRouteDeps {

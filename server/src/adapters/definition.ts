@@ -18,6 +18,8 @@ const configFieldSchema = z
     help: z.string().optional(),
     // Never written to a settings export.
     secret: z.boolean().optional(),
+    // The url option a secret is sent to; it is cleared when that address becomes another host.
+    sentTo: z.string().optional(),
   })
   .strict();
 
@@ -30,10 +32,19 @@ const styleSchema = z
   })
   .strict();
 
-// fetch:<host> allows requests to that host; a port, when given, must match too.
+// fetch:<host> allows requests to that host; a port, when given, must match too. fetch:{option}
+// allows the host and port of the address in that url option of the source.
 export const permissionSchema = z
   .string()
-  .regex(/^fetch:[a-z0-9.-]+(:\d{1,5})?$/i, 'Permissions look like fetch:api.example.com');
+  .regex(
+    /^fetch:([a-z0-9.-]+(:\d{1,5})?|\{[a-z_][a-z0-9_]*\})$/i,
+    'Permissions look like fetch:api.example.com or fetch:{appUrl}',
+  );
+
+// The option a permission such as fetch:{appUrl} takes its host from.
+export function permissionOption(permission: string): string | undefined {
+  return /^fetch:\{(.+)\}$/i.exec(permission)?.[1];
+}
 
 // A value picked from a field: values maps what the field holds to the result.
 const choiceSchema = z
@@ -95,7 +106,20 @@ export const adapterFileSchema = z
   .strict()
   .refine((file) => Boolean(file.normalize) !== Boolean(file.map), {
     message: 'Give either normalize or map, not both',
-  });
+  })
+  .refine(
+    (file) =>
+      (file.permissions ?? []).every((permission) => {
+        const option = permissionOption(permission);
+        return option === undefined || file.config?.[option]?.type === 'url';
+      }),
+    { path: ['permissions'], message: 'fetch:{option} must name a config field of type url' },
+  )
+  .refine(
+    ({ config = {} }) =>
+      Object.values(config).every(({ sentTo }) => sentTo === undefined || config[sentTo]?.type === 'url'),
+    { path: ['config'], message: 'sentTo must name a config field of type url' },
+  );
 
 export type ConfigField = z.infer<typeof configFieldSchema>;
 
@@ -117,12 +141,15 @@ export type AdapterStyle = z.infer<typeof styleSchema>;
 export type AdapterSample = z.infer<typeof sampleSchema>;
 export type ParseFormat = 'json' | 'form' | 'text';
 
+// fetch as adapters get it: timeoutMs ends a slow request.
+export type AdapterFetch = (url: string, init?: RequestInit & { timeoutMs?: number }) => Promise<Response>;
+
 // What normalize receives. fetch is present only when a fetch permission is approved.
 export interface AdapterInput {
   body: unknown;
   headers: Record<string, string>;
   config: Record<string, unknown>;
-  fetch?: typeof fetch;
+  fetch?: AdapterFetch;
 }
 
 // The shape of an adapter file, for typing built-in adapters.

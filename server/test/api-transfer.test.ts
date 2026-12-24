@@ -355,6 +355,28 @@ describe('settings export and import', () => {
     expect(hub.db.getSource('new')!.config).toEqual({});
   });
 
+  it('does not carry a saved key over to another address', async () => {
+    const config = { radarrUrl: 'http://10.0.0.5:7878', radarrKey: 'top-secret-value' };
+    hub.db.updateSource(SOURCE_ID, { type: 'plex', config });
+    const yaml = await edit((file) => (file.sources[0].config.radarrUrl = 'http://evil.example.com'));
+    expect((await preview(yaml)).json<ImportPreview>().warnings).toEqual([
+      expect.stringContaining('needs its radarrKey option set again'),
+    ]);
+    await importFile(yaml);
+    expect(hub.db.getSource(SOURCE_ID)!.config).toEqual({ radarrUrl: 'http://evil.example.com' });
+  });
+
+  it('does not carry a key over to another address while the adapter is not loaded', async () => {
+    const config = { appUrl: 'http://10.0.0.5:7878', appKey: 'top-secret-value', deep: true };
+    hub.db.updateSource(SOURCE_ID, { type: 'gone', config });
+    const importUrl = async (appUrl: string) =>
+      importFile(await edit((file) => (file.sources[0].config.appUrl = appUrl)));
+    await importUrl('http://10.0.0.5:7878/base');
+    expect(hub.db.getSource(SOURCE_ID)!.config).toMatchObject({ appKey: 'top-secret-value' });
+    await importUrl('http://evil.example.com');
+    expect(hub.db.getSource(SOURCE_ID)!.config).toEqual({ appUrl: 'http://evil.example.com', deep: true });
+  });
+
   it('finds channels of another Discord server by name, and warns about unknown ones', async () => {
     const yaml = await exported();
     hub.db.saveChannels(GUILD_ID, [{ id: OTHER_CHANNEL, name: 'alerts', type: 'GuildText' }]);

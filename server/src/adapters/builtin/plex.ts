@@ -1,5 +1,6 @@
 import type { AdapterDefinition } from '../definition.js';
-import { fields, obj, optional, text, type ArrMessage, type Json } from './_arr.js';
+import { createPosterLookup, posterApp, type PosterQuery } from './_posters.js';
+import { fields, list, obj, optional, text, type ArrMessage, type Json } from './_arr.js';
 
 const pad = (value: unknown) => String(value).padStart(2, '0');
 
@@ -34,6 +35,44 @@ function runtime(ms: unknown): string {
   return typeof ms === 'number' && ms >= 60_000 ? `${Math.round(ms / 60_000)} min` : '';
 }
 
+// The number in a guid such as imdb://tt0415306, or empty.
+function guidOf(media: Json, service: 'imdb' | 'tmdb' | 'tvdb'): string {
+  const prefix = `${service}://`;
+  const id = list(media.Guid)
+    .map((guid) => text(obj(guid).id))
+    .find((guid) => guid.startsWith(prefix))
+    ?.slice(prefix.length);
+  return id && /^(tt)?\d+$/.test(id) ? id : '';
+}
+
+// How to find the poster of a movie, or of the show an episode or season belongs to.
+function posterQuery(media: Json): PosterQuery | undefined {
+  const tmdbId = guidOf(media, 'tmdb');
+  const tvdbId = guidOf(media, 'tvdb');
+  if (media.type === 'movie') return tmdbId ? { app: 'radarr', tmdbId } : undefined;
+  if (media.type === 'show') return tvdbId ? { app: 'sonarr', tvdbId } : undefined;
+  // The ids of an episode or season are its own, so its show is found by name, and an episode's
+  // id then tells whether it is the right one.
+  if (media.type === 'episode' && typeof media.parentIndex === 'number' && typeof media.index === 'number') {
+    const show = text(media.grandparentTitle);
+    const title = `${show} S${pad(media.parentIndex)}E${pad(media.index)}`;
+    const showId = text(media.grandparentGuid);
+    return show ? { app: 'sonarr', show, showId, title, season: media.parentIndex, tvdbId } : undefined;
+  }
+  if (media.type === 'season' && typeof media.index === 'number') {
+    const show = text(media.parentTitle);
+    const showId = text(media.parentGuid);
+    const title = `${show} S${pad(media.index)}`;
+    return show ? { app: 'sonarr', show, showId, title, season: media.index, tvdbId: '' } : undefined;
+  }
+  return undefined;
+}
+
+const findPoster = createPosterLookup();
+
+// Events that follow a play, so the summary was already shown.
+const WITHOUT_SUMMARY = ['media.pause', 'media.resume', 'media.stop'];
+
 function normalize(payload: Json): ArrMessage {
   const name = text(payload.event);
   if (!name) throw new Error('The Plex payload has no event');
@@ -65,12 +104,18 @@ function normalize(payload: Json): ArrMessage {
   const subject = mediaTitle(media);
   const known = Object.hasOwn(EVENTS, name) ? EVENTS[name] : undefined;
   const isLibrary = name.startsWith('library.');
+  const summary = isClip || WITHOUT_SUMMARY.includes(name) ? '' : text(media.summary);
+  const imdb = guidOf(media, 'imdb');
+  const genres = list(media.Genre).map((genre) => text(obj(genre).tag));
   const location = typeof player.local === 'boolean' ? (player.local ? 'Local' : 'Remote') : '';
   return {
     event,
     severity: isClip ? 'debug' : (known?.severity ?? 'info'),
     title: `${known?.label ?? `Plex ${name}`}${isClip ? ' extra' : ''}${subject ? `: ${subject}` : ''}`,
-    ...(name === 'library.new' ? optional('body', text(media.summary)) : {}),
+    ...optional('body', summary),
+    // A word in a plot says nothing about what happened. New items can still be sorted by it.
+    ...(summary && name !== 'library.new' ? { searchBody: false } : {}),
+    ...optional('url', imdb.startsWith('tt') ? `https://www.imdb.com/title/${imdb}/` : undefined),
     fields: fields(
       // Library events name the server owner, not a viewer.
       ['User', isLibrary ? '' : text(obj(payload.Account).title)],
@@ -78,6 +123,10 @@ function normalize(payload: Json): ArrMessage {
       ['Location', location],
       ['Library', text(media.librarySectionTitle)],
       ['Rating', name === 'media.rate' && text(payload.rating) ? `${text(payload.rating)}/10` : ''],
+      ['Genre', genres.filter(Boolean).slice(0, 3).join(', ')],
+      ['Score', text(media.audienceRating) ? `${text(media.audienceRating)}/10` : ''],
+      ['Age rating', text(media.contentRating)],
+      ['Released', text(media.originallyAvailableAt)],
       ['Seasons', isShow ? text(media.childCount) : ''],
       ['Episodes', isShow ? text(media.leafCount) : ''],
       ['Runtime', isShow ? '' : runtime(media.duration)],
@@ -91,20 +140,53 @@ const sample = (payload: object) => ({ payload: JSON.stringify(payload) });
 export default {
   id: 'plex',
   name: 'Plex',
-  version: 1,
+  version: 2,
   parse: 'form',
   style: { icon: 'https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/plex.png' },
-  normalize({ body }) {
+  permissions: ['fetch:{radarrUrl}', 'fetch:{sonarrUrl}'],
+  config: {
+    radarrUrl: {
+      type: 'url',
+      label: 'Radarr URL',
+      help: 'For movie posters, such as http://10.0.0.5:7878. Also approve it for Plex on the Adapters page.',
+    },
+    radarrKey: {
+      type: 'string',
+      label: 'Radarr API key',
+      secret: true,
+      sentTo: 'radarrUrl',
+      help: 'Settings, General. Enter it again after changing the URL.',
+    },
+    sonarrUrl: {
+      type: 'url',
+      label: 'Sonarr URL',
+      help: 'For season and show posters, such as http://10.0.0.5:8989. Also approve it for Plex on the Adapters page.',
+    },
+    sonarrKey: {
+      type: 'string',
+      label: 'Sonarr API key',
+      secret: true,
+      sentTo: 'sonarrUrl',
+      help: 'Settings, General. Enter it again after changing the URL.',
+    },
+  },
+  async normalize({ body, config, fetch }) {
     const payload = text(obj(body).payload);
     if (!payload) throw new Error('A Plex webhook needs a payload field');
-    return [normalize(obj(JSON.parse(payload)))];
+    const event = obj(JSON.parse(payload));
+    const message = normalize(event);
+    const query = posterQuery(obj(event.Metadata));
+    const app = query && posterApp(config, query.app);
+    const poster = query && app && fetch ? await findPoster(query, app, fetch) : undefined;
+    return [{ ...message, ...optional('imageUrl', poster) }];
   },
   help:
     'In Plex Web, open Settings, Webhooks (needs Plex Pass), choose Add Webhook, and paste the webhook URL ' +
     'from this page. Plex sends every event; routing rules decide what is posted. Event names: media-play, ' +
     'media-pause, media-resume, media-stop, media-scrobble (watched), playback-started, library-new, ' +
     'library-on-deck, device-new, media-rate, admin-database-backup, and the Plex event with dashes for anything else. Pause, resume, watched, ' +
-    'on deck, trailers, and playback-started (sent together with media-play) are debug messages.',
+    'on deck, trailers, and playback-started (sent together with media-play) are debug messages. ' +
+    'Plex sends no poster that Discord can load; with the Radarr and Sonarr options the hub asks them for one.',
   events: {
     'media-play': 'Playback started',
     'media-pause': 'Playback paused',

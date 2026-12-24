@@ -274,7 +274,8 @@ function RuleTester({
         event: first ? normalizeEvent(first.event) : '',
         severity: first?.severity ?? 'info',
         title: (first?.title ?? '').slice(0, 256),
-        body: (first?.body ?? '').slice(0, 4096),
+        // Text rules do not look at a body the adapter keeps out of them.
+        body: (first?.searchBody === false ? '' : (first?.body ?? '')).slice(0, 4096),
       });
       setFieldsOf(first ? (withoutStateFields(first).fields ?? []).slice(0, 100) : []);
       preview.reset();
