@@ -1,7 +1,9 @@
 import type { AdapterInfo, AdapterStatus, SampleRun } from '@notify-hub/shared';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Navigate, useParams } from 'react-router';
 import { EmbedPreview } from '../components/EmbedPreview';
-import { Badge, Button, Card, ConfirmButton, ErrorBox, PageHeader, Spinner } from '../components/ui';
+import { SideNavLayout } from '../components/SideNav';
+import { Badge, Button, ConfirmButton, ErrorBox, PageHeader, Spinner } from '../components/ui';
 import { api, errorMessage } from '../lib/api';
 import { formatTime } from '../lib/format';
 import { keys, useAdapters } from '../lib/queries';
@@ -18,9 +20,9 @@ function Problem({ children }: { children: string }) {
 
 function SampleResults({ runs }: { runs: SampleRun[] }) {
   return (
-    <div className="space-y-4">
+    <div className="grid gap-4 xl:grid-cols-2">
       {runs.map((run) => (
-        <div key={run.name} className="space-y-2">
+        <div key={run.name} className="min-w-0 space-y-2">
           <div className="text-xs text-muted">Sample "{run.name}"</div>
           {run.error ? (
             <ErrorBox>
@@ -52,12 +54,21 @@ function Permissions({ adapter }: { adapter: AdapterInfo }) {
     <div className="space-y-2">
       <div className="text-xs font-semibold tracking-wide text-muted uppercase">Network access</div>
       {requested.map((permission) => {
-        const host = permission.slice('fetch:'.length);
+        const target = permission.slice('fetch:'.length);
+        const option = /^\{(.+)\}$/.exec(target)?.[1];
+        const host = option ? `the address in ${option}` : target;
         const isApproved = approved.includes(permission);
         return (
           <div key={permission} className="flex flex-wrap items-center gap-2 text-sm">
             <span className="min-w-0 break-all">
-              fetch from <code className="text-white">{host}</code>
+              fetch from{' '}
+              {option ? (
+                <>
+                  the address in the source option <code className="text-white">{option}</code>
+                </>
+              ) : (
+                <code className="text-white">{host}</code>
+              )}
             </span>
             <Badge tone={isApproved ? 'ok' : 'warn'}>{isApproved ? 'Approved' : 'Not approved'}</Badge>
             {isApproved ? (
@@ -90,92 +101,150 @@ function Permissions({ adapter }: { adapter: AdapterInfo }) {
   );
 }
 
-function AdapterCard({ adapter }: { adapter: AdapterInfo }) {
-  const run = useMutation({
-    mutationFn: () =>
+// Runs the samples when the adapter is opened, and again when its file was loaded again or
+// its network access changed.
+function Samples({ adapter }: { adapter: AdapterInfo }) {
+  const run = useQuery({
+    queryKey: keys.adapterSamples(adapter.id, adapter.loadedAt, adapter.permissions.approved),
+    queryFn: () =>
       api<SampleRun[]>(`/adapters/${encodeURIComponent(adapter.id)}/run-samples`, { method: 'POST' }),
+    staleTime: Infinity,
+    retry: false,
   });
-  const badge = statusBadges[adapter.status];
   return (
-    <Card className="min-w-0 space-y-4 p-4">
-      <div className="flex flex-wrap items-start gap-2">
-        <div className="min-w-0 flex-1">
-          <h2 className="truncate font-semibold text-white">{adapter.name}</h2>
-          <p className="text-xs break-all text-muted">
-            {adapter.id} · {adapter.file}
-            {adapter.version !== undefined && ` · version ${adapter.version}`} · loaded{' '}
-            {formatTime(adapter.loadedAt)}
+    <section className="space-y-3 border-t border-line p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 className="font-semibold text-white">Samples</h3>
+          <p className="text-xs text-muted">
+            What the adapter makes of its example payloads, in its standard look. Nothing is posted.
           </p>
         </div>
-        <div className="flex flex-wrap gap-1.5">
-          <Badge>{adapter.origin === 'built-in' ? 'Built-in' : 'File'}</Badge>
-          {!adapter.active && <Badge tone="warn">Overridden by a file</Badge>}
-          <Badge tone={badge.tone}>{badge.label}</Badge>
-        </div>
+        <Button
+          variant="secondary"
+          className="px-3 py-1.5"
+          onClick={() => void run.refetch()}
+          disabled={run.isFetching}
+        >
+          {run.isFetching ? 'Running…' : 'Run again'}
+        </Button>
       </div>
+      {run.isPending && <Spinner />}
+      {run.error && <ErrorBox>{errorMessage(run.error)}</ErrorBox>}
+      {run.data && !run.error && <SampleResults runs={run.data} />}
+    </section>
+  );
+}
 
-      {adapter.error && (
-        <ErrorBox>
-          {adapter.status === 'error' && (
-            <div className="mb-1 font-semibold">
-              The file has a problem; the last working version keeps running.
-            </div>
-          )}
-          <Problem>{adapter.error}</Problem>
-        </ErrorBox>
+function AdapterDetail({ adapter }: { adapter: AdapterInfo }) {
+  const badge = statusBadges[adapter.status];
+  return (
+    <>
+      <div className="space-y-4 p-4">
+        <div className="flex flex-wrap items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <h2 className="truncate font-semibold text-white">{adapter.name}</h2>
+            <p className="text-xs break-all text-muted">
+              {adapter.id} · {adapter.file}
+              {adapter.version !== undefined && ` · version ${adapter.version}`} · loaded{' '}
+              {formatTime(adapter.loadedAt)}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            <Badge>{adapter.origin === 'built-in' ? 'Built-in' : 'File'}</Badge>
+            {!adapter.active && <Badge tone="warn">Overridden by a file</Badge>}
+            <Badge tone={badge.tone}>{badge.label}</Badge>
+          </div>
+        </div>
+        {adapter.error && (
+          <ErrorBox>
+            {adapter.status === 'error' && (
+              <div className="mb-1 font-semibold">
+                The file has a problem; the last working version keeps running.
+              </div>
+            )}
+            <Problem>{adapter.error}</Problem>
+          </ErrorBox>
+        )}
+      </div>
+      {adapter.permissions.requested.length > 0 && (
+        <section className="border-t border-line p-4">
+          <Permissions adapter={adapter} />
+        </section>
       )}
+      {adapter.active ? (
+        <Samples adapter={adapter} />
+      ) : (
+        <p className="border-t border-line p-4 text-sm text-muted">
+          Your own file with the same id is used in place of this adapter, so its samples are not run.
+        </p>
+      )}
+    </>
+  );
+}
 
-      {adapter.permissions.requested.length > 0 && <Permissions adapter={adapter} />}
+// A file and the built-in adapter it overrides share an id, so the unused one gets a longer name.
+const pathName = ({ id, active }: AdapterInfo) => (active ? id : `${id}~unused`);
 
-      <div className="space-y-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <Button variant="secondary" onClick={() => run.mutate()} disabled={run.isPending}>
-            {run.isPending ? 'Running…' : 'Run samples'}
-          </Button>
-          <span className="text-xs text-muted">
-            {adapter.samples.length} sample{adapter.samples.length === 1 ? '' : 's'}:{' '}
-            {adapter.samples.join(', ')}
-          </span>
-        </div>
-        {run.error && <ErrorBox>{errorMessage(run.error)}</ErrorBox>}
-        {run.data && <SampleResults runs={run.data} />}
-      </div>
-    </Card>
+function NavLabel({ adapter }: { adapter: AdapterInfo }) {
+  return (
+    <span className="flex items-center justify-between gap-2">
+      <span className="truncate">
+        {adapter.name}
+        {!adapter.active && ' (unused)'}
+      </span>
+      {adapter.status !== 'ok' && (
+        <span
+          role="img"
+          aria-label={statusBadges[adapter.status].label}
+          title={statusBadges[adapter.status].label}
+          className={`size-2 shrink-0 rounded-full ${adapter.status === 'error' ? 'bg-bad' : 'bg-warn'}`}
+        />
+      )}
+    </span>
   );
 }
 
 export function AdaptersPage() {
+  const { name } = useParams();
   const adapters = useAdapters({ live: true });
+  const list = adapters.data?.adapters ?? [];
+  const chosen = list.find((adapter) => pathName(adapter) === name);
+  if (list[0] && !chosen) return <Navigate to={`/adapters/${pathName(list[0])}`} replace />;
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-4">
       <PageHeader title="Adapters" />
       {adapters.isPending && <Spinner />}
       {adapters.isError && <ErrorBox>{errorMessage(adapters.error)}</ErrorBox>}
+      {adapters.data?.failed.map((file) => (
+        <ErrorBox key={file.file}>
+          <div className="mb-1 font-semibold">{file.file} could not load</div>
+          <Problem>{file.error}</Problem>
+        </ErrorBox>
+      ))}
+      {chosen && (
+        <SideNavLayout
+          label="Adapters"
+          items={list.map((adapter) => ({
+            to: `/adapters/${pathName(adapter)}`,
+            label: <NavLabel adapter={adapter} />,
+          }))}
+        >
+          <AdapterDetail key={pathName(chosen)} adapter={chosen} />
+        </SideNavLayout>
+      )}
       {adapters.data && (
-        <>
-          <p className="text-sm text-muted">
-            {adapters.data.folder ? (
-              <>
-                Your adapter files live in <code className="break-all text-ink">{adapters.data.folder}</code>.
-                Copy <code className="text-ink">_template.js</code> there to start one; saved changes load
-                within a second, and a broken change never replaces the version that works.
-              </>
-            ) : (
-              'Only the built-in adapters are loaded.'
-            )}
-          </p>
-          {adapters.data.failed.map((file) => (
-            <ErrorBox key={file.file}>
-              <div className="mb-1 font-semibold">{file.file} could not load</div>
-              <Problem>{file.error}</Problem>
-            </ErrorBox>
-          ))}
-          <div className="grid gap-4 xl:grid-cols-2">
-            {adapters.data.adapters.map((adapter) => (
-              <AdapterCard key={`${adapter.origin}:${adapter.id}`} adapter={adapter} />
-            ))}
-          </div>
-        </>
+        <p className="text-xs text-muted">
+          {adapters.data.folder ? (
+            <>
+              Your adapter files live in <code className="break-all text-ink">{adapters.data.folder}</code>.
+              Copy <code className="text-ink">_template.js</code> there to start one; saved changes load
+              within a second, and a broken change never replaces the version that works.
+            </>
+          ) : (
+            'Only the built-in adapters are loaded.'
+          )}
+        </p>
       )}
     </div>
   );

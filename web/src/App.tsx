@@ -32,6 +32,7 @@ const router = createBrowserRouter([
       { path: '/discarded', element: <DiscardedPage /> },
       { path: '/muted', element: <MutedPage /> },
       { path: '/adapters', element: <AdaptersPage /> },
+      { path: '/adapters/:name', element: <AdaptersPage /> },
       { path: '/backups', element: <Navigate to="/settings/backups" replace /> },
       { path: '/updates', element: <Navigate to="/settings/updates" replace /> },
       {
