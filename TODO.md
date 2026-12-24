@@ -25,15 +25,16 @@ Dependencies are noted per item; do those first.
 
 ## Priority order
 
+Item 2, mute and snooze, is done.
+
 | # | Feature | Effort | Value | Depends on |
 | --- | --- | --- | --- | --- |
 | 1 | Heartbeat monitoring | Low | High | none |
-| 2 | Mute and snooze | Low | High | none |
 | 3 | Grouping and digests | Medium | High | none |
 | 4 | Phone push for critical alerts | Medium | High | none |
 | 5 | Deduplication | Medium | High | none |
 | 6 | Quiet hours and severity rules | Low | Medium | none |
-| 7 | Slash commands and buttons | Medium | Medium | 2 |
+| 7 | Slash commands and buttons | Medium | Medium | none |
 | 8 | Status message updated in place | Medium | Medium | none |
 | 9 | Acknowledge and escalate | Medium | Medium | 7 |
 | 10 | Multiple outputs and forwarding | Medium | Medium | 4 |
@@ -174,7 +175,7 @@ Test the schedule logic across midnight and a daylight saving change.
 
 ## 7. Slash commands and buttons
 
-- [ ] Control the hub from Discord. Depends on item 2.
+- [ ] Control the hub from Discord.
 
 **Scope**
 

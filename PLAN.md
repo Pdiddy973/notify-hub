@@ -541,7 +541,7 @@ Decision: run it natively in an LXC under systemd. That is the one option where 
 
 ## 13. Project structure and conventions
 
-A two-package npm workspace keeps server and UI separate while sharing types, and a `CLAUDE.md` at the root keeps every coding session consistent.
+A three-package npm workspace (`server`, `web`, and `shared`) keeps server and UI separate while sharing types, and a `CLAUDE.md` at the root keeps every coding session consistent.
 
 ```text
 notify-hub/
@@ -549,9 +549,11 @@ notify-hub/
   PLAN.md
   README.md
   TODO.md
-  docs/            screenshots only
-  scripts/           create-lxc.sh, install.sh, launcher.sh, notify-check.sh
-  adapters/          _template.js, copied to the data folder on first run
+  what-was-done/     work log, one file per day
+  scripts/           create-lxc.sh, install.sh, launcher.sh, test-launcher.sh, notify-check.sh,
+                     test-notify-check.sh, export-log.sh
+  adapters/          _template.js, copied to the data folder on first run; examples/
+  examples/          Caddyfile for running Caddy in front of the hub
   .github/workflows/ ci.yml, release.yml
   package.json
   server/
@@ -566,6 +568,8 @@ notify-hub/
       discord/       bot client, channel sync, sender
       api/           admin routes for the UI
       security/      crypto, sessions, redaction
+      backups/       backups, restore, compaction
+      updates/       release checks, updates, rollback
     test/
       fixtures/      captured payloads per source
   web/
@@ -1195,7 +1199,7 @@ The repo has one `README.md` that documents everything. Each topic has a short p
 
 **Rules**
 
-- One file: there is no separate `ADAPTERS.md` or `docs/` pages; the `docs/` folder holds only screenshots.
+- One file: there is no separate `ADAPTERS.md` and there are no `docs/` pages.
 - The top of the file stays short: description, screenshot, contents links, and a three-step quick start with the Proxmox install command.
 - Every topic follows the same pattern: an overview paragraph, then collapsed `<details>` blocks.
 - Plain language, no marketing; commands use `<you>` as the placeholder until you give your GitHub username.
