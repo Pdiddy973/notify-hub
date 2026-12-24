@@ -1,14 +1,7 @@
-import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { adapterMessageSchema } from '@notify-hub/shared';
 import type { AdapterRegistry } from '../src/adapters/index.js';
-import { createAdapterFolder, type AdapterFolder } from './support/adapters.js';
-
-const fixture = (name: string) =>
-  JSON.parse(readFileSync(new URL(`fixtures/seerr/${name}.json`, import.meta.url), 'utf8')) as Record<
-    string,
-    unknown
-  >;
+import { createAdapterFolder, fixture, type AdapterFolder } from './support/adapters.js';
 
 describe('Seerr', () => {
   let folder: AdapterFolder;
@@ -38,7 +31,7 @@ describe('Seerr', () => {
     ['issue-created', 'issue-created', 'warning', 'New Subtitle Issue Reported: FROM (2022)'],
     ['issue-comment', 'issue-comment', 'info', 'New Comment on Subtitle Issue: FROM (2022)'],
   ])('maps %s', async (name, event, severity, title) => {
-    const message = await run(fixture(name));
+    const message = await run(fixture(`seerr/${name}`));
     expect(message).toMatchObject({ event, severity, title });
     // Email addresses in the payload are not posted.
     expect(JSON.stringify(message)).not.toContain('@');
@@ -56,7 +49,7 @@ describe('Seerr', () => {
   });
 
   it('shows who asked for which seasons', async () => {
-    expect(await run(fixture('media-auto-approved'))).toMatchObject({
+    expect(await run(fixture('seerr/media-auto-approved'))).toMatchObject({
       body: 'A town traps everyone who enters.',
       imageUrl: expect.stringContaining('poster.jpg'),
       key: 'request:42',
@@ -68,7 +61,7 @@ describe('Seerr', () => {
   });
 
   it('shows the comment rather than the issue text', async () => {
-    expect(await run(fixture('issue-comment'))).toMatchObject({
+    expect(await run(fixture('seerr/issue-comment'))).toMatchObject({
       body: 'A new file is downloading.',
       key: 'issue:7',
       fields: [
@@ -81,13 +74,13 @@ describe('Seerr', () => {
 
   it('links to the title or the issue when the Seerr URL is set', async () => {
     const config = { appUrl: 'http://seerr.example.com:5055/' };
-    const url = async (name: string) => (await run(fixture(name), config)).url;
+    const url = async (name: string) => (await run(fixture(`seerr/${name}`), config)).url;
     expect(await url('media-available')).toBe('http://seerr.example.com:5055/movie/1234');
     expect(await url('media-auto-approved')).toBe('http://seerr.example.com:5055/tv/5678');
     expect(await url('issue-created')).toBe('http://seerr.example.com:5055/issues/7');
-    expect((await run(fixture('media-available'))).url).toBeUndefined();
+    expect((await run(fixture('seerr/media-available'))).url).toBeUndefined();
     const media = { media_type: '../settings', tmdb_id: '1/../..' };
-    expect((await run({ ...fixture('media-available'), media }, config)).url).toBeUndefined();
+    expect((await run({ ...fixture('seerr/media-available'), media }, config)).url).toBeUndefined();
   });
 
   it('leaves out a missing poster, unfilled variables, and the domain of an email used as a name', async () => {

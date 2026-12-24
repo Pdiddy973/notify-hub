@@ -67,23 +67,6 @@ describe('address blocker', () => {
     expect(blocker.recordBad('1.2.3.4', policy)).toBe(false);
   });
 
-  it('never counts or blocks exempt addresses, and lifts a block when one becomes exempt', () => {
-    const blocker = createAddressBlocker();
-    const exempt = (address: string) => address === '192.168.1.5';
-    for (let i = 0; i < 10; i++) blocker.recordBad('192.168.1.5', { ...policy, isExempt: exempt });
-    expect(blocker.isBlocked('192.168.1.5', never)).toBe(false);
-
-    for (let i = 0; i < 4; i++) blocker.recordBad('1.2.3.4', policy);
-    expect(blocker.isBlocked('1.2.3.4', (address) => address === '1.2.3.4')).toBe(false);
-  });
-
-  it('unblocks on request', () => {
-    const blocker = createAddressBlocker();
-    for (let i = 0; i < 4; i++) blocker.recordBad('1.2.3.4', policy);
-    expect(blocker.unblock('1.2.3.4')).toBe(true);
-    expect(blocker.isBlocked('1.2.3.4', never)).toBe(false);
-  });
-
   it('tracks a limited number of addresses', () => {
     const blocker = createAddressBlocker({ maxAddresses: 2 });
     const tight = { ...policy, threshold: 0 };

@@ -1,22 +1,14 @@
 import { isMultipart, parseMultipart } from '../ingest/multipart.js';
 import type { ParseFormat } from './definition.js';
 
-export {
-  adapterFileSchema,
-  configWithDefaults,
-  type AdapterDefinition,
-  type AdapterInput,
-  type ParseFormat,
-} from './definition.js';
-export { AdapterHostClosed, ADAPTER_MEMORY_MB, ADAPTER_TIMEOUT_MS } from './host.js';
+export { configWithDefaults, type ParseFormat } from './definition.js';
+export { AdapterHostClosed } from './host.js';
 export {
   adapterTemplateFile,
-  builtInAdapterDir,
   createAdapterLoader,
   type AdapterLoaderOptions,
   type AdapterRegistry,
   type LoadedAdapter,
-  type SampleResult,
 } from './loader.js';
 
 // Turns a stored raw payload into the body an adapter receives. A form is URL-encoded or

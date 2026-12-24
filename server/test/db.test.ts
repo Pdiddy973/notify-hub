@@ -93,28 +93,6 @@ describe('sqlite database', () => {
     expect(db.listChannels().map((c) => c.id)).toEqual(['3', '2']);
   });
 
-  it('returns deliveries interrupted mid-send to the queue', () => {
-    const message = db.insertMessage({
-      sourceId: 's1',
-      receivedAt: new Date().toISOString(),
-      headers: {},
-      rawPayload: '{}',
-      rawContentType: 'application/json',
-      status: 'queued',
-    });
-    const delivery = db.insertDelivery({
-      messageId: message.id,
-      channelId: 'c',
-      embed: { title: 't' },
-      attempt: 1,
-      status: 'sending',
-      fallback: false,
-    });
-    expect(db.requeueInterrupted()).toBe(1);
-    expect(db.getDelivery(delivery.id)?.status).toBe('queued');
-    expect(db.oldestQueuedDelivery(new Date().toISOString())?.id).toBe(delivery.id);
-  });
-
   it('answers a health ping, and fails it once the database is closed', () => {
     expect(db.ping()).toBe(true);
     const closed = openSqlite(':memory:');

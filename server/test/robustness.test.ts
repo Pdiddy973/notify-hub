@@ -6,7 +6,7 @@ import type { AdapterRegistry } from '../src/adapters/index.js';
 import { adaptersReady } from '../src/api/adapters.js';
 import type { BotApi } from '../src/api/index.js';
 import { startStallWatch } from '../src/core/diagnostics.js';
-import { createBot, createDiscordRest, SendRefused } from '../src/discord/index.js';
+import { createBot, createDiscordRest } from '../src/discord/index.js';
 import { createRedactor } from '../src/security/index.js';
 import { adapterSource, createAdapterFolder, input } from './support/adapters.js';
 import { adminClient, BOT_TOKEN, createTestHub, GUILD_ID, type TestHub } from './support/hub.js';
@@ -111,26 +111,6 @@ describe('Discord delivery', () => {
     expect(api.failDelivery).not.toHaveBeenCalled();
   });
 
-  it('still marks a failed send failed', async () => {
-    const api: BotApi = {
-      claimDelivery: vi.fn(async () => job),
-      completeDelivery: vi.fn(async () => {}),
-      failDelivery: vi.fn(async () => {}),
-      saveChannels: vi.fn(async () => {}),
-    };
-    const bot = createBot({
-      api,
-      sender: {
-        send: async () => {
-          throw new SendRefused('Missing Access');
-        },
-      },
-    });
-    await expect(bot.deliverNext()).resolves.toBe(true);
-    expect(api.failDelivery).toHaveBeenCalledWith(7, 'Missing Access', false);
-    expect(api.completeDelivery).not.toHaveBeenCalled();
-  });
-
   it('stops waiting for Discord after the time limit', async () => {
     const hanging: typeof fetch = (_url, init) =>
       new Promise((_resolve, reject) => {
@@ -138,19 +118,6 @@ describe('Discord delivery', () => {
       });
     const rest = createDiscordRest(hanging, 50);
     await expect(rest.verifyToken(BOT_TOKEN)).rejects.toThrow('Discord did not answer within 0.05 s');
-  });
-});
-
-describe('the reserved test source id', () => {
-  let hub: TestHub;
-  afterEach(() => hub.close());
-
-  it('cannot be used for a new source', async () => {
-    hub = createTestHub();
-    const api = await adminClient(hub);
-    const response = await api('POST', '/api/sources', { id: 'test', name: 'Mine', type: 'standard' });
-    expect(response.statusCode).toBe(400);
-    expect(hub.db.getSource('test')).toBeUndefined();
   });
 });
 

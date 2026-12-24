@@ -63,6 +63,21 @@ describe('adapter loader', () => {
     });
   });
 
+  it('loads the log-only example, which names messages after the event it finds', async () => {
+    const example = new URL('../../adapters/examples/log-only.js', import.meta.url);
+    copyFileSync(example, join(folder.dir, 'log-only.js'));
+    const loader = await folder.open();
+    expect(find(loader, 'log-only.js')).toMatchObject({ id: 'log-only', status: 'ok' });
+    const event = async (body: string) => {
+      const [message] = await loader.normalize('log-only', input(body));
+      expect(message).toMatchObject({ severity: 'debug' });
+      return (message as { event: string }).event;
+    };
+    expect(await event('{"eventType":"MovieAdded"}')).toBe('movie-added');
+    expect(await event('{"other":1}')).toBe('json');
+    expect(await event('plain words')).toBe('text');
+  });
+
   it('lets a file override a built-in adapter with the same id', async () => {
     folder.write(
       'standard.js',

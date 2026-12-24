@@ -1,14 +1,7 @@
-import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { adapterMessageSchema } from '@notify-hub/shared';
 import type { AdapterRegistry } from '../src/adapters/index.js';
-import { createAdapterFolder, type AdapterFolder } from './support/adapters.js';
-
-const fixture = (name: string) =>
-  JSON.parse(readFileSync(new URL(`fixtures/${name}.json`, import.meta.url), 'utf8')) as Record<
-    string,
-    unknown
-  >;
+import { createAdapterFolder, fixture, type AdapterFolder } from './support/adapters.js';
 
 describe('Proxmox, TrueNAS, and the other Servarr events', () => {
   let folder: AdapterFolder;

@@ -86,8 +86,6 @@ export interface AdminApiDeps {
   schema: number;
 }
 
-export { TEST_SOURCE_ID };
-
 // True when the Origin header names the same host the request was sent to.
 function sameOrigin(origin: string, host: string | undefined): boolean {
   try {

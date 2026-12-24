@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 export const severitySchema = z.enum(['info', 'success', 'warning', 'error', 'debug']);
 export type Severity = z.infer<typeof severitySchema>;
+export const severities = severitySchema.options;
 
 export const messageFieldSchema = z.object({
   name: z.string(),

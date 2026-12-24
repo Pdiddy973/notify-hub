@@ -1,10 +1,10 @@
 import {
   renderEmbed,
+  severities,
   severityColors,
   type EmbedLayout,
   type FieldLayout,
   type MessageField,
-  type Severity,
   type SourceStyle,
   type SourceStyleInfo,
 } from '@notify-hub/shared';
@@ -53,8 +53,6 @@ const swatches: [string, string][] = [
   ['#9b59b6', 'Purple'],
   ['#95a5a6', 'Grey'],
 ];
-
-const severities: Severity[] = ['info', 'success', 'warning', 'error', 'debug'];
 
 function Section({ title, hint, children }: { title: string; hint?: ReactNode; children: ReactNode }) {
   return (

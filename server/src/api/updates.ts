@@ -55,7 +55,7 @@ export function registerUpdateRoutes(api: FastifyInstance, { updates, settings }
     return manager().skip(version);
   });
 
-  api.post('/updates/rollback', async (request, reply) => {
+  api.post('/updates/rollback', async (_request, reply) => {
     const started: ApplyStarted = await answer(() => manager().rollback());
     return reply.code(202).send(started);
   });

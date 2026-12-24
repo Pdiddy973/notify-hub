@@ -180,23 +180,19 @@ describe('settings export and import', () => {
     expect(mutes()).toEqual([]);
   });
 
-  it('carries the minimum severity of a source', async () => {
+  it('carries the minimum severity of a source, and returns it to posting everything', async () => {
+    const everything = await exported();
     hub.db.updateSource(SOURCE_ID, { minSeverity: 'warning' });
-    const yaml = await exported();
-    expect(parse(yaml).sources[0].minSeverity).toBe('warning');
-    hub.db.updateSource(SOURCE_ID, { minSeverity: 'debug' });
-    expect((await importFile(yaml)).statusCode).toBe(200);
-    expect(hub.db.getSource(SOURCE_ID)?.minSeverity).toBe('warning');
-  });
+    const warnings = await exported();
+    expect(parse(warnings).sources[0].minSeverity).toBe('warning');
 
-  it('returns a source to posting everything', async () => {
-    const yaml = await exported();
-    hub.db.updateSource(SOURCE_ID, { minSeverity: 'error' });
-    expect((await preview(yaml)).json<ImportPreview>().changes).toMatchObject([
-      { area: 'source', fields: [{ field: 'minSeverity', before: 'error', after: 'debug' }] },
+    expect((await preview(everything)).json<ImportPreview>().changes).toMatchObject([
+      { area: 'source', fields: [{ field: 'minSeverity', before: 'warning', after: 'debug' }] },
     ]);
-    await importFile(yaml);
+    await importFile(everything);
     expect(hub.db.getSource(SOURCE_ID)?.minSeverity).toBe('debug');
+    expect((await importFile(warnings)).statusCode).toBe(200);
+    expect(hub.db.getSource(SOURCE_ID)?.minSeverity).toBe('warning');
   });
 
   it('carries the style of a source, and returns it to the standard look', async () => {

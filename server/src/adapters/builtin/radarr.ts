@@ -2,16 +2,17 @@ import type { AdapterDefinition } from '../definition.js';
 import {
   baseUrl,
   common,
+  downloadKey,
   fields,
   fileDeleted,
-  fileFields,
+  grabbed,
+  imported,
   list,
   manualInteraction,
   obj,
   optional,
   other,
   poster,
-  releaseFields,
   text,
   type ArrMessage,
   type Json,
@@ -25,43 +26,15 @@ function normalize(body: Json, config: Json): ArrMessage[] {
   const movie = { ...obj(body.remoteMovie), ...obj(body.movie) };
   const year = typeof movie.year === 'number' && movie.year > 0 ? ` (${movie.year})` : '';
   const name = text(movie.title) ? `${text(movie.title)}${year}` : '';
-  const release = obj(body.release);
   const app = baseUrl(body, config);
   const link = app && text(movie.tmdbId) ? `${app}/movie/${text(movie.tmdbId)}` : undefined;
   const media = { ...optional('url', link), ...optional('imageUrl', poster(movie)) };
-  const key = optional('key', text(body.downloadId) ? `download:${text(body.downloadId)}` : undefined);
 
   switch (text(body.eventType)) {
     case 'Grab':
-      return [
-        {
-          event: 'grab',
-          severity: 'info',
-          title: `Grabbed: ${name}`,
-          ...optional('body', text(release.releaseTitle)),
-          fields: releaseFields(release, [
-            ['Custom format score', text(release.customFormatScore)],
-            ['Client', text(body.downloadClient)],
-          ]),
-          ...media,
-          ...key,
-        },
-      ];
-    case 'Download': {
-      const upgrade = body.isUpgrade === true;
-      const file = obj(body.movieFile);
-      return [
-        {
-          event: upgrade ? 'upgrade' : 'import',
-          severity: 'success',
-          title: `${upgrade ? 'Upgraded' : 'Imported'}: ${name}`,
-          ...optional('body', text(release.releaseTitle) || text(file.sceneName)),
-          fields: fileFields(file, release),
-          ...media,
-          ...key,
-        },
-      ];
-    }
+      return [{ ...grabbed(body, name), ...media }];
+    case 'Download':
+      return [{ ...imported(body, name, obj(body.movieFile)), ...media }];
     case 'MovieAdded':
       return [
         {
@@ -79,7 +52,7 @@ function normalize(body: Json, config: Json): ArrMessage[] {
     case 'Rename':
       return [{ event: 'rename', severity: 'debug', title: `Renamed: ${name || 'movie'}`, ...media }];
     case 'ManualInteractionRequired':
-      return [{ ...manualInteraction(body, name), ...media, ...key }];
+      return [{ ...manualInteraction(body, name), ...media, ...downloadKey(body) }];
     case 'MovieFileDelete':
       return [{ ...fileDeleted(body, name, obj(body.movieFile)), ...media }];
     default:

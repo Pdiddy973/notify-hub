@@ -107,6 +107,39 @@ export function fileFields(file: Json, release: Json): ArrField[] {
   );
 }
 
+// Groups the messages of one download.
+export const downloadKey = (body: Json) =>
+  optional('key', text(body.downloadId) ? `download:${text(body.downloadId)}` : undefined);
+
+export function grabbed(body: Json, name: string): ArrMessage {
+  const release = obj(body.release);
+  return {
+    event: 'grab',
+    severity: 'info',
+    title: `Grabbed: ${name}`,
+    ...optional('body', text(release.releaseTitle)),
+    fields: releaseFields(release, [
+      ['Custom format score', text(release.customFormatScore)],
+      ['Client', text(body.downloadClient)],
+    ]),
+    ...downloadKey(body),
+  };
+}
+
+// An imported file, or an upgrade of one the app already had.
+export function imported(body: Json, name: string, file: Json): ArrMessage {
+  const release = obj(body.release);
+  const upgrade = body.isUpgrade === true;
+  return {
+    event: upgrade ? 'upgrade' : 'import',
+    severity: 'success',
+    title: `${upgrade ? 'Upgraded' : 'Imported'}: ${name}`,
+    ...optional('body', text(release.releaseTitle) || text(file.sceneName)),
+    fields: fileFields(file, release),
+    ...downloadKey(body),
+  };
+}
+
 // Health, health restored, and test, which every Servarr app sends the same way.
 export function common(app: string, body: Json): ArrMessage | undefined {
   const type = text(body.eventType);

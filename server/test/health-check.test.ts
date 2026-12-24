@@ -1,9 +1,8 @@
 import type { SourceDetail } from '@notify-hub/shared';
-import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatDuration, isNews, recordState } from '../src/core/states.js';
 import { SendRefused } from '../src/discord/index.js';
-import { adapterSource, createAdapterFolder } from './support/adapters.js';
+import { adapterSource, createAdapterFolder, fixture } from './support/adapters.js';
 import {
   adminClient,
   CHANNEL_ID,
@@ -14,8 +13,6 @@ import {
   type TestHub,
 } from './support/hub.js';
 
-const fixture = (name: string) =>
-  JSON.parse(readFileSync(new URL(`fixtures/health-check/${name}.json`, import.meta.url), 'utf8')) as object;
 const VMS = 'health-vms';
 const check = (status: string, name = 'web') => ({ host: 'nas', check: name, status });
 
@@ -66,7 +63,7 @@ describe('health checks', () => {
   };
 
   it('maps a result of the script', async () => {
-    const { normalized } = await report(fixture('disk-warn'));
+    const { normalized } = await report(fixture('health-check/disk-warn'));
     expect(normalized).toMatchObject([
       {
         event: 'health-check',
@@ -84,7 +81,7 @@ describe('health checks', () => {
 
   it('leaves out an empty value and shows extra details', async () => {
     const { normalized } = await report({
-      ...fixture('service-fail'),
+      ...fixture('health-check/service-fail'),
       details: { Restarts: 3, Manual: false },
     });
     expect(normalized![0]).toMatchObject({ severity: 'error', title: 'nas · service docker' });

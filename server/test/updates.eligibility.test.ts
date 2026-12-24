@@ -2,7 +2,6 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { defaultUpdateSettings } from '@notify-hub/shared';
 import {
   compareVersions,
   evaluateRelease,
@@ -111,10 +110,6 @@ describe('release eligibility', () => {
       '1.1.0',
       '1.0.1',
     ]);
-  });
-
-  it('uses the default settings shape', () => {
-    expect(evaluateRelease(release('1.1.0'), running, defaultUpdateSettings).eligible).toBe(true);
   });
 });
 

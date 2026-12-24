@@ -98,7 +98,7 @@ export function createMuteCheck(mutes: Mute[]): MuteCheck {
 
 const SEVERITY_RANK = { debug: 0, info: 1, success: 1, warning: 2, error: 3 } as const;
 
-export const noMutes: MuteCheck = { forMessage: () => undefined, forRoute: () => undefined };
+const noMutes: MuteCheck = { forMessage: () => undefined, forRoute: () => undefined };
 
 const describeMute = (mute: Mute) =>
   mute.scope === 'source' ? `source ${mute.target} is muted` : `event ${mute.target} is muted`;

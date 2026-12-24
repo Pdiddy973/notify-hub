@@ -2,16 +2,17 @@ import type { AdapterDefinition } from '../definition.js';
 import {
   baseUrl,
   common,
+  downloadKey,
   fields,
   fileDeleted,
-  fileFields,
+  grabbed,
+  imported,
   list,
   manualInteraction,
   obj,
   optional,
   other,
   poster,
-  releaseFields,
   text,
   type ArrMessage,
   type Json,
@@ -44,24 +45,11 @@ function normalize(body: Json, config: Json): ArrMessage[] {
   const app = baseUrl(body, config);
   const link = app && text(series.titleSlug) ? `${app}/series/${text(series.titleSlug)}` : undefined;
   const media = { ...optional('url', link), ...optional('imageUrl', poster(series)) };
-  const key = optional('key', text(body.downloadId) ? `download:${text(body.downloadId)}` : undefined);
+  const key = downloadKey(body);
 
   switch (text(body.eventType)) {
     case 'Grab':
-      return [
-        {
-          event: 'grab',
-          severity: 'info',
-          title: `Grabbed: ${name}${oneTitle}`,
-          ...optional('body', text(release.releaseTitle)),
-          fields: releaseFields(release, [
-            ['Custom format score', text(release.customFormatScore)],
-            ['Client', text(body.downloadClient)],
-          ]),
-          ...media,
-          ...key,
-        },
-      ];
+      return [{ ...grabbed(body, `${name}${oneTitle}`), ...media }];
     case 'Download': {
       // Sonarr sends a second Download webhook per import with episodeFiles and fileCount.
       if (body.episodeFile === undefined) {
@@ -78,18 +66,7 @@ function normalize(body: Json, config: Json): ArrMessage[] {
           },
         ];
       }
-      const upgrade = body.isUpgrade === true;
-      return [
-        {
-          event: upgrade ? 'upgrade' : 'import',
-          severity: 'success',
-          title: `${upgrade ? 'Upgraded' : 'Imported'}: ${name}${oneTitle}`,
-          ...optional('body', text(release.releaseTitle) || text(obj(body.episodeFile).sceneName)),
-          fields: fileFields(obj(body.episodeFile), release),
-          ...media,
-          ...key,
-        },
-      ];
+      return [{ ...imported(body, `${name}${oneTitle}`, obj(body.episodeFile)), ...media }];
     }
     case 'Rename': {
       const count = list(body.renamedEpisodeFiles).length;

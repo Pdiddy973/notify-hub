@@ -1,5 +1,6 @@
 import {
   normalizeEvent,
+  severities,
   withoutStateFields,
   type MessageDetail,
   type MessageField,
@@ -28,14 +29,7 @@ import {
 } from '../components/ui';
 import { api, errorMessage } from '../lib/api';
 import { keys, useChannelNames, useChannels, useRoutes, useSettings, useSources } from '../lib/queries';
-import {
-  describeConditions,
-  fieldErrors,
-  RuleForm,
-  RuleTarget,
-  severities,
-  type EditedRule,
-} from './routing/rules';
+import { describeConditions, fieldErrors, RuleForm, RuleTarget, type EditedRule } from './routing/rules';
 import { SourceRouting } from './routing/SourceRouting';
 
 // The id the hub gives the unsaved rule in previews.

@@ -30,8 +30,8 @@ export interface AdapterHost {
   close(): Promise<void>;
 }
 
-export const ADAPTER_TIMEOUT_MS = 5000;
-export const ADAPTER_MEMORY_MB = 64;
+const ADAPTER_TIMEOUT_MS = 5000;
+const ADAPTER_MEMORY_MB = 64;
 
 let workerSource: Promise<string> | undefined;
 
