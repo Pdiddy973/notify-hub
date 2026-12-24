@@ -16,7 +16,7 @@ import { AdapterHostClosed, createAdapterHost, type AdapterHostOptions } from '.
 import { parseSourceMap, type SourceMapLookup } from './sourcemap.js';
 import type { NormalizeInput, SampleOutcome, WorkerError } from './worker.js';
 
-export const builtInAdapterDir = fileURLToPath(new URL('./builtin/', import.meta.url));
+const builtInAdapterDir = fileURLToPath(new URL('./builtin/', import.meta.url));
 export const adapterTemplateFile = fileURLToPath(new URL('../../../adapters/_template.js', import.meta.url));
 const TEMPLATE_NAME = '_template.js';
 

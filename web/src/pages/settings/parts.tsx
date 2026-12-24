@@ -87,8 +87,17 @@ interface RowProps {
   error?: string;
 }
 
-const controlClass = (error: string | undefined, width: string) =>
-  `${fieldClass} ${width} ${error ? 'border-bad' : ''}`;
+// The props of a row's own control, whose onChange takes the new value.
+type ControlProps<Attributes> = RowProps & { onChange: (value: string) => void } & Omit<
+    Attributes,
+    'onChange'
+  >;
+
+const controlProps = (error: string | undefined, onChange: (value: string) => void, width = 'max-w-md') => ({
+  onChange: (event: { target: { value: string } }) => onChange(event.target.value),
+  'aria-invalid': Boolean(error),
+  className: `${fieldClass} ${width} ${error ? 'border-bad' : ''}`,
+});
 
 export function TextRow({
   label,
@@ -96,21 +105,11 @@ export function TextRow({
   error,
   onChange,
   ...props
-}: RowProps & { onChange: (value: string) => void } & Omit<
-    InputHTMLAttributes<HTMLInputElement>,
-    'onChange'
-  >) {
+}: ControlProps<InputHTMLAttributes<HTMLInputElement>>) {
   const id = useId();
   return (
     <Row label={label} htmlFor={id} hint={hint} error={error}>
-      <input
-        id={id}
-        spellCheck={false}
-        {...props}
-        onChange={(e) => onChange(e.target.value)}
-        aria-invalid={Boolean(error)}
-        className={controlClass(error, 'max-w-md')}
-      />
+      <input id={id} spellCheck={false} {...props} {...controlProps(error, onChange)} />
     </Row>
   );
 }
@@ -122,22 +121,12 @@ export function NumberRow({
   unit,
   onChange,
   ...props
-}: RowProps & { unit?: string; onChange: (value: string) => void } & Omit<
-    InputHTMLAttributes<HTMLInputElement>,
-    'onChange'
-  >) {
+}: ControlProps<InputHTMLAttributes<HTMLInputElement>> & { unit?: string }) {
   const id = useId();
   return (
     <Row label={label} htmlFor={id} hint={hint} error={error}>
       <div className="flex items-center gap-2">
-        <input
-          id={id}
-          type="number"
-          {...props}
-          onChange={(e) => onChange(e.target.value)}
-          aria-invalid={Boolean(error)}
-          className={controlClass(error, 'max-w-28')}
-        />
+        <input id={id} type="number" {...props} {...controlProps(error, onChange, 'max-w-28')} />
         {unit && <span className="text-sm text-muted">{unit}</span>}
       </div>
     </Row>
@@ -150,21 +139,11 @@ export function TextAreaRow({
   error,
   onChange,
   ...props
-}: RowProps & { onChange: (value: string) => void } & Omit<
-    TextareaHTMLAttributes<HTMLTextAreaElement>,
-    'onChange'
-  >) {
+}: ControlProps<TextareaHTMLAttributes<HTMLTextAreaElement>>) {
   const id = useId();
   return (
     <Row label={label} htmlFor={id} hint={hint} error={error}>
-      <textarea
-        id={id}
-        spellCheck={false}
-        {...props}
-        onChange={(e) => onChange(e.target.value)}
-        aria-invalid={Boolean(error)}
-        className={controlClass(error, 'max-w-md')}
-      />
+      <textarea id={id} spellCheck={false} {...props} {...controlProps(error, onChange)} />
     </Row>
   );
 }
@@ -176,19 +155,11 @@ export function SelectRow({
   onChange,
   children,
   ...props
-}: RowProps & { onChange: (value: string) => void } & Omit<
-    SelectHTMLAttributes<HTMLSelectElement>,
-    'onChange'
-  >) {
+}: ControlProps<SelectHTMLAttributes<HTMLSelectElement>>) {
   const id = useId();
   return (
     <Row label={label} htmlFor={id} hint={hint} error={error}>
-      <select
-        id={id}
-        {...props}
-        onChange={(e) => onChange(e.target.value)}
-        className={controlClass(error, 'max-w-md')}
-      >
+      <select id={id} {...props} {...controlProps(error, onChange)}>
         {children}
       </select>
     </Row>

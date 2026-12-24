@@ -20,16 +20,8 @@ import { createMuteCheck, route } from './router.js';
 import type { SettingsStore } from './settings.js';
 import { isNews, recordState, TEST_USER_AGENT } from './states.js';
 
-export { embedLimits, embedLength, renderEmbed, severityColors, truncate } from '@notify-hub/shared';
-export {
-  conditionsMismatch,
-  createMuteCheck,
-  noMutes,
-  route,
-  type MuteCheck,
-  type RoutableMessage,
-} from './router.js';
-export { createSettingsStore, type SettingsStore } from './settings.js';
+export { embedLimits, embedLength, renderEmbed, severityColors } from '@notify-hub/shared';
+export { createSettingsStore } from './settings.js';
 
 export function describeError(error: unknown): string {
   if (error instanceof z.ZodError) return `Adapter output is invalid:\n${z.prettifyError(error)}`;

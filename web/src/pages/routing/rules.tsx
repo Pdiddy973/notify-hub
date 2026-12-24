@@ -1,4 +1,5 @@
 import {
+  severities,
   withoutStateFields,
   type CreateRouteRequest,
   type RouteInfo,
@@ -20,7 +21,6 @@ import { api, ApiRequestError } from '../../lib/api';
 import { knownEvents, knownFields } from '../../lib/layout';
 import { keys, useChannels, useSourceStyle } from '../../lib/queries';
 
-export const severities: Severity[] = ['info', 'success', 'warning', 'error', 'debug'];
 export const fieldErrors = (error: unknown) => (error instanceof ApiRequestError ? error.fieldErrors() : {});
 
 export function describeConditions(rule: Pick<CreateRouteRequest, 'conditions'>): string {

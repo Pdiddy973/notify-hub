@@ -11,7 +11,7 @@ import {
   type BackupServiceDeps,
 } from './service.js';
 
-export { BackupProblem, formatBytes, type BackupService } from './service.js';
+export { BackupProblem } from './service.js';
 
 export interface BackupManagerDeps extends BackupServiceDeps {
   // NOTIFY_HUB_LAUNCHER of the launcher that started the hub.

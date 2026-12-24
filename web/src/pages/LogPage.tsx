@@ -1,4 +1,10 @@
-import type { MessagePage, MessageSummary } from '@notify-hub/shared';
+import {
+  messageStatusSchema,
+  severities,
+  TEST_SOURCE_ID,
+  type MessagePage,
+  type MessageSummary,
+} from '@notify-hub/shared';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
@@ -9,20 +15,6 @@ import { filtersFromParams, mergeRow, messagesQuery, type LogFilters, type LogPa
 import { formatTime } from '../lib/format';
 import { keys, useSources } from '../lib/queries';
 import { useMessageStream, useStreamResume, type StreamState } from '../lib/stream';
-
-const statuses = [
-  'received',
-  'normalized',
-  'queued',
-  'delivered',
-  'failed',
-  'unrouted',
-  'dropped',
-  'muted',
-  'unchanged',
-];
-const severities = ['info', 'success', 'warning', 'error', 'debug'];
-const TEST_SOURCE_ID = 'test';
 
 const selectClass =
   'rounded border border-line bg-page px-2 py-1.5 text-sm text-ink focus:border-accent focus:outline-none';
@@ -74,7 +66,7 @@ function Filters({ filters, onChange }: { filters: LogFilters; onChange: (next: 
         onChange={set('status')}
       >
         <option value="">Any status</option>
-        {statuses.map((status) => (
+        {messageStatusSchema.options.map((status) => (
           <option key={status}>{status}</option>
         ))}
       </select>

@@ -51,4 +51,4 @@ export function createBotApi({ db, queue }: BotApiDeps): BotApi {
   };
 }
 
-export { registerAdminApi, TEST_SOURCE_ID, type AdminApiDeps, type DiscordControl } from './routes.js';
+export { registerAdminApi, type DiscordControl } from './routes.js';

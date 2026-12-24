@@ -12,7 +12,6 @@ export {
   plainAddress,
   rangeProblem,
   type AddressBlocker,
-  type SpikeWatcher,
 } from './guard.js';
 
 // What is known about a webhook request before its body is read.
