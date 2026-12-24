@@ -224,7 +224,7 @@ A poster shows only for what Radarr or Sonarr has in its library; a title it lac
 
 The JSON preset of Uptime Kuma is not read; it shows as an adapter error in the log. To keep the token out of the URL, use `/hook/<source-id>` as the URL and add `"X-Hub-Token": "<token>"` to the headers.
 
-Expiry notices for certificates and domains arrive as the event `expiry`. Logins and query strings in monitored addresses are left out of the Discord message, but the raw payload in the log can hold them.
+Expiry notices for certificates and domains arrive as the event `expiry`. Logins and query strings in monitored addresses are left out of the Discord message. In the raw payload in the log, logins and secret-looking parameters such as `apikey` are masked; other query parameters stay.
 
 </details>
 
@@ -598,7 +598,7 @@ The hub holds your bot token and source tokens, so every admin action needs a lo
 | Web UI | HTTPS with a self-signed certificate; plain HTTP only redirects, apart from webhooks and `/health` |
 | Reverse proxies | Forwarded headers are believed only from addresses listed under Trusted proxies, and only one hop deep |
 | Secrets at rest | AES-256-GCM with a key from `APP_SECRET`; the bot token is never shown again after saving |
-| Stored payloads | Headers and fields named like authorization, cookie, password, secret, token, or API key are masked before storage; uploaded files are not stored |
+| Stored payloads | Headers and fields named like authorization, cookie, password, secret, token, or API key are masked before storage, and so are logins (`user:pass@`) and query parameters with such names in URLs anywhere in the body; uploaded files are not stored |
 | Service | Runs as the unprivileged `notifyhub` user with systemd hardening |
 | Backups and updates | Backups leave out login sessions and are served with `no-store`; updates download only from this repository's releases, over https from GitHub hosts, and must match the release checksum |
 

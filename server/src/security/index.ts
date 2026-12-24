@@ -7,6 +7,7 @@ import {
   timingSafeEqual,
 } from 'node:crypto';
 import { formatMultipart, isMultipart, parseMultipart } from '../ingest/multipart.js';
+import { maskUrls } from './urls.js';
 
 // Compares tokens in constant time; hashing first gives both sides the same length.
 export function tokensMatch(given: string, expected: string): boolean {
@@ -89,8 +90,9 @@ export interface Redactor {
   // True when a field with this name is masked.
   isSecret(name: string): boolean;
   headers(headers: Record<string, string>): Record<string, string>;
-  // Masks matching fields in JSON, form, and multipart bodies, and drops uploaded files. A
-  // multipart body that cannot be read is not kept; other bodies are returned unchanged.
+  // Masks matching fields in JSON, form, and multipart bodies, and drops uploaded files. In
+  // every body, URLs lose their login and the values of matching query parameters. A multipart
+  // body that cannot be read is not kept.
   body(raw: string, contentType: string): string;
 }
 
@@ -102,7 +104,10 @@ export function createRedactor(terms: string[] = defaultRedactTerms): Redactor {
     return secretTerms.some((term) => normalized.includes(term));
   };
 
+  const redactText = (text: string) => maskUrls(text, isSecret, REDACTED);
+
   const redactValue = (value: unknown): unknown => {
+    if (typeof value === 'string') return redactText(value);
     if (Array.isArray(value)) return value.map(redactValue);
     if (value && typeof value === 'object') {
       return Object.fromEntries(
@@ -115,11 +120,11 @@ export function createRedactor(terms: string[] = defaultRedactTerms): Redactor {
   // A form value; one that holds a JSON object or list is masked inside.
   const redactField = (name: string, value: string): string => {
     if (isSecret(name)) return REDACTED;
-    if (!/^\s*[{[]/.test(value)) return value;
+    if (!/^\s*[{[]/.test(value)) return redactText(value);
     try {
       return JSON.stringify(redactValue(JSON.parse(value)));
     } catch {
-      return value;
+      return redactText(value);
     }
   };
 
@@ -152,16 +157,23 @@ export function createRedactor(terms: string[] = defaultRedactTerms): Redactor {
         try {
           return JSON.stringify(redactValue(JSON.parse(raw)));
         } catch {
-          if (json) return raw;
+          if (json) return redactText(raw);
         }
       }
       if (form) {
         const params = [...new URLSearchParams(raw)];
-        const masked = params.map(([key, value]): [string, string] => [key, redactField(key, value)]);
-        if (masked.every(([, value], index) => value === params[index]![1])) return raw;
+        // Text sent with the form type has no field names, so a URL can stand where a name does.
+        const masked = params.map(([key, value]): [string, string] => [
+          redactText(key),
+          redactField(key, value),
+        ]);
+        const same = masked.every(
+          ([key, value], index) => key === params[index]![0] && value === params[index]![1],
+        );
+        if (same) return raw;
         return new URLSearchParams(masked).toString();
       }
-      return raw;
+      return redactText(raw);
     },
   };
 }
