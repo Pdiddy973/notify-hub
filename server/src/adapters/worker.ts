@@ -4,6 +4,7 @@
 // built-ins, and only strings cross between that context and this one.
 import vm from 'node:vm';
 import { parentPort } from 'node:worker_threads';
+import type { ConnectionTest } from '@notify-hub/shared';
 import { z } from 'zod';
 import {
   adapterFileSchema,
@@ -26,7 +27,9 @@ export type WorkerRequest =
   | { type: 'unload'; slot: string }
   | { type: 'approve'; slot: string; approved: string[] }
   | { type: 'normalize'; slot: string; input: NormalizeInput }
-  | { type: 'samples'; slot: string };
+  | { type: 'samples'; slot: string }
+  // Tries the test of a key option with these options.
+  | { type: 'test'; slot: string; option: string; config: Record<string, unknown> };
 
 export interface WorkerError {
   message: string;
@@ -43,6 +46,7 @@ export type WorkerResult =
   | { type: 'loaded'; meta: AdapterMeta; samples: SampleOutcome[] }
   | { type: 'output'; output: unknown[] }
   | { type: 'samples'; samples: SampleOutcome[] }
+  | { type: 'tested'; result: ConnectionTest }
   | { type: 'done' };
 
 export type WorkerReply =
@@ -365,6 +369,84 @@ async function runSamples(slot: Slot): Promise<SampleOutcome[]> {
   return outcomes;
 }
 
+// Below the time limit of a request, so a slow app does not stop the worker.
+const TEST_TIMEOUT_MS = 3000;
+
+// Why an app could not be reached. Error messages can hold the address or the key, so only fixed
+// texts are used.
+function connectionProblem(error: unknown, name: string): string {
+  if (!(error instanceof Error)) return `Could not connect to ${name}.`;
+  if (error.name === 'TimeoutError') {
+    return `${name} did not answer within ${TEST_TIMEOUT_MS / 1000} seconds. Check the address and port.`;
+  }
+  const cause = error.cause as { code?: unknown; message?: unknown } | undefined;
+  if (cause?.message === 'unexpected redirect') {
+    return 'The address redirects somewhere else. Enter the final address, with the URL base if the app has one.';
+  }
+  const code = typeof cause?.code === 'string' ? cause.code : '';
+  if (code === 'ECONNREFUSED')
+    return 'The connection was refused. Check the port, and that the app is running.';
+  if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') return 'The host name was not found.';
+  if (code === 'EHOSTUNREACH' || code === 'ENETUNREACH') return 'The host cannot be reached from the hub.';
+  if (/CERT|SELF_SIGNED|ISSUER/.test(code)) return 'The certificate of the address is not trusted.';
+  return `Could not connect to ${name}. Check the address and the key.`;
+}
+
+async function testConnection(
+  slot: Slot,
+  option: string,
+  config: Record<string, unknown>,
+): Promise<ConnectionTest> {
+  const fields = slot.meta.config;
+  const field = Object.hasOwn(fields, option) ? fields[option] : undefined;
+  if (!field?.test || !field.sentTo) throw new Error('The option has no test');
+  const { name, path, header } = field.test;
+  const failed = (message: string): ConnectionTest => ({ ok: false, message });
+  const valueOf = (key: string) => String(config[key] ?? '').trim();
+  const address = valueOf(field.sentTo);
+  const key = valueOf(option);
+  if (!address) return failed(`Enter the ${fields[field.sentTo]!.label} first.`);
+  if (!key) return failed(`Enter the ${field.label} first. It is cleared when the address changes.`);
+  const permission = `fetch:{${field.sentTo}}`;
+  if (!slot.granted.includes(permission)) {
+    return failed(`Approve ${permission} for ${slot.meta.name} on the Adapters page first.`);
+  }
+  let response;
+  try {
+    response = await fetchFor(
+      hostsFor([permission], config),
+      JSON.stringify({
+        url: `${address.replace(/\/+$/, '')}${path}`,
+        method: 'GET',
+        headers: [
+          ['accept', 'application/json'],
+          [header, key],
+        ],
+        body: null,
+        timeoutMs: TEST_TIMEOUT_MS,
+      }),
+    );
+  } catch (error) {
+    return failed(connectionProblem(error, name));
+  }
+  const { status, body } = response;
+  if (status === 401 || status === 403) return failed(`${name} refused the API key.`);
+  if (status === 404)
+    return failed(`Nothing was found there. Check the address, with the URL base if ${name} has one.`);
+  if (status < 200 || status > 299) return failed(`${name} answered with status ${status}.`);
+  let answer: { appName?: unknown; version?: unknown } = {};
+  try {
+    answer = (JSON.parse(body) ?? {}) as typeof answer;
+  } catch {
+    // Not JSON, so not the app.
+  }
+  const { appName, version } = answer;
+  const isApp = appName === undefined ? version !== undefined : appName === name;
+  if (!isApp) return failed(`Something answered, but it is not ${name}. Check the address.`);
+  const shown = typeof version === 'string' && /^[\w.+-]{1,40}$/.test(version) ? ` ${version}` : '';
+  return { ok: true, message: `Connected to ${name}${shown}.` };
+}
+
 function toWorkerError(error: unknown): WorkerError {
   if (error instanceof Error)
     return { message: error.message, ...(error.stack ? { stack: error.stack } : {}) };
@@ -415,6 +497,11 @@ async function handle(request: WorkerRequest): Promise<WorkerResult> {
       return { type: 'output', output: await normalize(slotFor(request.slot), request.input) };
     case 'samples':
       return { type: 'samples', samples: await runSamples(slotFor(request.slot)) };
+    case 'test':
+      return {
+        type: 'tested',
+        result: await testConnection(slotFor(request.slot), request.option, request.config),
+      };
   }
 }
 

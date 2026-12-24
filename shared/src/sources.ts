@@ -33,6 +33,12 @@ export type MinSeverity = z.infer<typeof minSeveritySchema>;
 
 export type OptionValue = string | number | boolean;
 
+// Values for an adapter's options; null returns one to its default, and others are kept.
+const optionChangesSchema = z.record(
+  z.string().max(100),
+  z.union([z.string().max(2000), z.number(), z.boolean(), z.null()]),
+);
+
 const sourceTypeSchema = z.string().min(1, 'Pick a type').max(64);
 
 export const createSourceSchema = z.object({
@@ -50,10 +56,7 @@ export const updateSourceSchema = z.object({
   onlyChanges: z.boolean().optional(),
   remindMinutes: remindMinutesSchema.optional(),
   minSeverity: minSeveritySchema.optional(),
-  // Values for the adapter's options; null returns one to its default, and others are kept.
-  options: z
-    .record(z.string().max(100), z.union([z.string().max(2000), z.number(), z.boolean(), z.null()]))
-    .optional(),
+  options: optionChangesSchema.optional(),
 });
 export type UpdateSourceRequest = z.infer<typeof updateSourceSchema>;
 
@@ -79,6 +82,20 @@ export interface SourceOption {
   // True when a value is saved that may be secret, so it is not sent.
   hidden?: boolean;
   secret?: boolean;
+  // Set on a key that can be tested: the app's name, and the option with its address.
+  test?: { name: string; urlOption: string };
+}
+
+// Tries a key option, with values that are not saved yet laid over the saved ones.
+export const testConnectionSchema = z.object({
+  option: z.string().min(1).max(100),
+  options: optionChangesSchema.default({}),
+});
+export type TestConnectionRequest = z.input<typeof testConnectionSchema>;
+
+export interface ConnectionTest {
+  ok: boolean;
+  message: string;
 }
 
 export const sourcePreviewSchema = z.object({ type: sourceTypeSchema });

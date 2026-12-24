@@ -176,6 +176,7 @@ Plex messages show the summary, genre, score, age rating, release date, and an I
 
 1. On the Sources page, open the Plex source, fill in the URL and API key of Radarr, Sonarr, or both, and save. The key is in each app under Settings, General.
 2. On the Adapters page, approve `radarrUrl` and `sonarrUrl` for Plex.
+3. Back on the source page, choose **Test Radarr** and **Test Sonarr**. Each says whether the hub reaches the app and the app takes the key, or what to fix. You can also test values before you save them.
 
 A poster shows only for what Radarr or Sonarr has in its library; a title it lacks is asked for again after 10 minutes, and an app that does not answer after 5. Changing a URL to another host clears its API key, so enter the key again. Without one, or when the app does not answer, the message is posted without a poster. The API keys are sent only to the addresses you enter. Discord loads the poster itself, from the public address the app gives.
 
@@ -319,7 +320,7 @@ export default {
 | `normalize` or `map` | Yes | `normalize({ body, headers, config, fetch })` returns an array of messages, or a promise of one. `map` is a declarative version with `{{body.x}}` placeholders |
 | `samples` | Yes | At least one `{ name, body, headers? }` |
 | `version` | No | Shown on the Adapters page |
-| `config` | No | Per-source fields, each `{ type: 'string' \| 'number' \| 'boolean' \| 'url', label, default?, help?, secret? }`. `secret: true` keeps the value out of settings exports. `sentTo: 'appUrl'` names the `url` option a secret goes to; the secret is cleared when that address becomes another host. Without it, a secret is cleared when any address does |
+| `config` | No | Per-source fields, each `{ type: 'string' \| 'number' \| 'boolean' \| 'url', label, default?, help?, secret? }`. `secret: true` keeps the value out of settings exports. `sentTo: 'appUrl'` names the `url` option a secret goes to; the secret is cleared when that address becomes another host. Without it, a secret is cleared when any address does. `test: { name: 'Radarr', path: '/api/v3/system/status', header: 'X-Api-Key' }` on a secret with `sentTo` adds a Test button, which requests that path with the secret in that header |
 | `onlyChanges` | No | `true` or `false` offers "Only post when the status changes", on or off by default; messages then need a `key` |
 | `events` | No | Event names with a short description, such as `{ grab: 'A download started' }`; the Routing page offers them before the first one arrives |
 | `help` | No | Setup text on the source page and when adding a source |

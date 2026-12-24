@@ -1,4 +1,5 @@
 import type {
+  ConnectionTest,
   CreateSourceRequest,
   MinSeverity,
   OptionValue,
@@ -9,6 +10,7 @@ import type {
   SourcePreviewRequest,
   SourceSummary,
   SourceUrl,
+  TestConnectionRequest,
   UpdateSourceRequest,
 } from '@notify-hub/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -406,14 +408,70 @@ function TypePreview({ sourceId, type }: { sourceId: string; type: string }) {
 
 const optionText = (option: SourceOption) => (option.value === undefined ? '' : String(option.value));
 
+// What the fields hold, as the API takes it; an empty one returns to the default.
+function optionChanges(options: SourceOption[], edits: Record<string, string>) {
+  return Object.fromEntries(
+    options.map((option): [string, OptionValue | null] => {
+      const text = edits[option.name]!.trim();
+      return [option.name, text === '' ? null : option.type === 'number' ? Number(text) : text];
+    }),
+  );
+}
+
+// Tries the address and key as they are in the fields, saved or not.
+function ConnectionTestButton({
+  sourceId,
+  option,
+  name,
+  changes,
+}: {
+  sourceId: string;
+  option: string;
+  name: string;
+  changes: Record<string, OptionValue | null>;
+}) {
+  const test = useMutation({
+    // Keeps a typed key out of the mutation cache.
+    gcTime: 0,
+    mutationFn: (body: TestConnectionRequest) =>
+      api<ConnectionTest>(`/sources/${encodeURIComponent(sourceId)}/test-connection`, {
+        method: 'POST',
+        body,
+      }),
+  });
+  const unsaved = Object.keys(changes).length > 0;
+  const problem = Object.values(fieldErrors(test.error))[0] ?? errorMessage(test.error);
+  return (
+    <div className="space-y-2">
+      <Button
+        variant="secondary"
+        disabled={test.isPending}
+        onClick={() => test.mutate({ option, options: changes })}
+      >
+        {test.isPending ? 'Testing…' : `Test ${name}`}
+      </Button>
+      {problem && <ErrorBox>{problem}</ErrorBox>}
+      {test.data?.ok === false && <ErrorBox>{test.data.message}</ErrorBox>}
+      {test.data?.ok && (
+        <p role="status" className="text-sm text-ok">
+          {test.data.message}
+          {unsaved && ' Save the options to use it.'}
+        </p>
+      )}
+    </div>
+  );
+}
+
 // The options the adapter declares. An empty field returns to the default, and a hidden value
 // is kept until a new one is typed or it is cleared.
 function SourceOptions({
+  sourceId,
   options,
   busy,
   errors,
   onSave,
 }: {
+  sourceId: string;
   options: SourceOption[];
   busy: boolean;
   errors: Record<string, string>;
@@ -427,17 +485,30 @@ function SourceOptions({
     event.preventDefault();
     const sent = Object.fromEntries(changed.map((option) => [option.name, edits[option.name]!]));
     onSave(
-      Object.fromEntries(
-        changed.map((option) => {
-          const text = sent[option.name]!.trim();
-          return [option.name, text === '' ? null : option.type === 'number' ? Number(text) : text];
-        }),
-      ),
+      optionChanges(changed, edits),
       // Text typed while the save was running stays.
       () =>
         setEdits((now) =>
           Object.fromEntries(Object.entries(now).filter(([option, text]) => sent[option] !== text)),
         ),
+    );
+  };
+  const testButton = ({ name, test }: SourceOption) => {
+    if (!test) return null;
+    const used = options.filter((option) => option.name === name || option.name === test.urlOption);
+    // A result belongs to the values it was made with, so it goes when one of them changes.
+    const values = used.map((option) => [edits[option.name], option.value, option.hidden]);
+    return (
+      <ConnectionTestButton
+        key={JSON.stringify(values)}
+        sourceId={sourceId}
+        option={name}
+        name={test.name}
+        changes={optionChanges(
+          used.filter((option) => changed.includes(option)),
+          edits,
+        )}
+      />
     );
   };
   return (
@@ -473,7 +544,7 @@ function SourceOptions({
           />
         ) : (
           <div key={option.name} className="flex items-start gap-2">
-            <div className="flex-1">
+            <div className="flex-1 space-y-2">
               <TextField
                 label={option.label}
                 type={option.type === 'number' ? 'number' : option.secret ? 'password' : 'text'}
@@ -486,6 +557,7 @@ function SourceOptions({
                 error={errors[`options.${option.name}`]}
                 hint={option.help}
               />
+              {testButton(option)}
             </div>
             {option.hidden && (
               <div className="pt-5">
@@ -699,6 +771,7 @@ function SourcePanel({ id, onClose, onDeleted }: { id: string; onClose: () => vo
 
       {data.options.length > 0 && (
         <SourceOptions
+          sourceId={data.id}
           key={`${data.id}/${data.type}`}
           options={data.options}
           busy={update.isPending}

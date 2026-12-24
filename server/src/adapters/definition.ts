@@ -20,6 +20,16 @@ const configFieldSchema = z
     secret: z.boolean().optional(),
     // The url option a secret is sent to; it is cleared when that address becomes another host.
     sentTo: z.string().optional(),
+    // Offers a Test button for a key with sentTo: a GET of path under that address, with the key
+    // in header. name is the app, which must match the appName in its answer when it gives one.
+    test: z
+      .object({
+        name: z.string().min(1).max(100),
+        path: z.string().startsWith('/', 'path must start with /'),
+        header: z.string().regex(/^[A-Za-z0-9-]+$/, 'header must be a header name'),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 
@@ -125,6 +135,11 @@ export const adapterFileSchema = z
     ({ config = {} }) =>
       Object.values(config).every(({ sentTo }) => sentTo === undefined || config[sentTo]?.type === 'url'),
     { path: ['config'], message: 'sentTo must name a config field of type url' },
+  )
+  .refine(
+    ({ config = {} }) =>
+      Object.values(config).every(({ test, sentTo, type }) => !test || (sentTo && type === 'string')),
+    { path: ['config'], message: 'test needs a string field with sentTo' },
   );
 
 export type ConfigField = z.infer<typeof configFieldSchema>;
