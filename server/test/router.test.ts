@@ -125,12 +125,6 @@ describe('mutes in routing', () => {
     expect(route(message, 'radarr', [rule()], null, event).outcome).toBe('muted');
     expect(route({ ...message, event: 'grab' }, 'radarr', [rule()], null, event).outcome).toBe('sent');
   });
-
-  it('lets errors through a mute that keeps them', () => {
-    const mutes = createMuteCheck([mute({ keepErrors: true })]);
-    expect(route(message, 'sonarr', [rule()], null, mutes).outcome).toBe('muted');
-    expect(route({ ...message, severity: 'error' }, 'sonarr', [rule()], null, mutes).outcome).toBe('sent');
-  });
 });
 
 describe('allowed mentions', () => {

@@ -84,26 +84,6 @@ describe('trusted proxies', () => {
     await start(['127.0.0.1']);
     expect((await loginFrom(CLIENT_A, ADMIN, headers)).statusCode).toBe(200);
   });
-});
-
-describe('trusted proxy hardening', () => {
-  let hub: TestHub;
-  afterEach(() => hub.close());
-
-  async function start(trustedProxies: string[]) {
-    hub = createTestHub();
-    const api = await adminClient(hub);
-    expect((await api('PUT', '/api/settings', { trustedProxies })).statusCode).toBe(200);
-    return api;
-  }
-
-  const loginFrom = (client: string, body = wrong) =>
-    hub.app.inject({
-      method: 'POST',
-      url: '/api/login',
-      headers: { 'x-forwarded-for': client },
-      payload: body,
-    });
 
   it('refuses ranges wider than /24 or /64', async () => {
     hub = createTestHub();

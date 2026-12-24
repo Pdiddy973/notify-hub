@@ -84,11 +84,16 @@ describe('sources API', () => {
     expect(hub.logs.join('\n')).not.toContain(token);
   });
 
-  it('rejects bad ids, a taken id, the reserved hub id, and unknown types', async () => {
+  it('rejects bad ids, a taken id, the reserved ids, and unknown types', async () => {
     const badId = await create({ id: 'Bad Id', name: 'X', type: 'standard' });
     expect(badId.statusCode).toBe(400);
     expect(badId.json().issues[0].path).toBe('id');
-    expect((await create({ id: 'hub', name: 'X', type: 'standard' })).json().issues[0].path).toBe('id');
+    for (const id of ['hub', 'test']) {
+      const reserved = await create({ id, name: 'X', type: 'standard' });
+      expect(reserved.statusCode, id).toBe(400);
+      expect(reserved.json().issues[0].path).toBe('id');
+      expect(hub.db.getSource(id)).toBeUndefined();
+    }
 
     const taken = await create({ id: SOURCE_ID, name: 'X', type: 'standard' });
     expect(taken.statusCode).toBe(409);

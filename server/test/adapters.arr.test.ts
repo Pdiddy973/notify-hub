@@ -1,11 +1,7 @@
-import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { adapterMessageSchema } from '@notify-hub/shared';
-import { parseBody, type AdapterRegistry } from '../src/adapters/index.js';
-import { createAdapterFolder, type AdapterFolder } from './support/adapters.js';
-
-const fixture = (name: string) =>
-  parseBody(readFileSync(new URL(`fixtures/${name}.json`, import.meta.url), 'utf8'), 'json');
+import type { AdapterRegistry } from '../src/adapters/index.js';
+import { createAdapterFolder, fixture, type AdapterFolder } from './support/adapters.js';
 
 describe('Sonarr, Radarr, and Prowlarr adapters', () => {
   let folder: AdapterFolder;
@@ -71,7 +67,7 @@ describe('Sonarr, Radarr, and Prowlarr adapters', () => {
     });
 
     it('marks an import as an upgrade when Sonarr says so', async () => {
-      const body = { ...(fixture('sonarr/import') as object), isUpgrade: true };
+      const body = { ...fixture('sonarr/import'), isUpgrade: true };
       const [message] = await loader.normalize('sonarr', { body, headers: {}, config: {} });
       expect(message).toMatchObject({
         event: 'upgrade',
@@ -106,13 +102,13 @@ describe('Sonarr, Radarr, and Prowlarr adapters', () => {
     });
 
     it('raises a health error to severity error', async () => {
-      const body = { ...(fixture('sonarr/health') as object), level: 'error' };
+      const body = { ...fixture('sonarr/health'), level: 'error' };
       const [message] = await loader.normalize('sonarr', { body, headers: {}, config: {} });
       expect(message).toMatchObject({ severity: 'error' });
     });
 
     it('keeps unknown events as info with their name', async () => {
-      const body = { ...(fixture('sonarr/grab') as object), eventType: 'SomethingNew' };
+      const body = { ...fixture('sonarr/grab'), eventType: 'SomethingNew' };
       const [message] = await loader.normalize('sonarr', { body, headers: {}, config: {} });
       expect(message).toMatchObject({
         event: 'something-new',
@@ -175,7 +171,7 @@ describe('Sonarr, Radarr, and Prowlarr adapters', () => {
   });
 
   it('ignores a non-https wiki link and a non-http app URL', async () => {
-    const body = { ...(fixture('sonarr/health') as object), wikiUrl: 'javascript:alert(1)' };
+    const body = { ...fixture('sonarr/health'), wikiUrl: 'javascript:alert(1)' };
     const [health] = await loader.normalize('sonarr', { body, headers: {}, config: {} });
     expect((health as Record<string, unknown>).url).toBeUndefined();
     const [imported] = await run('sonarr', 'sonarr/import', { appUrl: 'javascript:alert(1)' });

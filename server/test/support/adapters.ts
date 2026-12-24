@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -9,6 +9,13 @@ import {
 import { createSqliteDatabase, openSqlite } from '../../src/db/index.js';
 import { createSecretBox } from '../../src/security/index.js';
 import { APP_SECRET } from './hub.js';
+
+// A captured payload, by its path in test/fixtures without the extension.
+export const fixture = (name: string) =>
+  JSON.parse(readFileSync(new URL(`../fixtures/${name}.json`, import.meta.url), 'utf8')) as Record<
+    string,
+    unknown
+  >;
 
 // The source of a small valid adapter file. normalize's body starts on line 6, which tests
 // use to check reported positions.

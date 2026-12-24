@@ -1,16 +1,9 @@
-import { readFileSync } from 'node:fs';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { adapterMessageSchema } from '@notify-hub/shared';
 import { parseBody, type AdapterRegistry } from '../src/adapters/index.js';
 import { createRedactor, FILE_REMOVED, REDACTED, UNREADABLE_MULTIPART } from '../src/security/index.js';
-import { createAdapterFolder, type AdapterFolder } from './support/adapters.js';
+import { createAdapterFolder, fixture, type AdapterFolder } from './support/adapters.js';
 import { adminClient, createTestHub, SOURCE_TOKEN, type TestHub } from './support/hub.js';
-
-const fixture = (name: string) =>
-  JSON.parse(readFileSync(new URL(`fixtures/${name}.json`, import.meta.url), 'utf8')) as Record<
-    string,
-    unknown
-  >;
 
 const BOUNDARY = '------------------------boundary0123456789';
 const MULTIPART = `multipart/form-data; boundary=${BOUNDARY}`;
