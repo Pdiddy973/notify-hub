@@ -44,6 +44,7 @@ describe('adapters API', () => {
       'sonarr',
       'standard',
       'truenas',
+      'uptime-kuma',
     ]);
     expect(adapters.find((adapter) => adapter.id === 'demo')).toMatchObject({
       origin: 'file',

@@ -273,6 +273,7 @@ describe('adapter loader', () => {
       { id: 'sonarr', status: 'ok', error: null },
       { id: 'standard', status: 'ok', error: null },
       { id: 'truenas', status: 'ok', error: null },
+      { id: 'uptime-kuma', status: 'ok', error: null },
     ]);
   });
 

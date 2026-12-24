@@ -1,0 +1,23 @@
+{
+  "event": "monitor-up",
+  "severity": "success",
+  "title": "Arcane is up",
+  "body": "200 - OK",
+  "fields": [
+    {
+      "name": "Type",
+      "value": "http",
+      "inline": true
+    },
+    {
+      "name": "Ping",
+      "value": "23",
+      "inline": true
+    },
+    {
+      "name": "Target",
+      "value": "http://10.0.0.5:3552/"
+    }
+  ],
+  "key": "kuma-12"
+}

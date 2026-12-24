@@ -1,0 +1,23 @@
+{
+  "event": "monitor-down",
+  "severity": "error",
+  "title": "Arcane is down",
+  "body": "timeout of 48000ms exceeded",
+  "fields": [
+    {
+      "name": "Type",
+      "value": "http",
+      "inline": true
+    },
+    {
+      "name": "Ping",
+      "value": "-",
+      "inline": true
+    },
+    {
+      "name": "Target",
+      "value": "http://10.0.0.5:352/"
+    }
+  ],
+  "key": "kuma-12"
+}
