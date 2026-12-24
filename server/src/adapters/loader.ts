@@ -361,6 +361,7 @@ export function createAdapterLoader({
       status: statusOf(state),
       ...(error ? { error } : {}),
       ...(adapter.help ? { help: adapter.help } : {}),
+      ...(adapter.snippets ? { snippets: adapter.snippets } : {}),
       parse: adapter.parse,
       samples: adapter.samples.map((sample) => sample.name),
       permissions: {

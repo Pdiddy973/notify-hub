@@ -80,6 +80,11 @@ const sampleSchema = z
   })
   .strict();
 
+// Text to paste into the service, shown with a copy button.
+const snippetSchema = z
+  .object({ label: z.string().min(1).max(100), text: z.string().min(1).max(10_000) })
+  .strict();
+
 // Event names with a short description, in the order the UI lists them.
 const eventsSchema = z
   .record(z.string().min(1).max(100), z.string().max(200))
@@ -99,6 +104,7 @@ export const adapterFileSchema = z
     config: z.record(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/), configFieldSchema).optional(),
     style: styleSchema.optional(),
     help: z.string().max(4000).optional(),
+    snippets: z.array(snippetSchema).max(5).optional(),
     events: eventsSchema.optional(),
     permissions: z.array(permissionSchema).optional(),
     onlyChanges: z.boolean().optional(),
@@ -139,6 +145,7 @@ function isHttpUrl(value: string): boolean {
 
 export type AdapterStyle = z.infer<typeof styleSchema>;
 export type AdapterSample = z.infer<typeof sampleSchema>;
+export type AdapterSnippet = z.infer<typeof snippetSchema>;
 export type ParseFormat = 'json' | 'form' | 'text';
 
 // fetch as adapters get it: timeoutMs ends a slow request.
@@ -164,6 +171,7 @@ export interface AdapterDefinition {
   config?: Record<string, ConfigField>;
   style?: AdapterStyle;
   help?: string;
+  snippets?: AdapterSnippet[];
   // The events it sends, for choosing channels before the first one arrives. Others still work.
   events?: Record<string, string>;
   permissions?: string[];
@@ -182,6 +190,7 @@ export interface AdapterMeta {
   config: Record<string, ConfigField>;
   style?: AdapterStyle;
   help?: string;
+  snippets?: AdapterSnippet[];
   events?: Record<string, string>;
   permissions: string[];
   onlyChanges?: boolean;
@@ -197,6 +206,7 @@ export function adapterMeta(file: Omit<AdapterDefinition, 'normalize'>): Adapter
     config: file.config ?? {},
     ...(file.style ? { style: file.style } : {}),
     ...(file.help ? { help: file.help } : {}),
+    ...(file.snippets ? { snippets: file.snippets } : {}),
     ...(file.events ? { events: file.events } : {}),
     permissions: [...new Set(file.permissions ?? [])],
     ...(file.onlyChanges === undefined ? {} : { onlyChanges: file.onlyChanges }),

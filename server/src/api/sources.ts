@@ -112,6 +112,7 @@ export function registerSourceRoutes(
       ...summary(row),
       ...(adapter ? { adapterName: adapter.name } : {}),
       ...(adapter?.help ? { help: adapter.help } : {}),
+      ...(adapter?.snippets ? { snippets: adapter.snippets } : {}),
       ...(problem ? { adapterProblem: problem } : {}),
       minSeverity: row.minSeverity ?? 'debug',
       options: options(id, adapter?.config ?? {}),

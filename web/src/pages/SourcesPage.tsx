@@ -2,6 +2,7 @@ import type {
   CreateSourceRequest,
   MinSeverity,
   OptionValue,
+  SetupSnippet,
   SourceDetail,
   SourceOption,
   SourcePreview,
@@ -117,6 +118,11 @@ function AddSourceForm({ onCreated, onCancel }: { onCreated: (id: string) => voi
         />
         {chosen?.help && (
           <p className="text-xs whitespace-pre-wrap text-muted md:col-span-3">{chosen.help}</p>
+        )}
+        {chosen?.snippets && (
+          <div className="min-w-0 md:col-span-3">
+            <Snippets key={chosen.id} snippets={chosen.snippets} />
+          </div>
         )}
         <div className="flex gap-2 md:col-span-3">
           <Button type="submit" disabled={create.isPending || !name || !sourceId || !chosenType}>
@@ -280,6 +286,37 @@ function WebhookUrl({ source }: { source: SourceDetail }) {
           {`curl -X POST -H "Content-Type: application/json" \\\n  -d '{"event":"test","severity":"info","title":"Hello"}' \\\n  ${url}`}
         </pre>
       )}
+    </div>
+  );
+}
+
+// Text to paste into the service, each with its own copy button.
+function Snippets({ snippets }: { snippets: SetupSnippet[] }) {
+  const [copied, setCopied] = useState<string>();
+  const [blocked, setBlocked] = useState(false);
+  const copy = async ({ label, text }: SetupSnippet) => {
+    const done = await copyText(text);
+    setBlocked(!done);
+    setCopied(done ? label : undefined);
+  };
+  return (
+    <div className="space-y-3">
+      {snippets.map((snippet) => (
+        <div key={snippet.label} className="space-y-1">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-sm font-medium">{snippet.label}</span>
+            <Button
+              variant="secondary"
+              aria-label={`Copy ${snippet.label.toLowerCase()}`}
+              onClick={() => void copy(snippet)}
+            >
+              {copied === snippet.label ? 'Copied' : 'Copy'}
+            </Button>
+          </div>
+          <pre className="max-h-48 overflow-auto rounded bg-page p-2 text-xs text-muted">{snippet.text}</pre>
+        </div>
+      ))}
+      {blocked && <ErrorBox>Copying is blocked here; select the text and copy it by hand</ErrorBox>}
     </div>
   );
 }
@@ -765,6 +802,7 @@ function SourcePanel({ id, onClose, onDeleted }: { id: string; onClose: () => vo
         <p className="text-sm whitespace-pre-wrap">
           {data.help ?? 'Paste the webhook URL into the service as a webhook or notification target.'}
         </p>
+        {data.snippets && <Snippets key={data.type} snippets={data.snippets} />}
         {data.type === 'health-check' && <CheckScript source={data} />}
         <p className="text-xs text-muted">
           Messages go where the{' '}

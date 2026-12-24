@@ -1,3 +1,4 @@
+import type { SetupSnippet } from './adapters.js';
 import { z } from 'zod';
 import type { Embed, Severity } from './message.js';
 
@@ -94,8 +95,9 @@ export interface SourcePreview {
 
 export interface SourceDetail extends SourceSummary {
   adapterName?: string;
-  // Setup instructions from the adapter.
+  // Setup instructions from the adapter, and text to paste into the service.
   help?: string;
+  snippets?: SetupSnippet[];
   // Set when the adapter is missing or its file has a problem.
   adapterProblem?: string;
   // Post a message only when the status for its key changes; absent when the adapter does

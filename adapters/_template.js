@@ -77,6 +77,9 @@ export default {
   // Setup steps shown on the source page, as plain text.
   help: 'Add the webhook URL from this page in My Service, under its notification settings.',
 
+  // Text to paste into the service, shown below help with a copy button.
+  // snippets: [{ label: 'Request body', text: '{"title": "{{ title }}"}' }],
+
   // For services that report a status: true or false offers "Only post when the status
   // changes" on the source page, on or off by default. The hub compares the severity of
   // messages with the same key, so normalize must return a key, such as host plus check.
