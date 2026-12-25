@@ -256,6 +256,23 @@ describe('updates', () => {
     expect((await status()).progress).toBeUndefined();
   });
 
+  it('needs room for the backup, database changes, and a rollback', async () => {
+    let free = 0;
+    await start({ updateOptions: { freeBytes: () => free } });
+    const database = hub.backups!.service.database().size;
+    await check();
+    free = database * 3;
+    const refused = await call('POST', '/api/updates/apply', { version: '0.1.0', backup: true });
+    expect(refused.statusCode).toBe(507);
+    expect(refused.json().error).toMatch(/possible rollback: .+ needed, .+ free/);
+    expect(hub.backups!.service.list()).toEqual([]);
+    expect(switched).toEqual([]);
+
+    free = database * 3 + 1024 * 1024;
+    const accepted = await call('POST', '/api/updates/apply', { version: '0.1.0', backup: true });
+    expect(accepted.statusCode, accepted.body).toBe(202);
+  });
+
   it('refuses a download redirected away from GitHub', async () => {
     await start({ releases: [{ version: '0.1.0', redirectTo: 'https://evil.example.com/x.tar.gz' }] });
     await check();

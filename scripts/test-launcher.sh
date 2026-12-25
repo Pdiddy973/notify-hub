@@ -156,11 +156,16 @@ test_rollback_with_a_full_disk() {
   pending_update "\"backup\":\"$backup_name\","
   start >/dev/null
   start >/dev/null
-  expect_eq "$(start_with_full_disk)" 0 "the old release starts without the backup"
-  expect_eq "$(readlink "$work/app/current")" releases/v1.0.0 "current after a rollback without its backup"
-  expect_eq "$(cat "$work/data/hub.db")" live "database kept when the rollback copy fails"
-  expect_eq "$(json_field "$work/data/update-result.json" status)" rolled-back "result without the backup"
-  expect_eq "$(json_field "$work/data/update-result.json" restoredBackup)" "" "no backup reported as restored"
+  for _ in 1 2; do
+    expect_eq "$(start_with_full_disk)" 1 "the rollback waits while the backup cannot be copied"
+    expect_eq "$(readlink "$work/app/current")" releases/v1.1.0 "current while the rollback waits"
+    expect_eq "$(cat "$work/data/hub.db")" live "database kept when the rollback copy fails"
+    expect_file "$work/data/update-pending.json" "marker while the rollback waits"
+    expect_no_file "$work/data/update-result.json" "result while the rollback waits"
+  done
+  expect_eq "$(start)" 0 "the rollback finishes once there is space"
+  expect_eq "$(readlink "$work/app/current")" releases/v1.0.0 "current after the rollback finished"
+  expect_eq "$(cat "$work/data/hub.db")" backup "database after the rollback finished"
 }
 
 test_requested_rollback_with_a_full_disk() {

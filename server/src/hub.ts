@@ -84,6 +84,7 @@ export interface HubDeps {
       | 'fetch'
       | 'switchCurrent'
       | 'extract'
+      | 'freeBytes'
       | 'selfCheck'
       | 'running'
       | 'checkIntervalMs'

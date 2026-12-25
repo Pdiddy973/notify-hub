@@ -133,7 +133,10 @@ handle_update() {
       rm -f "$update_marker"
       return 0
     else
-      log "the backup $backup could not be copied; rolling back without it"
+      # The old release may not read a database the new one changed, so the marker stays and
+      # systemd starts the launcher again until the copy works.
+      log "the backup $backup could not be copied; check the free disk space. Trying again"
+      exit 1
     fi
   fi
 

@@ -537,6 +537,7 @@ The hub backs up its database on a schedule and updates itself from this reposit
 
 - **Checks:** every 6 hours and on Check now, from `https://api.github.com/repos/Pdiddy973/notify-hub/releases` only. A new version is posted to Discord once.
 - **Update now:** downloads the release, checks its SHA-256, unpacks it into `/opt/notify-hub/releases/`, optionally backs up the database, switches `current`, and restarts. The new version must pass 60 seconds of self-checks; if it fails to start twice, the launcher switches back and restores the backup.
+- **Disk space:** an update starts only when there is room for the release and, with a backup, three times the size of the database: the backup, changes by the new version, and the copy a rollback needs.
 - **Database changes:** a release that changes the database cannot be applied without a backup unless you type its version number. Scheduled updates skip such a release when backups before auto-update are off.
 - **Automatic updates:** off by default. A cron schedule with a time zone, stable or pre-release channel, optional new major versions, waiting for an empty queue, a pinned version, and skipped versions.
 - **Roll back:** returns to the previous release and restores the backup taken before the update. Automatic updates skip a version that was rolled back; you can still install it by hand.
