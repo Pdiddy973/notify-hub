@@ -399,7 +399,7 @@ The hub tests itself every minute, and the bot posts an error to Discord when so
 - A check must fail twice in a row before alerting, so a single blip stays quiet.
 - Alerts go to a dedicated alert channel set in Settings, as an error embed showing what failed, since when, and the last error text; a recovery embed follows with the downtime.
 - Canary messages run the whole pipeline except the final Discord post, and are hidden from the log by default.
-- If Discord itself is the problem, the alert cannot be posted there: the UI shows a red banner, the failure is logged, and an optional fallback is used (a plain Discord webhook to another server, ntfy, or email).
+- If Discord itself is the problem, the alert cannot be posted there: the UI shows a red banner, the failure is logged, and an optional fallback is used (a plain Discord webhook to another server, or email).
 - If the whole hub is down, nothing inside it can announce that. Add an external check: an Uptime Kuma HTTP monitor on `/health`, which alerts through its own path, and optionally a push heartbeat from the hub to a Kuma push monitor.
 - `/health` returns only ok or not ok without a login; the dashboard shows each check with its last run time and status.
 - Because the bot only uses the API, it can later run as a separate process without code changes.
@@ -1043,4 +1043,4 @@ Pre-restore backups are kept until deleted.
 
 ## 19. Extra features
 
-Future features are in `TODO.md`, each with a scope, a done-when condition, and a prompt for Claude. Suggested order: heartbeats, grouping, phone push, then slash commands.
+Future features are in `TODO.md`, each with a scope, a done-when condition, and a prompt for Claude. Suggested order: heartbeats, grouping, then slash commands.

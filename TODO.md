@@ -29,13 +29,12 @@ Dependencies are noted per item; do those first.
 | --- | --- | --- | --- | --- |
 | 1 | Heartbeat monitoring | Low | High | none |
 | 3 | Grouping and digests | Medium | High | none |
-| 4 | Phone push for critical alerts | Medium | High | none |
 | 5 | Deduplication | Medium | High | none |
 | 6 | Quiet hours and severity rules | Low | Medium | none |
 | 7 | Slash commands and buttons | Medium | Medium | none |
 | 8 | Status message updated in place | Medium | Medium | none |
 | 9 | Acknowledge and escalate | Medium | Medium | 7 |
-| 10 | Multiple outputs and forwarding | Medium | Medium | 4 |
+| 10 | Multiple outputs and forwarding | Medium | Medium | none |
 | 11 | Home Assistant link | Medium | Medium | 10 |
 | 12 | Body, field, and per-route templates | Low | Medium | none |
 | 13 | Metrics endpoint | Low | Medium | none |
@@ -87,27 +86,6 @@ and max items; hold matching messages in the queue and send one combined embed,
 editing it as items arrive; mark held messages as grouped and link them to the
 group in the message detail page. Add an optional daily digest job. Test with a
 burst of 20 Sonarr fixtures.
-```
-
-## 4. Phone push for critical alerts
-
-- [ ] Send selected alerts to your phone as well as Discord.
-
-**Scope**
-
-- Introduce an `outputs` table: id, type (`discord`, `ntfy`, `pushover`), encrypted config.
-- Routes pick one or more outputs and a minimum severity per output.
-- Build the `ntfy` and `pushover` senders, each with a test button.
-- `deliveries` records which output each attempt used; failures show in the log.
-
-**Done when:** an error-level message appears in Discord and as a phone notification, and a failing output does not block the other.
-
-```text
-Follow the ground rules in TODO.md. Add an outputs abstraction and two new
-outputs, ntfy and Pushover. Add the outputs table (encrypted config), per-route
-output selection with a minimum severity, an output_id column on deliveries,
-and a Test button on the outputs page. Keep Discord delivery behavior unchanged.
-Test that one failing output does not block another.
 ```
 
 ## 5. Deduplication
@@ -216,22 +194,27 @@ timing with a fake clock.
 
 ## 10. Multiple outputs and forwarding
 
-- [ ] Send one message to several destinations. Depends on item 4.
+- [ ] Send one message to several destinations.
 
 **Scope**
 
-- Add `webhook` and `email` (SMTP) output types alongside Discord, ntfy, and Pushover.
+- Introduce an `outputs` table: id, type (`discord`, `webhook`, `email`), encrypted config.
+- Routes pick one or more outputs and a minimum severity per output.
+- Build the `webhook` and `email` (SMTP) senders, each with a test button.
 - The webhook output posts the standard message or a template-rendered body, with custom headers.
-- Each output has its own retry and status in `deliveries`.
+- Each output has its own retry and status in `deliveries`, and a failing output does not block the others.
 - Loop protection: outgoing webhooks carry an `X-Notify-Hub-Origin` header, and ingest drops messages that carry it.
 
 **Done when:** one source can post to Discord and forward to another webhook, and a forwarded message sent back to the hub is dropped.
 
 ```text
-Follow the ground rules in TODO.md. Using the outputs abstraction, add webhook
-and SMTP email outputs with per-output retries, optional template bodies, and
-loop protection through an X-Notify-Hub-Origin header that ingest rejects. Add
-UI for configuring both. Test the loop case.
+Follow the ground rules in TODO.md. Add an outputs abstraction: an
+outputs table (encrypted config), per-route output selection with a minimum
+severity, and an output_id column on deliveries. Keep Discord delivery behavior
+unchanged. Add webhook and SMTP email outputs with per-output retries, optional
+template bodies, and loop protection through an X-Notify-Hub-Origin header that
+ingest rejects. Add an outputs page to configure both, with a Test button. Test
+the loop case, and that one failing output does not block another.
 ```
 
 ## 11. Home Assistant link
