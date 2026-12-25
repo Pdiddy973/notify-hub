@@ -40,6 +40,13 @@ function safeUrl(value: string | undefined): string | undefined {
   }
 }
 
+// Discord refuses the whole message when an address has a host name without a dot, such as
+// http://sonarr:8989, so such an address is left out.
+function embedUrl(value: string | undefined): string | undefined {
+  const url = safeUrl(value);
+  return url && new URL(url).hostname.includes('.') ? url : undefined;
+}
+
 function renderField(field: MessageField): MessageField {
   return {
     name: truncate(field.name || BLANK, embedLimits.fieldName),
@@ -61,8 +68,8 @@ export function embedLength(embed: Embed): number {
 // Discord fetches the icon itself and refuses the whole message for an address it finds invalid,
 // so only https addresses with a full host name are used.
 function iconUrl(value: string | undefined): string | undefined {
-  const url = safeUrl(value);
-  return url?.startsWith('https://') && new URL(url).hostname.includes('.') ? url : undefined;
+  const url = embedUrl(value);
+  return url?.startsWith('https://') ? url : undefined;
 }
 
 export interface RenderOptions {
@@ -117,9 +124,9 @@ export function renderEmbed(
   { sourceName, icon, colors, style }: RenderOptions,
 ): Embed {
   const layout = layoutFor(style, message.event);
-  const url = layout.link === false ? undefined : safeUrl(message.url);
+  const url = layout.link === false ? undefined : embedUrl(message.url);
   const image = layout.image ?? 'large';
-  const imageUrl = image === 'off' ? undefined : safeUrl(message.imageUrl);
+  const imageUrl = image === 'off' ? undefined : embedUrl(message.imageUrl);
   const authorIcon = iconUrl(style?.icon ?? icon);
   const color = layout.color ?? style?.colors?.[message.severity] ?? colors?.[message.severity];
   const fields = arrangeFields(message.fields ?? [], layout);
