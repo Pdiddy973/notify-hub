@@ -1,13 +1,13 @@
 # TODO: future features
 
-Features to add after the core hub works and has replaced Notifiarr. Each one has a short scope and a prompt you can paste into Claude Code in VS Code.
+Features to add to the hub. Each one has a short scope and a prompt you can paste into Claude Code in VS Code.
 
 ## How to use
 
 1. Pick an item and create a branch named `feature/<name>`.
 2. Start a new Claude Code session in the repo.
 3. Paste the item's prompt. It already tells Claude to follow the ground rules below.
-4. Review the diff, run the tests, merge, and tick the box.
+4. Review the diff, run the tests, and merge. The branch also removes the finished item from this file and from the priority table.
 
 Dependencies are noted per item; do those first.
 
@@ -25,24 +25,21 @@ Dependencies are noted per item; do those first.
 
 ## Priority order
 
-Item 2, mute and snooze, is done.
-
 | # | Feature | Effort | Value | Depends on |
 | --- | --- | --- | --- | --- |
 | 1 | Heartbeat monitoring | Low | High | none |
 | 3 | Grouping and digests | Medium | High | none |
-| 4 | Phone push for critical alerts | Medium | High | none |
 | 5 | Deduplication | Medium | High | none |
 | 6 | Quiet hours and severity rules | Low | Medium | none |
 | 7 | Slash commands and buttons | Medium | Medium | none |
 | 8 | Status message updated in place | Medium | Medium | none |
 | 9 | Acknowledge and escalate | Medium | Medium | 7 |
-| 10 | Multiple outputs and forwarding | Medium | Medium | 4 |
+| 10 | Multiple outputs and forwarding | Medium | Medium | none |
 | 11 | Home Assistant link | Medium | Medium | 10 |
-| 12 | Message templates | Low | Medium | none |
+| 12 | Body, field, and per-route templates | Low | Medium | none |
 | 13 | Metrics endpoint | Low | Medium | none |
 | 14 | `notify` command-line helper | Low | Medium | none |
-| 15 | Configuration in git | Low | Medium | none |
+| 15 | Nightly configuration export to git | Low | Medium | none |
 | 16 | Daily or weekly report | Low | Low | none |
 | 17 | Users, roles, and audit log | Medium | Low for one user | none |
 
@@ -70,26 +67,6 @@ source page plus a dashboard badge. Include tests for late, still-late (no
 repeat alerts), and recovery.
 ```
 
-## 2. Mute and snooze
-
-- [x] Silence a source, route, or event type for a set time. (Built during Phase 3, 2026-10-21: a `mutes` table, mute menus on the Sources and Routing pages, a Muted page, keep-errors, and expiry.)
-
-**Scope**
-
-- New `mutes` table: scope (source, route, or event type), target id, until, reason.
-- The pipeline checks active mutes before queueing; muted messages are stored with status `muted` and still appear in the log.
-- Option to keep delivering errors while muted.
-- UI: Mute buttons (1 hour, 8 hours, 24 hours, custom) on source and route rows, and a Muted page listing active mutes; mutes expire automatically.
-
-**Done when:** a muted source's messages are logged as muted and not posted, and posting resumes at expiry.
-
-```text
-Follow the ground rules in TODO.md. Add mute and snooze: a mutes table, a
-pipeline check before queueing that records status muted, an option to still
-deliver errors, mute buttons on the sources and routing pages, a Muted page,
-and automatic expiry. Include tests for expiry and the keep-errors option.
-```
-
 ## 3. Grouping and digests
 
 - [ ] Merge bursts into one message, with an optional daily summary.
@@ -109,27 +86,6 @@ and max items; hold matching messages in the queue and send one combined embed,
 editing it as items arrive; mark held messages as grouped and link them to the
 group in the message detail page. Add an optional daily digest job. Test with a
 burst of 20 Sonarr fixtures.
-```
-
-## 4. Phone push for critical alerts
-
-- [ ] Send selected alerts to your phone as well as Discord.
-
-**Scope**
-
-- Introduce an `outputs` table: id, type (`discord`, `ntfy`, `pushover`), encrypted config.
-- Routes pick one or more outputs and a minimum severity per output.
-- Build the `ntfy` and `pushover` senders, each with a test button.
-- `deliveries` records which output each attempt used; failures show in the log.
-
-**Done when:** an error-level message appears in Discord and as a phone notification, and a failing output does not block the other.
-
-```text
-Follow the ground rules in TODO.md. Add an outputs abstraction and two new
-outputs, ntfy and Pushover. Add the outputs table (encrypted config), per-route
-output selection with a minimum severity, an output_id column on deliveries,
-and a Test button on the outputs page. Keep Discord delivery behavior unchanged.
-Test that one failing output does not block another.
 ```
 
 ## 5. Deduplication
@@ -238,22 +194,27 @@ timing with a fake clock.
 
 ## 10. Multiple outputs and forwarding
 
-- [ ] Send one message to several destinations. Depends on item 4.
+- [ ] Send one message to several destinations.
 
 **Scope**
 
-- Add `webhook` and `email` (SMTP) output types alongside Discord, ntfy, and Pushover.
+- Introduce an `outputs` table: id, type (`discord`, `webhook`, `email`), encrypted config.
+- Routes pick one or more outputs and a minimum severity per output.
+- Build the `webhook` and `email` (SMTP) senders, each with a test button.
 - The webhook output posts the standard message or a template-rendered body, with custom headers.
-- Each output has its own retry and status in `deliveries`.
+- Each output has its own retry and status in `deliveries`, and a failing output does not block the others.
 - Loop protection: outgoing webhooks carry an `X-Notify-Hub-Origin` header, and ingest drops messages that carry it.
 
 **Done when:** one source can post to Discord and forward to another webhook, and a forwarded message sent back to the hub is dropped.
 
 ```text
-Follow the ground rules in TODO.md. Using the outputs abstraction, add webhook
-and SMTP email outputs with per-output retries, optional template bodies, and
-loop protection through an X-Notify-Hub-Origin header that ingest rejects. Add
-UI for configuring both. Test the loop case.
+Follow the ground rules in TODO.md. Add an outputs abstraction: an
+outputs table (encrypted config), per-route output selection with a minimum
+severity, and an output_id column on deliveries. Keep Discord delivery behavior
+unchanged. Add webhook and SMTP email outputs with per-output retries, optional
+template bodies, and loop protection through an X-Notify-Hub-Origin header that
+ingest rejects. Add an outputs page to configure both, with a Test button. Test
+the loop case, and that one failing output does not block another.
 ```
 
 ## 11. Home Assistant link
@@ -276,25 +237,29 @@ Add a Home Assistant section to README.md with YAML examples for rest_command (i
 webhook-triggered automation (outbound). Test the adapter against fixtures.
 ```
 
-## 12. Message templates
+## 12. Body, field, and per-route templates
 
-- [ ] Customize titles, bodies, and fields per source or route.
+- [ ] Customize bodies and field values per source, and every template per route.
 
-Done per source on the Formatting page: a title with placeholders, and which fields show, in what order. Still open: templates for the body and field values, and templates per route.
+The Formatting page already sets a title with placeholders, and which fields show, per source.
 
 **Scope**
 
-- Handlebars (no code execution) templates over the standard message, stored per source and per route; route templates win.
+- Handlebars (no code execution) templates over the standard message, for the body and field values of a source.
+- Templates per route for title, body, and fields; route templates win.
+- Existing title placeholders keep working.
 - Live preview on the Formatting page using a saved sample.
 - Safe fallbacks: a template error falls back to the default render and logs the error.
 
 **Done when:** changing a template changes the embed for the next message, and a broken template never blocks delivery.
 
 ```text
-Follow the ground rules in TODO.md. Add Handlebars templates for title, body,
-and fields on sources and routes, with route templates taking priority, a live
-preview using saved samples, and a safe fallback to the default render on any
-template error. Disable helpers that could run code. Test the fallback.
+Follow the ground rules in TODO.md. The Formatting page already has a title with
+placeholders and a field layout per source; keep both working. Add Handlebars
+templates for the body and field values on sources, and for title, body, and
+fields on routes, with route templates taking priority, a live preview using
+saved samples, and a safe fallback to the default render on any template error.
+Disable helpers that could run code. Test the fallback.
 ```
 
 ## 13. Metrics endpoint
@@ -336,25 +301,25 @@ built-in cli adapter that accepts standard message JSON, and show the ready-made
 command on the Sources page. Test with a mock server.
 ```
 
-## 15. Configuration in git
+## 15. Nightly configuration export to git
 
-- [ ] Export settings as files you can version and restore.
+- [ ] Keep a history of the settings in a local git folder.
 
-Export and import as one YAML file, with a preview, are done. Left: the nightly export into a git folder.
+Export and import as one YAML file, with a preview, already exist in Settings, Backups.
 
 **Scope**
 
-- Export sources, routes, outputs, and non-secret settings as YAML files in a folder, with secrets replaced by named placeholders.
-- Import with a dry-run diff shown in the UI before applying.
-- Optional nightly export into a local git repository folder with a commit per change (no remote push by default).
+- Optional nightly export, in the existing YAML format, into a local git repository folder.
+- A commit only when something changed; no remote push by default.
+- Secrets stay out, as in the existing export.
 
-**Done when:** exporting, wiping the database, and importing restores the same sources and routes, with secrets re-entered.
+**Done when:** a changed setting appears as one commit after the nightly run, a night without changes adds none, and the committed file imports.
 
 ```text
-Follow the ground rules in TODO.md. Add configuration export and import as YAML
-files with secret placeholders, a dry-run diff in the UI before import, and an
-optional nightly export committed to a local git folder. Never write secrets to
-the export. Test a full round trip.
+Follow the ground rules in TODO.md. Add an optional nightly export of the
+settings to a local git folder, using the existing YAML export. Commit only when
+the file changed, and do not push to a remote. Never write secrets to the
+export. Test a changed night, an unchanged night, and importing the result.
 ```
 
 ## 16. Daily or weekly report

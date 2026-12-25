@@ -23,18 +23,6 @@ Self-hosted webhook router for Discord. Point all your services at one endpoint;
 2. Open `https://<lxc-ip>:8443` and accept the browser's one-time warning about the hub's self-signed certificate. Enter the setup code the installer printed, create the admin login, paste your Discord bot token, and pick your server.
 3. Add a source, choose its adapter, and paste the generated URL into the service.
 
-<details>
-<summary>Moving from Notifiarr</summary>
-
-The hub replaces Notifiarr's notifications, not its TRaSH Guides sync or library reports.
-
-1. Route the hub to a test channel first.
-2. Add each service's hub webhook next to its Notifiarr one.
-3. Compare the messages for a few days.
-4. Move the route to the real channel and turn off the Notifiarr connection for that service.
-
-</details>
-
 ---
 
 ## Install
@@ -707,6 +695,8 @@ The admin API under `/api` serves the web UI and needs a login. Its routes are i
 Planned next, with full designs in [PLAN.md](PLAN.md) and [TODO.md](TODO.md):
 
 - Self-checks with alerts
+- Heartbeats: an alert when a source goes silent
+- Grouping: bursts merged into one message
 
 ## License
 

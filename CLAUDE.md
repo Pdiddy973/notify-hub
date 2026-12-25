@@ -4,7 +4,7 @@ Read PLAN.md before starting any task, and read the newest file in `what-was-don
 
 ## Project
 
-Discord Notification Hub: one self-hosted Node service that receives every webhook from the homelab, standardizes it, and posts it to the right Discord channel through a bot, all managed from a live web UI. It replaces the Notifiarr notification setup.
+Discord Notification Hub: one self-hosted Node service that receives every webhook from the homelab, standardizes it, and posts it to the right Discord channel through a bot, all managed from a live web UI.
 
 - One webhook endpoint family for all services; every source gets its own generated token, and requests with a wrong token are discarded and logged.
 - Every message formatted the same way: color by severity, source icon, timestamp.
@@ -13,7 +13,6 @@ Discord Notification Hub: one self-hosted Node service that receives every webho
 - New services are added as a single adapter file.
 - Also in scope: automatic updates from GitHub releases (backup first, rollback on failure).
 - Launch sources: Sonarr, Radarr, Prowlarr, Plex, SABnzbd, Proxmox, Uptime Kuma, and VM health-check scripts.
-- Not a goal: Notifiarr's TRaSH Guides sync or library stat reporting.
 
 ## Stack
 
@@ -52,6 +51,7 @@ shared/              Zod schemas and types used by both
 - Full-page UI layouts use the entire viewport width with a modest buffer around the content.
 - The README is the single documentation file: each topic has a short overview and collapsed sections for the details. The work log in `what-was-done/` is the one exception.
 - Before committing anything that touches auth, secrets, ingest, logging, or the admin API, review it against the Security section below.
+- Keep `PLAN.md` and `TODO.md` current in the same branch as the work: tick a finished task in `PLAN.md`, and shorten a phase to one line once all its tasks and its done-when are met. Remove a finished item from `TODO.md`, or cut a partly finished one down to what is left, without renumbering the others. Add new open tasks where they belong.
 - When a piece of work is done, write `what-was-done/YYYY-MM-DD.md` for that day, or add to it if it already exists: what was done, problems solved, decisions made, what is still open, and the commits.
 
 ## Privacy
@@ -76,10 +76,10 @@ The hub holds the bot token, source tokens, and the admin login, so every change
 - Outbound requests go only to fixed hosts (Discord, GitHub releases) or hosts an adapter's approved permissions allow.
 - Each security property gets a test: 401 without a session, secrets absent from the database, responses, and logs, rejected requests stored nowhere.
 
-**Open items, by phase**
+**Open items**
 
-- Phase 6 web UI: consider the `__Host-` cookie prefix; send HSTS only where the certificate is publicly trusted, never with the LAN self-signed one; make the redaction list configurable; exports leave secrets out.
-- Phase 6 service: test further systemd hardening on the LXC (PrivateDevices, ProtectKernelTunables, ProtectKernelModules, ProtectControlGroups, RestrictNamespaces, an empty CapabilityBoundingSet).
+- Web UI: consider the `__Host-` cookie prefix; send HSTS only where the certificate is publicly trusted, never with the LAN self-signed one; make the redaction list configurable; exports leave secrets out.
+- Service: test further systemd hardening on the LXC (PrivateDevices, ProtectKernelTunables, ProtectKernelModules, ProtectControlGroups, RestrictNamespaces, an empty CapabilityBoundingSet).
 
 **Backups and updates (done in Phase 8)**
 
