@@ -2,7 +2,7 @@ import BetterSqlite3 from 'better-sqlite3';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BACKUP_NAME_PATTERN, type BackupInfo, type BackupList } from '@notify-hub/shared';
 import { createMaintenanceLock, MaintenanceBusy } from '../src/core/maintenance.js';
 import { openSqlite, schemaVersion } from '../src/db/index.js';
@@ -233,6 +233,31 @@ describe('backups', () => {
     });
     // The hub keeps working on the compacted file.
     expect(hub.db.ping()).toBe(true);
+  });
+
+  it('compacts while other work deletes messages', async () => {
+    const { sqlite } = hub.sqlite;
+    const insert = sqlite.prepare(
+      `INSERT INTO messages (source_id, received_at, headers, raw_payload, raw_content_type, status)
+       VALUES ('sonarr-main', '2020-01-01T00:00:00Z', '{}', ?, 'application/json', 'delivered')`,
+    );
+    sqlite.transaction(() => {
+      for (let i = 0; i < 6000; i++) insert.run('x'.repeat(4000));
+    })();
+    sqlite.exec('DELETE FROM messages WHERE id <= 3000');
+    // Frees many pages during the first pause between two steps.
+    const exec = sqlite.exec.bind(sqlite);
+    let steps = 0;
+    vi.spyOn(sqlite, 'exec').mockImplementation((sql) => {
+      if (sql.includes('incremental_vacuum') && ++steps === 1) {
+        setImmediate(() => exec('DELETE FROM messages'));
+      }
+      return exec(sql);
+    });
+    const response = await call('POST', '/api/backups/compact');
+    expect(response.statusCode, response.body).toBe(200);
+    expect(steps).toBeGreaterThan(1);
+    expect((await list()).database.reclaimable).toBe(0);
   });
 
   it('converts a database file made without incremental auto-vacuum', () => {
