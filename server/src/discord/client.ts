@@ -1,4 +1,11 @@
-import { ChannelType, Client, DiscordjsErrorCodes, Events, GatewayIntentBits } from 'discord.js';
+import {
+  ChannelType,
+  Client,
+  DiscordjsErrorCodes,
+  Events,
+  GatewayIntentBits,
+  PermissionFlagsBits,
+} from 'discord.js';
 import type { FastifyBaseLogger } from 'fastify';
 import type { BotApi } from '../api/index.js';
 import { allowedMentionsFor, SendRefused, type DiscordSender } from './index.js';
@@ -14,6 +21,8 @@ export interface DiscordConnection {
   guildName(): string | undefined;
   // Saves the guild's text channels through the API and returns how many there are.
   syncChannels(): Promise<number>;
+  // Why the bot cannot post in a channel, from what Discord last told it; undefined when it can.
+  channelProblem(channelId: string): string | undefined;
   destroy(): Promise<void>;
 }
 
@@ -27,6 +36,13 @@ export interface ConnectOptions {
   // Replaceable for tests.
   createClient?: () => Client;
 }
+
+// What the bot needs to post an embed.
+const neededPermissions = [
+  [PermissionFlagsBits.ViewChannel, 'View Channel'],
+  [PermissionFlagsBits.SendMessages, 'Send Messages'],
+  [PermissionFlagsBits.EmbedLinks, 'Embed Links'],
+] as const;
 
 // Long enough that a day of failed logins stays far below Discord's daily limit of 1000.
 const LOGIN_RETRY_MAX_MS = 5 * 60_000;
@@ -106,6 +122,17 @@ export function connectDiscord({
     botUser: () => client.user?.username,
     guildName: () => client.guilds.cache.get(guildId)?.name,
     syncChannels,
+    channelProblem(channelId) {
+      const guild = client.guilds.cache.get(guildId);
+      const me = guild?.members.me;
+      // Not known yet, so nothing can be said about it.
+      if (!guild?.available || !me) return undefined;
+      const channel = guild.channels.cache.get(channelId);
+      if (!channel) return 'deleted or hidden from the bot';
+      const permissions = channel.permissionsFor(me);
+      const missing = neededPermissions.filter(([flag]) => !permissions.has(flag)).map(([, name]) => name);
+      return missing.length ? `missing ${missing.join(', ')}` : undefined;
+    },
     async destroy() {
       closed = true;
       clearTimeout(retryTimer);

@@ -1,8 +1,8 @@
 import type { SessionInfo } from '@notify-hub/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Navigate, NavLink, Outlet } from 'react-router';
+import { Link, Navigate, NavLink, Outlet } from 'react-router';
 import { api } from '../lib/api';
-import { keys, useDashboard, useDiscordStatus, useSession } from '../lib/queries';
+import { keys, useDashboard, useDiscordStatus, useHealth, useSession } from '../lib/queries';
 import { Button, Spinner } from './ui';
 
 // Sends visitors to setup or login until both are done.
@@ -86,6 +86,21 @@ function DiscardedCount() {
   );
 }
 
+// Names the self-checks that are failing, on every page.
+function HealthBanner() {
+  const failing = useHealth().data?.checks.filter(({ status }) => status === 'failing') ?? [];
+  if (failing.length === 0) return null;
+  return (
+    <Link
+      to="/dashboard"
+      role="alert"
+      className="block bg-bad/20 px-4 py-2 text-sm text-ink hover:underline sm:px-6"
+    >
+      Self-check failed: {failing.map(({ label }) => label).join(', ')}
+    </Link>
+  );
+}
+
 function Layout() {
   const session = useSession();
   const queryClient = useQueryClient();
@@ -127,6 +142,7 @@ function Layout() {
             </Button>
           </div>
         </div>
+        <HealthBanner />
       </header>
       <main className="flex w-full min-w-0 flex-1 flex-col px-4 py-4 sm:px-6">
         <Outlet />

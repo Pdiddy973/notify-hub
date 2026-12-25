@@ -347,6 +347,23 @@ export interface Database {
   insertHistory(entry: NewHistoryEntry): HistoryEntry;
   updateHistory(id: number, changes: HistoryChanges): void;
   listHistory(options?: { action?: HistoryEntry['action']; limit?: number }): HistoryEntry[];
+
+  // Failures of the self-checks that have not ended.
+  listOpenHealthEvents(): OpenHealthEvent[];
+  // Returns the id.
+  insertHealthEvent(event: Omit<OpenHealthEvent, 'id'>): number;
+  // resolvedAt ends the failure.
+  updateHealthEvent(id: number, changes: { detail?: string; resolvedAt?: string }): void;
+  // Removes failures that ended before the given time.
+  pruneHealthEvents(before: string): number;
+}
+
+// A failure of a self-check that has not ended.
+export interface OpenHealthEvent {
+  id: number;
+  checkName: string;
+  startedAt: string;
+  detail: string;
 }
 
 export type NewHistoryEntry = Omit<HistoryEntry, 'id' | 'startedAt'> & { startedAt?: string };

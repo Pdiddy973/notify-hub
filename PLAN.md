@@ -80,7 +80,7 @@ SQLite tables hold all configuration and history, so the UI is the only place se
 
 **Other tables:** `adapters` (id, file path, version, load status, last error, approved permissions), `updates` (the history of updates, rollbacks, restores, and compactions, see section 18.1), `mutes`, `states` and `posted_states` (section 7), `sessions`, `address_blocks`, `discard_counts`, and `discarded` (first seen, last seen, repeat count, client address, source tried, reason, user agent, method, content type, content length, token hint).
 
-**Not used yet:** `health_events` (check name, status, started at, resolved at, detail) waits for the self-checks, and `samples` for saving a received payload as a sample.
+`health_events` (check name, status, started at, resolved at, detail) holds failures of the self-checks. `samples`, for saving a received payload as a sample, is not used yet.
 
 **Statuses for messages:** received, normalized, queued, delivered, failed, unrouted, dropped, muted, unchanged.
 
@@ -279,6 +279,7 @@ Senders only ever touch the ingest endpoint on port 8080, and everything except 
 | Setup and session | `POST /api/setup/account`, `POST /api/setup/finish`, `GET /api/session`, `POST /api/login`, `POST /api/logout` |
 | Discord | `GET/PUT /api/discord` (token, guild), `POST /api/discord/verify`, `POST /api/discord/sync-channels`, `GET /api/channels` |
 | Dashboard | `GET /api/dashboard` |
+| Self-checks | `GET /api/health`, `POST /api/health/run` |
 | Sources | `GET/POST /api/sources`, `GET/PATCH/DELETE /api/sources/:id`, `POST /api/sources/:id/url`, `/rotate-token`, `/test`, `/preview` (how another type reads recent messages), and `/test-connection` (tries the address and key of an app), `GET/PUT /api/sources/:id/style` |
 | Routes | `GET/POST /api/routes`, `PATCH/DELETE /api/routes/:id`, `PUT /api/routes/order`, `POST /api/routes/preview`, `PUT /api/sources/:id/routes` (all rules of one source) |
 | Mutes | `GET/POST /api/mutes`, `DELETE /api/mutes/:id` |
@@ -288,8 +289,6 @@ Senders only ever touch the ingest endpoint on port 8080, and everything except 
 | Discarded | `GET/DELETE /api/discarded`, `GET/PUT /api/discarded/settings`, `POST /api/discarded/unblock` |
 | Settings | `GET/PUT /api/settings`, `PUT /api/settings/password`, `GET /api/export`, `POST /api/import/preview`, `POST /api/import` |
 | Updates and backups | Listed in sections 18.1 and 18.2 |
-
-The self-checks (not built) will add routes for the state of each check, a run now, and their settings.
 
 **Rules**
 
@@ -378,28 +377,27 @@ No message is silently lost: every request is stored first, delivery is retried,
 | Database care | WAL mode, scheduled backups with `VACUUM INTO`, and compaction of the live database after backups (section 18.2) |
 | Monitoring | `/health` endpoint, plus the self-checks and alerts below |
 
-**Self-checks and alerts (not built)**
+**Self-checks and alerts**
 
-Today `/health` answers ok when the database works and the bot is connected, and the alert channel gets alerts about updates, backups, and rejected requests. The rest of this section is the design for the Phase 7 task. The hub tests itself every minute, and the bot posts an error to Discord when something stops working, then a recovery message when it clears. The bot talks to the backend only through its API, so these checks exercise the same path real messages take.
+The hub tests itself every minute. The alert channel gets an error when something stops working, and a recovery message with the downtime when it works again.
 
 | Check | How it is tested | Failure means |
 | --- | --- | --- |
 | Database | Write and read a test row | SQLite locked, disk full, or file damaged |
-| Queue worker | Oldest queued item is younger than a set age and the worker ran recently | Worker stuck or crashed |
-| Ingest path | The bot sends a silent canary request, using the token of a built-in canary source, to the hub's own ingest endpoint and checks it is stored and routed | Web server, router, or adapter loader broken |
-| Discord connection | Gateway is connected and a REST call to `/users/@me` succeeds | Bot offline, token revoked, or a Discord outage |
-| Channel access | Bot can view and send in each routed channel, checked on start and hourly | A channel was deleted or permissions changed |
-| Adapters | Every adapter file loads and passes its samples | A broken or edited adapter file |
+| Discord connection | The bot is connected | Bot offline, token revoked, or a Discord outage |
+| Channel access | The bot can view, send, and embed links in every channel that a rule or setting uses, from what Discord last told it | A channel was deleted or permissions changed |
+| Delivery queue | The first delivery in line changes within 5 minutes while the bot is connected | Worker stuck |
+| Message processing | The first received webhook is processed within 5 minutes, and the adapter worker answers | Pipeline or adapter worker stuck |
+| Adapter files | Every adapter file loads and passes its samples | A broken or edited adapter file |
 
 **Rules**
 
-- A check must fail twice in a row before alerting, so a single blip stays quiet.
-- Alerts go to a dedicated alert channel set in Settings, as an error embed showing what failed, since when, and the last error text; a recovery embed follows with the downtime.
-- Canary messages run the whole pipeline except the final Discord post, and are hidden from the log by default.
-- If Discord itself is the problem, the alert cannot be posted there: the UI shows a red banner, the failure is logged, and an optional fallback is used (a plain Discord webhook to another server, or email).
-- If the whole hub is down, nothing inside it can announce that. Add an external check: an Uptime Kuma HTTP monitor on `/health`, which alerts through its own path, and optionally a push heartbeat from the hub to a Kuma push monitor.
-- `/health` returns only ok or not ok without a login; the dashboard shows each check with its last run time and status.
-- Because the bot only uses the API, it can later run as a separate process without code changes.
+- A check must fail twice, at least 30 seconds apart, before alerting, so a single blip stays quiet. A changed reason is posted again.
+- Failures are kept in `health_events`, so a restart does not repeat an alert.
+- A lost Discord connection cannot be posted while it lasts; the UI shows a red banner, and the recovery is posted with the downtime.
+- If the whole hub is down, nothing inside it can announce that. An Uptime Kuma HTTP monitor on `/health` does, through its own path. `/health` also answers not ok while the bot is offline, so no second alert path is needed.
+- `/health` returns only ok or not ok without a login; the dashboard shows each check.
+- There is no canary message: it would add a stored message every minute, and the monitor on `/health` already covers the web server.
 
 ## 12. Deployment
 
@@ -629,7 +627,7 @@ Done when: a brand-new service can be added by dropping in one adapter file, wit
 - [x] Retry and backoff tuning, rate-limit pacing, and a 200-message burst test
 - [x] Retention job
 - [x] Settings export and import as YAML, with a preview and a backup first
-- [ ] Self-checks with canary, recovery messages, and fallback notice (section 11); the alert channel exists
+- [x] Self-checks with alerts and recovery messages (section 11)
 - [x] An Uptime Kuma monitor on `/health`, set up by hand in Uptime Kuma
 - [ ] A cap on messages per source, against loops
 - [ ] Configurable payload redaction list
