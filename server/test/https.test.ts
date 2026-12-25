@@ -245,6 +245,25 @@ describe.skipIf(!hasOpenssl)('web UI over HTTPS', () => {
     expect(same.status).toBeLessThan(300);
   });
 
+  it('keeps the token of a webhook sent over HTTP/2 out of the database', async () => {
+    const client = await start();
+    const hook = await h2(
+      client,
+      {
+        ':method': 'POST',
+        ':path': `/hook/${SOURCE_ID}/${SOURCE_TOKEN}`,
+        'x-original-url': `/hook/${SOURCE_ID}/${SOURCE_TOKEN}`,
+      },
+      { event: 'test', severity: 'info', title: 'Hi', body: `Sent to /hook/${SOURCE_ID}/${SOURCE_TOKEN}` },
+    );
+    expect(hook.status).toBe(202);
+    const row = hub.sqlite.sqlite.prepare('SELECT * FROM messages').get() as { headers: string };
+    expect(JSON.stringify(row)).not.toContain(SOURCE_TOKEN);
+    const headers = JSON.parse(row.headers) as Record<string, string>;
+    expect(Object.keys(headers).filter((name) => name.startsWith(':'))).toEqual([]);
+    expect(headers['x-original-url']).toBe(`/hook/${SOURCE_ID}/[redacted]`);
+  });
+
   it('opens the live stream over HTTP/2', async () => {
     const client = await start();
     const created = await h2(

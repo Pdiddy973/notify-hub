@@ -1,6 +1,6 @@
 import type { SettingsStore } from '../core/settings.js';
 import type { Database, DiscardReason, Source } from '../db/index.js';
-import { tokenHint, tokensMatch, type Redactor } from '../security/index.js';
+import { REDACTED, tokenHint, tokensMatch, type Redactor } from '../security/index.js';
 import { createAddressMatcher, type AddressBlocker } from './guard.js';
 
 export { registerIngestRoutes, sendNotFound } from './routes.js';
@@ -116,11 +116,18 @@ export function createIngest({
     accept(source, { headers, body, contentType }) {
       const kept = { ...headers };
       delete kept['x-hub-token'];
+      // A proxy can repeat the webhook URL in a header, and a sender can put it in the body.
+      const tokens = [source.token, source.previousToken].filter(
+        (token) => token !== undefined && token !== '',
+      );
+      const withoutTokens = (text: string) =>
+        tokens.reduce<string>((masked, token) => masked.replaceAll(token!, REDACTED), text);
+      for (const [name, value] of Object.entries(kept)) kept[name] = withoutTokens(value);
       const stored = db.insertMessage({
         sourceId: source.id,
         receivedAt: now().toISOString(),
         headers: redact.headers(kept),
-        rawPayload: redact.body(body, contentType),
+        rawPayload: withoutTokens(redact.body(body, contentType)),
         rawContentType: contentType,
         status: 'received',
       });
