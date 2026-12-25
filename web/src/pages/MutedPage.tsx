@@ -119,7 +119,7 @@ function AddMuteForm() {
               label="Hours"
               type="number"
               min="0.1"
-              step="0.5"
+              step="any"
               value={customHours}
               onChange={(e) => setCustomHours(e.target.value)}
               error={fields.minutes}

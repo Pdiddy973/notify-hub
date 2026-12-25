@@ -9,7 +9,8 @@ import { Button, Spinner } from './ui';
 export function RequireSession() {
   const session = useSession();
   if (session.isPending) return <PageSpinner />;
-  if (session.isError) return <Navigate to="/login" replace />;
+  // A failed refetch keeps the last answer, so the page stays while the hub is briefly away.
+  if (!session.data) return <Navigate to="/login" replace />;
   const { hasAdmin, authenticated, setupComplete } = session.data;
   if (!hasAdmin || (authenticated && !setupComplete)) return <Navigate to="/setup" replace />;
   if (!authenticated) return <Navigate to="/login" replace />;
