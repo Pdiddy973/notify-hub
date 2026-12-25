@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { REDACTED } from '../src/security/index.js';
-import { createTestHub, postHook, SOURCE_ID, SOURCE_TOKEN, type TestHub } from './support/hub.js';
+import {
+  adminClient,
+  createTestHub,
+  postHook,
+  SOURCE_ID,
+  SOURCE_TOKEN,
+  type TestHub,
+} from './support/hub.js';
 
 const message = { event: 'test', severity: 'info', title: 'Hello' };
 
@@ -93,6 +100,28 @@ describe('ingest', () => {
     const response = await postHook(hub, { title: 'x'.repeat(500) });
     expect(response.statusCode).toBe(413);
     expect(hub.count('messages')).toBe(0);
+  });
+
+  it('refuses webhooks over the limit of a source with 429, one alert, and one discarded row', async () => {
+    hub = createTestHub();
+    const api = await adminClient(hub);
+    await api('PUT', '/api/settings', { sourceLimitPerMinute: 2, alertChannelId: '300000000000000001' });
+    const codes = [];
+    for (let i = 0; i < 30; i++) codes.push((await postHook(hub, message)).statusCode);
+    expect(codes).toEqual([202, 202, ...Array<number>(28).fill(429)]);
+    expect((await postHook(hub, message)).headers['retry-after']).toMatch(/^\d+$/);
+
+    expect(hub.db.listMessages({ source: SOURCE_ID, limit: 50 })).toHaveLength(2);
+    expect(hub.db.listMessages({ source: 'hub', limit: 50 })).toMatchObject([
+      { normalized: [{ event: 'source-limit', title: 'Sonarr sends too many messages' }] },
+    ]);
+    const rows = hub.db.listDiscarded();
+    expect(rows).toMatchObject([{ sourceTried: SOURCE_ID, reason: 'too many messages', repeatCount: 29 }]);
+    expect(rows[0]!.tokenHint).toBeUndefined();
+
+    // The sender is not blocked: a raised limit lets it through at once.
+    await api('PUT', '/api/settings', { sourceLimitPerMinute: 0 });
+    expect((await postHook(hub, message)).statusCode).toBe(202);
   });
 
   it('stores bodies of any content type as text', async () => {

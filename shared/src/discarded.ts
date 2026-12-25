@@ -6,6 +6,8 @@ export const discardReasonSchema = z.enum([
   'expired token',
   'unknown source',
   'disabled source',
+  // A valid token, but the source sent more than its limit in a minute.
+  'too many messages',
 ]);
 export type DiscardReason = z.infer<typeof discardReasonSchema>;
 

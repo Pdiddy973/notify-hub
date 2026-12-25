@@ -23,6 +23,7 @@ const reasons: DiscardReason[] = [
   'expired token',
   'unknown source',
   'disabled source',
+  'too many messages',
 ];
 const selectClass =
   'rounded border border-line bg-page px-2 py-1.5 text-sm text-ink focus:border-accent focus:outline-none';
@@ -333,7 +334,13 @@ export function DiscardedPage() {
                         )}
                       </td>
                       <td className="px-3 py-2">
-                        <Badge tone={entry.reason === 'expired token' ? 'warn' : 'bad'}>{entry.reason}</Badge>
+                        <Badge
+                          tone={
+                            ['expired token', 'too many messages'].includes(entry.reason) ? 'warn' : 'bad'
+                          }
+                        >
+                          {entry.reason}
+                        </Badge>
                       </td>
                       <td className="max-w-56 px-3 py-2">
                         <code className="text-xs">{entry.clientAddress}</code>

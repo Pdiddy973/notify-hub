@@ -22,6 +22,13 @@ function flattenHeaders(request: FastifyRequest): Record<string, string> {
   return headers;
 }
 
+function sendTooMany(reply: FastifyReply, waitMs: number): FastifyReply {
+  return reply
+    .code(429)
+    .header('retry-after', String(Math.ceil(waitMs / 1000)))
+    .send({ error: 'Too Many Requests' });
+}
+
 export interface IngestRouteOptions {
   bodyLimit: number;
 }
@@ -44,14 +51,9 @@ export function registerIngestRoutes(
     // Runs before the body is read, so a rejected request never reaches storage.
     scope.addHook('onRequest', async (request, reply) => {
       const blockedMs = ingest.blockedFor(request.ip);
-      if (blockedMs > 0) {
-        return reply
-          .code(429)
-          .header('retry-after', String(Math.ceil(blockedMs / 1000)))
-          .send({ error: 'Too Many Requests' });
-      }
+      if (blockedMs > 0) return sendTooMany(reply, blockedMs);
       const params = request.params as { sourceId: string; token?: string };
-      const source = ingest.authorize({
+      const meta = {
         sourceId: params.sourceId,
         token: params.token ?? headerValue(request.headers['x-hub-token']),
         method: request.method,
@@ -59,8 +61,11 @@ export function registerIngestRoutes(
         userAgent: request.headers['user-agent'],
         contentType: request.headers['content-type'],
         contentLength: Number(request.headers['content-length'] ?? 0) || 0,
-      });
+      };
+      const source = ingest.authorize(meta);
       if (!source) return sendNotFound(reply);
+      const waitMs = ingest.overLimit(source, meta);
+      if (waitMs > 0) return sendTooMany(reply, waitMs);
       authorized.set(request, source);
     });
 

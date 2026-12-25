@@ -29,6 +29,7 @@ describe('settings API', () => {
       alertChannelId: null,
       messageRetentionDays: 30,
       bodyLimitKb: 1024,
+      sourceLimitPerMinute: 600,
       version: '0.0.0',
       activeBodyLimitKb: 4,
       webhookPort: null,

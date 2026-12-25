@@ -24,6 +24,7 @@ const fieldLabel: Record<string, string> = {
   notifyChannelId: 'Post update news to',
   messageRetentionDays: 'Keep messages for (days)',
   bodyLimitKb: 'Largest webhook (KB)',
+  sourceLimitPerMinute: 'Webhooks per source',
   trustedProxies: 'Trusted proxies',
   sourceId: 'Source',
   channelId: 'Channel',

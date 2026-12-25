@@ -122,6 +122,18 @@ export function asCode(text: string): string {
   return `\`${flat || ' '}\``;
 }
 
+// Sent when a source goes over its limit of webhooks per minute.
+export function sourceLimitAlert(sourceName: string, limit: number): AdapterMessage {
+  return {
+    event: 'source-limit',
+    severity: 'warning',
+    title: `${sourceName} sends too many messages`,
+    body:
+      `The hub accepts ${limit} webhooks per minute from one source and refuses the rest. Check the service ` +
+      'for a loop, or raise the limit in Settings, General.',
+  };
+}
+
 // Lists the busiest senders with their discards in the window.
 export function spikeAlert(count: number, top: (DiscardSender & { count: number })[]): AdapterMessage {
   return {

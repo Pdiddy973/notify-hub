@@ -10,6 +10,7 @@ function GeneralForm({ settings }: { settings: SettingsInfo }) {
     saved: {
       webhookBaseUrl: settings.webhookBaseUrl ?? '',
       bodyLimitKb: String(settings.bodyLimitKb),
+      sourceLimitPerMinute: String(settings.sourceLimitPerMinute),
       messageRetentionDays: String(settings.messageRetentionDays),
     },
     submit: (values) =>
@@ -18,6 +19,7 @@ function GeneralForm({ settings }: { settings: SettingsInfo }) {
         body: {
           webhookBaseUrl: values.webhookBaseUrl.trim().replace(/\/+$/, '') || null,
           bodyLimitKb: Number(values.bodyLimitKb),
+          sourceLimitPerMinute: Number(values.sourceLimitPerMinute),
           messageRetentionDays: Number(values.messageRetentionDays),
         },
       }),
@@ -44,6 +46,14 @@ function GeneralForm({ settings }: { settings: SettingsInfo }) {
           value={values.bodyLimitKb}
           onChange={set('bodyLimitKb')}
           error={errors.bodyLimitKb}
+        />
+        <NumberRow
+          label="Webhooks per source"
+          hint="More than this from one source are refused and counted on the Discarded page, which stops a service in a loop. 0 is no limit."
+          unit="per minute"
+          value={values.sourceLimitPerMinute}
+          onChange={set('sourceLimitPerMinute')}
+          error={errors.sourceLimitPerMinute}
         />
       </Group>
       <Group title="Message history">

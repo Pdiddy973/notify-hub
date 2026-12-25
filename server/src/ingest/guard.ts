@@ -168,6 +168,44 @@ export function createAddressBlocker({
   };
 }
 
+export interface SourceLimiter {
+  // Counts one webhook; returns 0 when it fits the limit, else the milliseconds until the
+  // source may send again.
+  count(sourceId: string, limit: number): number;
+}
+
+// Limits the webhooks of each source per minute, so a sender in a loop cannot flood a channel.
+export function createSourceLimiter({
+  onLimit,
+  now = Date.now,
+}: {
+  // Called when a source goes over its limit, and not again until it has kept to it for a while.
+  onLimit(sourceId: string, limit: number): void;
+  now?: () => number;
+}): SourceLimiter {
+  const sources = new Map<string, { start: number; count: number; lastOver: number }>();
+  return {
+    count(sourceId, limit) {
+      if (limit <= 0) return 0;
+      const time = now();
+      let entry = sources.get(sourceId);
+      if (!entry) {
+        entry = { start: time, count: 0, lastOver: -Infinity };
+        sources.set(sourceId, entry);
+      }
+      if (time - entry.start >= MINUTE_MS) {
+        entry.start = time;
+        entry.count = 0;
+      }
+      if (++entry.count <= limit) return 0;
+      const isNew = time - entry.lastOver >= GUARD_WINDOW_MS;
+      entry.lastOver = time;
+      if (isNew) onLimit(sourceId, limit);
+      return entry.start + MINUTE_MS - time;
+    },
+  };
+}
+
 // Who sent a discarded request, and why it was discarded.
 export interface DiscardSender {
   reason: string;

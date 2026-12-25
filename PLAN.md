@@ -292,7 +292,7 @@ Senders only ever touch the ingest endpoint on port 8080, and everything except 
 
 **Rules**
 
-- Ingest always returns quickly: 202 when stored, 404 for a wrong token or unknown source (the same response, so nothing can be probed), 413 for oversize bodies, 429 for a temporarily blocked address.
+- Ingest always returns quickly: 202 when stored, 404 for a wrong token or unknown source (the same response, so nothing can be probed), 413 for oversize bodies, 429 for a temporarily blocked address or a source over its limit.
 - Body size limit of 1 MB by default, configurable.
 - Every request body is validated with Zod; invalid admin requests return structured errors the UI can show.
 
@@ -304,7 +304,7 @@ Every source has its own token, so one leaked or mistyped token only affects tha
 - **Where it goes:** in the URL path (`/hook/:sourceId/:token`), or in an `X-Hub-Token` header for services that can set headers but not long URLs; either one is enough.
 - **Check order:** the token is checked first, before the body is read, parsed, or stored. A request with a wrong or missing token never reaches an adapter, the queue, or the messages table.
 - **Discard:** the sender gets a generic 404, identical to the response for an unknown source, so nothing can be probed. The request is recorded in the discarded log and nowhere else.
-- **Discarded log:** one row per sender and reason, with a repeat count so a misconfigured service does not flood the table. It keeps first and last seen times, client address, the source tried, the reason (wrong token, missing token, unknown source, or disabled source), user agent, method, content type, and content length. It never stores the body, or the token that was sent beyond its first 4 characters and length, which helps spot a typo.
+- **Discarded log:** one row per sender and reason, with a repeat count so a misconfigured service does not flood the table. It keeps first and last seen times, client address, the source tried, the reason (wrong token, missing token, unknown source, disabled source, or too many messages), user agent, method, content type, and content length. It never stores the body, or the token that was sent beyond its first 4 characters and length, which helps spot a typo.
 - **UI:** a Discarded page and a dashboard counter list the entries, with filters, a Clear button, and a link to the source that was tried. Retention is its own setting (default 7 days) with a row cap.
 - **Protection:** an address that sends more than a set number of bad requests in 10 minutes (default 20) is blocked for a while and answered with 429 without further logging. Both numbers are settings, and your LAN ranges can be exempted. An optional alert posts to the alert channel when discards spike (default 50 in 10 minutes).
 - **Rotation:** Rotate token creates a new token and keeps the old one valid for 10 minutes, so you can update the sender without losing messages.
@@ -347,7 +347,7 @@ The hub holds your bot token and routing, so it is LAN-first, authenticates ever
 | Reverse proxies | A Trusted proxies setting (addresses or ranges of at most /24 or /64, empty by default); only from those, and one hop deep, the hub reads `X-Forwarded-For`, `-Proto`, and `-Host` for the client address, HTTPS, and the same-origin check. A forwarded client that is not an IP is refused. Failed logins count per client (IPv6 per /64) and per proxy (20 in 10 minutes) |
 | Secrets at rest | Bot token and any API keys encrypted with AES-256-GCM using a key from `APP_SECRET` in the environment |
 | Payload redaction | A fixed list of header and field names (such as authorization, apikey, token, password) masked before storage; making it configurable is not built; in URLs inside a body, the login and query parameters with such names are masked too |
-| Request limits | Body size cap; a per-source rate limit and a request timeout are not built |
+| Request limits | Body size cap and a limit of webhooks per source per minute; a request timeout is not built |
 | Discord token | Bot gets only the permissions it needs: view channel, send messages, embed links |
 | Backups | Export file never contains secrets; an encrypted export is a possible later addition |
 
@@ -372,7 +372,7 @@ No message is silently lost: every request is stored first, delivery is retried,
 | Bot offline | Messages wait in the queue and send when the bot reconnects; status shown on the dashboard |
 | Unrouted messages | Go to a configurable fallback channel, or are logged as unrouted if none is set |
 | Adapter errors | Raw payload is kept; a plain-text fallback embed is sent so nothing is lost |
-| Loop protection | Not built: a cap on messages per source, so a sender in a loop cannot flood a channel |
+| Loop protection | A source may send 600 webhooks per minute (a setting; 0 is no limit). More are answered 429 before the body is read, counted in the discarded log, and reported once to the alert channel |
 | Retention | Hourly job deletes messages and deliveries older than the retention setting, in batches, keeping messages with a delivery still queued or sending; default 30 days |
 | Database care | WAL mode, scheduled backups with `VACUUM INTO`, and compaction of the live database after backups (section 18.2) |
 | Monitoring | `/health` endpoint, plus the self-checks and alerts below |
@@ -631,7 +631,7 @@ Done when: a brand-new service can be added by dropping in one adapter file, wit
 - [x] Settings export and import as YAML, with a preview and a backup first
 - [x] Self-checks with alerts and recovery messages (section 11)
 - [x] An Uptime Kuma monitor on `/health`, set up by hand in Uptime Kuma
-- [ ] A cap on messages per source, against loops
+- [x] A cap on messages per source, against loops
 - [ ] Configurable payload redaction list
 - [ ] Check the pages on a phone and fix what does not fit
 - [ ] README screenshots without personal details, and a final read-through so the setup steps are still accurate
@@ -693,7 +693,7 @@ Most risks come from adapters and Discord limits rather than architecture.
 | Bot token leaks | Full control of the bot | Encrypted at rest, masked in UI, regenerate from the Discord developer portal if exposed |
 | Single point of failure | All alerts stop if the hub is down | Health check, systemd restart, and an Uptime Kuma monitor on /health from a separate service |
 | Scope growth | Project never reaches usable | Phases end in working states; extra features such as commands come from `TODO.md`, one at a time |
-| Alert loops | Hub alert triggers another alert | A per-source rate cap (Phase 7, not built) |
+| Alert loops | Hub alert triggers another alert | A limit of webhooks per source |
 | Wrong or guessed tokens | Forged messages or a flooded log | 256-bit random tokens, constant-time check, identical 404 responses, the discarded log, and temporary address blocking |
 | Lost APP\_SECRET | Encrypted secrets cannot be read after a restore | The env file is inside the LXC backup; keep a copy in your password manager |
 
