@@ -8,7 +8,7 @@ Self-hosted webhook router for Discord. Point all your services at one endpoint;
 - **Consistent messages.** Color by severity, source name, and timestamp, whatever the service sent.
 - **Rules in the UI.** Route by source, event, severity, or text; mute, drop, and mention roles.
 - **A searchable live log** with the raw payload, the message, and any error.
-- **One file per service.** Sonarr, Radarr, and Prowlarr are built in; add others as a single adapter file.
+- **One file per service.** Sonarr, Radarr, Plex, Proxmox, Uptime Kuma, and more are [built in](#adapters); add others as a single adapter file.
 
 **Contents:** [Quick start](#quick-start) · [Install](#install) · [Sources](#sources) · [Adapters](#adapters) · [Routing](#routing) · [Web UI](#web-ui) · [Troubleshooting](#troubleshooting) · [Security](#security) · [Development](#development) · [Roadmap](#roadmap)
 
@@ -651,12 +651,12 @@ Stack: TypeScript on Node 22, Fastify, discord.js, SQLite with Drizzle, React wi
 <summary>Repository layout</summary>
 
 ```text
-server/src/      hub: ingest, adapters, core, queue, discord, api, security
+server/src/      hub: ingest, adapters, core, queue, discord, api, security, backups, updates
 server/test/     tests, with captured payloads in fixtures/
 web/src/         React UI: pages, components, lib
 shared/          Zod schemas and types used by both
 adapters/        _template.js and examples
-scripts/         create-lxc.sh, install.sh, launcher.sh, test-launcher.sh
+scripts/         install and launcher scripts, notify-check.sh, export-log.sh, and their tests
 examples/        Caddyfile for running Caddy in front of the hub
 .github/         CI and release workflows, README images
 what-was-done/   work log, one file per day
@@ -692,7 +692,7 @@ The admin API under `/api` serves the web UI and needs a login. Its routes are i
 
 ## Roadmap
 
-Planned next, with full designs in [PLAN.md](PLAN.md) and [TODO.md](TODO.md):
+Planned next, with designs in [PLAN.md](PLAN.md) and [TODO.md](TODO.md):
 
 - Self-checks with alerts
 - Heartbeats: an alert when a source goes silent

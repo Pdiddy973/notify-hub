@@ -14,7 +14,6 @@ export const backupParamsSchema = z.object({
 export const createBackupSchema = z.object({
   note: z.string().trim().max(200).optional(),
 });
-export type CreateBackupRequest = z.infer<typeof createBackupSchema>;
 
 export const backupSettingsSchema = z.object({
   scheduleEnabled: z.boolean(),
@@ -44,7 +43,6 @@ export const defaultBackupSettings: BackupSettings = {
 };
 
 export const updateBackupSettingsSchema = backupSettingsSchema.partial();
-export type UpdateBackupSettingsRequest = z.infer<typeof updateBackupSettingsSchema>;
 
 // Stored beside each backup as <name>.json.
 export interface BackupMeta {

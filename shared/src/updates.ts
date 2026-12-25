@@ -43,7 +43,6 @@ export const defaultUpdateSettings: UpdateSettings = {
 };
 
 export const updateUpdateSettingsSchema = updateSettingsSchema.partial();
-export type UpdateUpdateSettingsRequest = z.infer<typeof updateUpdateSettingsSchema>;
 
 export const applyUpdateSchema = z.object({
   version: versionSchema,

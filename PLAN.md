@@ -1,5 +1,6 @@
 # Discord Notification Hub: Build Plan
 
+Parts marked **not built** are open tasks in section 14 or ideas in `TODO.md`. Everything else describes the hub as it is.
 
 ## 1. Overview
 
@@ -23,22 +24,20 @@ Version 1 covers receiving, normalizing, routing, logging, and managing everythi
 
 | Area | In v1 | Later |
 | --- | --- | --- |
-| Ingest | Per-source webhook URLs with auto-generated tokens, wrong tokens discarded and logged, JSON and multipart | Email or syslog ingest |
-| Normalize | Adapter files (built-in and your own), hot-reloaded | Community adapter packs |
+| Ingest | Per-source webhook URLs with auto-generated tokens, wrong tokens discarded and logged, JSON and multipart | None planned |
+| Normalize | Adapter files (built-in and your own), hot-reloaded | None planned |
 | Deliver | Bot posts embeds to channels, queue with retries | Threads per source, message edits |
 | Routing | Source to channel, filters by event type and severity | Time-based rules, quiet hours |
-| Web UI | Log, live feed, sources, routing, formatting, settings | Multi-user roles |
+| Web UI | Log, live feed, sources, routing, formatting, settings | None planned |
 | Bot | Posting only | Slash commands such as /mute and /status |
-| Alerts | Error log and failed-delivery resend | Deduplication, grouping, escalation |
+| Alerts | Error log and failed-delivery resend | Heartbeats, deduplication, grouping |
 | Ops | Release tarball, install script, health endpoint, backup export, GitHub update checks with one-click or automatic apply | Metrics endpoint, signed releases |
 
-**Out of scope:** library statistics and any inbound Discord-to-service control.
+**Out of scope:** library statistics, any inbound Discord-to-service control, destinations other than Discord, acknowledging and escalating alerts, several users, several Discord servers, sharing adapters from the UI, access from outside the LAN, Proxmox snapshots before updates, and an endpoint for Discord-format payloads.
 
 ## 3. Architecture
 
 One service receives, standardizes, and delivers every message, and the web UI manages it all against the same SQLite database.
-
-&#91;embedded content: architecture · 5-step pipeline, 1 database\]
 
 Services post to Ingest, which saves the raw request first; adapters, router, and queue run behind it, and the bot is the only part that talks to Discord. The web UI reads and writes the same database.
 
@@ -79,7 +78,9 @@ SQLite tables hold all configuration and history, so the UI is the only place se
 | deliveries | One row per send attempt | id, message id, channel id, formatted embed JSON, attempt, status, error, discord message id, sent at |
 | samples | Saved payloads used as adapter fixtures | id, source id, payload, label |
 
-**Four added tables:** `adapters` (id, file path, version, load status, last error, approved permissions), `updates` (checked at, running version, latest version, status, applied at, result), `health_events` (check name, status, started at, resolved at, detail), and `discarded` (first seen, last seen, repeat count, client address, source tried, reason, user agent, method, content type, content length, token hint).
+**Other tables:** `adapters` (id, file path, version, load status, last error, approved permissions), `updates` (the history of updates, rollbacks, restores, and compactions, see section 18.1), `mutes`, `states` and `posted_states` (section 7), `sessions`, `address_blocks`, `discard_counts`, and `discarded` (first seen, last seen, repeat count, client address, source tried, reason, user agent, method, content type, content length, token hint).
+
+**Not used yet:** `health_events` (check name, status, started at, resolved at, detail) waits for the self-checks, and `samples` for saving a received payload as a sample.
 
 **Statuses for messages:** received, normalized, queued, delivered, failed, unrouted, dropped, muted, unchanged.
 
@@ -198,10 +199,10 @@ For simple services, a declarative `map` can replace `normalize`, for example `m
 **How it works**
 
 - **Where files live:** `/var/lib/notify-hub/adapters` in the data folder, so you edit them in VS Code and updates never overwrite them. A file with the same `id` as a built-in overrides it.
-- **Creating one:** the UI's New adapter button or `npm run new-adapter <name>` copies `_template.js` into the folder with the fields filled in.
+- **Creating one:** copy `_template.js` in the folder to a new name and change the fields. A New adapter button that does this is not built.
 - **Configuration:** the file declares defaults and the config fields; the values for each source (URLs, options, secrets) are entered in the UI and stored in the database.
 - **Validation:** each file is checked against a schema on load; syntax errors, bad shapes, and thrown errors show on the Adapters page with the line number, and the last working version keeps running.
-- **Testing:** the hub runs every `samples` entry through `normalize` and shows the resulting embed; a button saves the last received payload as a new sample.
+- **Testing:** the hub runs every `samples` entry through `normalize` and shows the resulting embed. A button that saves the last received payload as a new sample is not built.
 - **Isolation:** adapters run in a worker thread with a time limit and receive only the request data, never the database or secrets. This is not a hard sandbox, so only mount a folder you control. An adapter that needs network access, for example to look up a poster, must declare `permissions: ['fetch']`, and you approve it in the UI.
 - **Writing them with Claude:** paste a real payload and ask for an adapter following `README.md` and `_template.js`; save the payload under `samples` first so the result is tested straight away.
 
@@ -213,7 +214,7 @@ For simple services, a declarative `map` can replace `normalize`, for example `m
 - Includes the declarative `map` alternative, commented out, for simple services.
 - Has one working sample, so the copy passes validation and shows a test embed straight away.
 - Comments stay short and only say what each field does.
-- Copy it with the New adapter button, `npm run new-adapter <name>`, or by hand, then change `id`, `name`, and `normalize`.
+- Copy it by hand, then change `id`, `name`, and `normalize`.
 - `README.md` (Adapters section) explains each field in one line and lists the standard message fields and severities.
 
 **Uptime Kuma adapter**
@@ -257,8 +258,6 @@ curl -fsS -X POST "$HUB_URL" -H 'Content-Type: application/json' \
   -d '{"host":"nas","check":"backup","status":"ok","message":"Backup finished"}'
 ```
 
-**Discord-format passthrough:** a `/discord` style endpoint accepts payloads written for Discord webhooks, so services that can only send those still work; the hub reads the embed and restyles it.
-
 **Rule for every adapter:** capture a real payload first, save it as a fixture, and write the test before the mapping. Never build from documentation alone.
 
 ## 8. HTTP API and endpoints
@@ -270,27 +269,27 @@ Senders only ever touch the ingest endpoint on port 8080, and everything except 
 | Method and path | Purpose |
 | --- | --- |
 | `POST /hook/:sourceId/:token` | Receive a webhook for a source; returns 202 fast, work happens in the queue |
-| `POST /hook/:sourceId/:token/discord` | Accept Discord-format payloads and restyle them |
+| `POST /hook/:sourceId` | The same, with the token in an `X-Hub-Token` header |
 | `GET /health` | Liveness and Discord connection status, no auth |
 
 **Admin API (used by the web UI)**
 
 | Resource | Endpoints |
 | --- | --- |
-| Setup and session | `POST /api/setup`, `POST /api/login`, `POST /api/logout` |
-| Discord | `GET/PUT /api/discord` (token, guild), `POST /api/discord/sync-channels` |
-| Sources | `GET/POST /api/sources`, `PATCH/DELETE /api/sources/:id`, `POST /api/sources/:id/rotate-token`, `POST /api/sources/:id/test`, `POST /api/sources/:id/test-connection` (tries the address and key of an app), `GET/PUT /api/sources/:id/style` |
-| Routes | `GET/POST /api/routes`, `PATCH/DELETE /api/routes/:id`, `POST /api/routes/preview`, `PUT /api/sources/:id/routes` (all rules of one source) |
+| Setup and session | `POST /api/setup/account`, `POST /api/setup/finish`, `GET /api/session`, `POST /api/login`, `POST /api/logout` |
+| Discord | `GET/PUT /api/discord` (token, guild), `POST /api/discord/verify`, `POST /api/discord/sync-channels`, `GET /api/channels` |
+| Dashboard | `GET /api/dashboard` |
+| Sources | `GET/POST /api/sources`, `GET/PATCH/DELETE /api/sources/:id`, `POST /api/sources/:id/url`, `/rotate-token`, `/test`, `/preview` (how another type reads recent messages), and `/test-connection` (tries the address and key of an app), `GET/PUT /api/sources/:id/style` |
+| Routes | `GET/POST /api/routes`, `PATCH/DELETE /api/routes/:id`, `PUT /api/routes/order`, `POST /api/routes/preview`, `PUT /api/sources/:id/routes` (all rules of one source) |
+| Mutes | `GET/POST /api/mutes`, `DELETE /api/mutes/:id` |
 | Messages | `GET /api/messages` (filters, paging), `GET /api/messages/:id`, `POST /api/messages/:id/resend` |
 | Live feed | `GET /api/stream` (server-sent events) |
-| Adapters | `GET /api/adapters`, `POST /api/adapters`, `POST /api/adapters/:id/run-samples` |
-| Settings | `GET/PUT /api/settings`, `GET /api/export`, `POST /api/import/preview`, `POST /api/import` |
+| Adapters | `GET /api/adapters`, `PUT /api/adapters/:id/permissions`, `POST /api/adapters/:id/run-samples` |
+| Discarded | `GET/DELETE /api/discarded`, `GET/PUT /api/discarded/settings`, `POST /api/discarded/unblock` |
+| Settings | `GET/PUT /api/settings`, `PUT /api/settings/password`, `GET /api/export`, `POST /api/import/preview`, `POST /api/import` |
+| Updates and backups | Listed in sections 18.1 and 18.2 |
 
-**Update endpoints:** `GET /api/updates` (status), `POST /api/updates/check`, `POST /api/updates/apply`, `POST /api/updates/rollback`, `PUT /api/updates/settings`.
-
-**Health endpoints:** `GET /health` (public, ok or not ok), `GET /api/health` (per check), `POST /api/health/run` (run all checks now), `PUT /api/health/settings` (alert channel, interval, thresholds, fallback).
-
-**Discarded log endpoints:** `GET /api/discarded` (filters, paging), `DELETE /api/discarded` (clear), `PUT /api/discarded/settings` (retention, blocking threshold, alert threshold).
+The self-checks (not built) will add routes for the state of each check, a run now, and their settings.
 
 **Rules**
 
@@ -314,7 +313,7 @@ Every source has its own token, so one leaked or mistyped token only affects tha
 
 ## 9. Web UI
 
-The UI is the control plane: nine pages cover setup, daily monitoring, and every setting, and the log updates live without a refresh.
+The UI is the control plane: its pages cover setup, daily monitoring, and every setting, and the log updates live without a refresh.
 
 | Page | What it does |
 | --- | --- |
@@ -327,7 +326,7 @@ The UI is the control plane: nine pages cover setup, daily monitoring, and every
 | Formatting | Per-source colors, icon, title template, and fields (shown or hidden, order, name, width), for every event or one, with a live embed preview; adapter-specific options come from the adapter file's config |
 | Settings | A list of sections on the left and the chosen one on the right: General (webhook address, body size limit, retention days), Discord (connection, channels), Security (admin password, trusted proxies), Backups (with export and import), and Updates. Each form saves from one bar that shows while there are unsaved changes, and leaving a section with unsaved changes asks first |
 
-**Two more pages:** Adapters (a list on the left and the chosen one on the right: status and errors, samples run when it is opened, New adapter, approve permissions) and Discarded (requests rejected for a wrong token or unknown source, with filters, a Clear button, and the retention and blocking settings).
+**Three more pages:** Muted (every active mute), Adapters (a list on the left and the chosen one on the right: status and errors, samples run when it is opened, approve permissions), and Discarded (requests rejected for a wrong token or unknown source, with filters, a Clear button, and the retention and blocking settings).
 
 **Behavior**
 
@@ -348,8 +347,8 @@ The hub holds your bot token and routing, so it is LAN-first, authenticates ever
 | LAN web UI | HTTPS with HTTP/2 and a self-signed certificate the hub makes on first start; plain HTTP serves only webhooks and health and redirects the rest; no HSTS, which would make the certificate warning impossible to pass |
 | Reverse proxies | A Trusted proxies setting (addresses or ranges of at most /24 or /64, empty by default); only from those, and one hop deep, the hub reads `X-Forwarded-For`, `-Proto`, and `-Host` for the client address, HTTPS, and the same-origin check. A forwarded client that is not an IP is refused. Failed logins count per client (IPv6 per /64) and per proxy (20 in 10 minutes) |
 | Secrets at rest | Bot token and any API keys encrypted with AES-256-GCM using a key from `APP_SECRET` in the environment |
-| Payload redaction | Configurable list of header and field names (authorization, apikey, token, password) masked before storage and display; in URLs inside a body, the login and query parameters with such names are masked too |
-| Request limits | Body size cap, per-source rate limit, and a request timeout to blunt abuse or loops |
+| Payload redaction | A fixed list of header and field names (such as authorization, apikey, token, password) masked before storage; making it configurable is not built; in URLs inside a body, the login and query parameters with such names are masked too |
+| Request limits | Body size cap; a per-source rate limit and a request timeout are not built |
 | Discord token | Bot gets only the permissions it needs: view channel, send messages, embed links |
 | Backups | Export file never contains secrets; an encrypted export is a possible later addition |
 
@@ -374,14 +373,14 @@ No message is silently lost: every request is stored first, delivery is retried,
 | Bot offline | Messages wait in the queue and send when the bot reconnects; status shown on the dashboard |
 | Unrouted messages | Go to a configurable fallback channel, or are logged as unrouted if none is set |
 | Adapter errors | Raw payload is kept; a plain-text fallback embed is sent so nothing is lost |
-| Loop protection | Ignore payloads the hub itself generated and cap per-source rate |
+| Loop protection | Not built: a cap on messages per source, so a sender in a loop cannot flood a channel |
 | Retention | Hourly job deletes messages and deliveries older than the retention setting, in batches, keeping messages with a delivery still queued or sending; default 30 days |
 | Database care | WAL mode, scheduled backups with `VACUUM INTO`, and compaction of the live database after backups (section 18.2) |
 | Monitoring | `/health` endpoint, plus the self-checks and alerts below |
 
-**Self-checks and alerts**
+**Self-checks and alerts (not built)**
 
-The hub tests itself every minute, and the bot posts an error to Discord when something stops working, then a recovery message when it clears. The bot talks to the backend only through its API, so these checks exercise the same path real messages take.
+Today `/health` answers ok when the database works and the bot is connected, and the alert channel gets alerts about updates, backups, and rejected requests. The rest of this section is the design for the Phase 7 task. The hub tests itself every minute, and the bot posts an error to Discord when something stops working, then a recovery message when it clears. The bot talks to the backend only through its API, so these checks exercise the same path real messages take.
 
 | Check | How it is tested | Failure means |
 | --- | --- | --- |
@@ -605,39 +604,39 @@ The build runs in ten phases, each ending in something you can run and check. Fi
 **Phase 5: More adapters**
 
 - [x] Uptime Kuma adapter, with a fixture captured from your install
+- [x] Plex (multipart) with play, stop, and new-library events
+- [x] Proxmox with a recommended body template
+- [x] TrueNAS alerts
+- [x] SABnzbd through Apprise
+- [x] Seerr requests and issues
+- [x] Health-check adapter with state tracking, the JSON contract, the README section, and the `notify-check.sh` example script
+- [x] Kometa runs, errors, and collection changes, built from Kometa's source code
+- [ ] Captured fixtures for Kometa, and a check of the hand-written Seerr fixtures against real messages. `scripts/export-log.sh` writes the received payloads to a file; remove personal details before saving one as a fixture
+- [ ] Real upgrade payload from Sonarr or Radarr; the test changes an import fixture until one is captured
 
-* [x] Plex (multipart) with play, stop, and new-library events
-* [x] Proxmox with a recommended body template
-* [x] TrueNAS alerts
-* [x] SABnzbd through Apprise
-* [x] Seerr requests and issues
-* [ ] Kometa runs, errors, and collection changes: built from Kometa's source code, waiting for captured fixtures
-* [ ] Real upgrade payload from Sonarr or Radarr; the test changes an import fixture until one is captured
-* [x] Health-check adapter with state tracking, the JSON contract, the README health-check section, and the notify-check.sh example script, plus a sample `curl` script
-
-- Done when: every service on your list sends through the hub.
+Done when: every service on your list sends through the hub (met; only the fixtures are open).
 
 **Phase 6: Formatting and adapter tools**
 
 - [x] Per-source style editor with live preview, and layouts per event
-- [ ] Adapter scaffold script, New adapter button, README adapter guide, and per-adapter config forms in the UI (the guide and the config forms are done)
-- [ ] Discord-format passthrough endpoint
+- [x] README adapter guide and per-adapter config forms in the UI
+- [ ] Later: a New adapter button. Copying `_template.js` by hand works
 
-* Done when: a brand-new service can be added by dropping in one adapter file, with no changes to the hub code.
+Done when: a brand-new service can be added by dropping in one adapter file, with no changes to the hub code (met).
 
 **Phase 7: Hardening**
 
-- [ ] README screenshots and a final read-through so the setup steps are still accurate
+- [x] Retry and backoff tuning, rate-limit pacing, and a 200-message burst test
+- [x] Retention job
+- [x] Settings export and import as YAML, with a preview and a backup first
+- [ ] Self-checks with canary, recovery messages, and fallback notice (section 11); the alert channel exists
+- [x] An Uptime Kuma monitor on `/health`, set up by hand in Uptime Kuma
+- [ ] A cap on messages per source, against loops
+- [ ] Configurable payload redaction list
+- [ ] Check the pages on a phone and fix what does not fit
+- [ ] README screenshots without personal details, and a final read-through so the setup steps are still accurate
 
-* [x] Retry and backoff tuning, rate-limit pacing, and a 200-message burst test
-* [x] Retention job
-* [ ] Configurable payload redaction list
-* [x] Settings export and import as YAML, with a preview and a backup first
-* [ ] UI polish for mobile
-
-- [ ] Self-checks with canary, alert channel, recovery messages, fallback notice, and an external Uptime Kuma monitor on `/health`
-
-* Done when: a 200-message burst delivers completely and a bot restart loses nothing.
+Done when: a 200-message burst delivers completely and a bot restart loses nothing.
 
 **Phase 8: Automatic updates**
 
@@ -657,9 +656,12 @@ Details are in sections 18.1 and 18.2. Backups come first, because updates depen
 - [x] `launcher.sh` rollback after two failed starts, with database restore when a backup exists, tested in CI with a fake broken release
 - [x] Auto-update scheduler: cron expression with presets, timezone, next-run preview, backup-before-auto switch, allow-major, and pause-when-busy
 - [x] Roll back to the previous version from the UI
-- [ ] The done-when checks below, on the LXC
+- [ ] On the LXC: a scheduled backup appears on the Backups page and restores
+- [ ] On the LXC: Update now with a backup installs a new release, and the launcher is replaced by version 3
+- [ ] On the LXC: a scheduled run applies a new pre-release on its cron time
+- [ ] On the LXC: a deliberately broken pre-release rolls back and restores the database
 
-* Done when: a scheduled backup appears on the Backups page and restores, Update now with a backup updates a test LXC, a scheduled run applies a new pre-release on its cron time, and a deliberately broken release rolls back and restores the database.
+Done when: a scheduled backup appears on the Backups page and restores, Update now with a backup updates a test LXC, a scheduled run applies a new pre-release on its cron time, and a deliberately broken release rolls back and restores the database.
 
 - [x] **Phase 9: Switch over.** Every service now sends through the hub. Later features are in `TODO.md`.
 
@@ -680,14 +682,7 @@ Details are in sections 18.1 and 18.2. Backups come first, because updates depen
 
 Most risks come from adapters and Discord limits rather than architecture.
 
-**Open questions**
-
-- [x] Plex Pass: confirmed, so Plex webhooks are available.
-- [x] Where to run it: native LXC under systemd (decided).
-- [x] Senders: all on the LAN, and ingest is never exposed outside (decided).
-- [x] SABnzbd: it offers Apprise, so no notification script is needed.
-- [ ] One Discord server or several? One guild is assumed.
-- [x] Should any messages ping roles or users? Yes, as an option on each routing rule.
+**Decided:** all senders are on the LAN and ingest is never exposed outside; mentions are an option on each routing rule; the hub serves one Discord server.
 
 **Risks**
 
@@ -698,7 +693,7 @@ Most risks come from adapters and Discord limits rather than architecture.
 | Bot token leaks | Full control of the bot | Encrypted at rest, masked in UI, regenerate from the Discord developer portal if exposed |
 | Single point of failure | All alerts stop if the hub is down | Health check, systemd restart, and an Uptime Kuma monitor on /health from a separate service |
 | Scope growth | Project never reaches usable | Phases end in working states; extra features such as commands come from `TODO.md`, one at a time |
-| Alert loops | Hub alert triggers another alert | Loop protection and per-source rate limits |
+| Alert loops | Hub alert triggers another alert | A per-source rate cap (Phase 7, not built) |
 | Wrong or guessed tokens | Forged messages or a flooded log | 256-bit random tokens, constant-time check, identical 404 responses, the discarded log, and temporary address blocking |
 | Lost APP\_SECRET | Encrypted secrets cannot be read after a restore | The env file is inside the LXC backup; keep a copy in your password manager |
 
@@ -744,11 +739,7 @@ The hub checks your GitHub repository for new releases, shows them in the UI, an
 | Watchtower | Not used: no release notes, backup, or in-app status |
 | Git pull and build on the LXC | Avoid: needs build tools and can leave a half-built app |
 
-**Open questions for updates**
-
-- [x] Is the GitHub repository public or private? Public.
-- [x] Notify only at first, or apply automatically from day one? Notify only; automatic updates are off by default.
-- [x] What maintenance window suits you? Replaced by a cron schedule; see the implementation plan below.
+**Decided:** the repository is public; automatic updates are off by default and run on a cron schedule.
 
 ### 18.1 Implementation plan: Update now and scheduled auto-update
 
@@ -927,6 +918,10 @@ Each step emits `updates.progress` over SSE, with a percentage while downloading
 
 **As built (differences from the plan above)**
 
+- The checker, scheduler, and apply pipeline are in `server/src/updates/index.ts`, with `eligibility.ts`, `github.ts`, `release.ts`, and `markers.ts` beside it.
+- The launcher is version 3: it copies a backup before it moves the database aside. Updates still need version 2 or later.
+- An update with a backup needs free space for three times the database.
+- Scheduled updates leave out a version that was rolled back.
 - `launcher.sh` reads and writes its JSON files with `node -e` instead of `jq`: Node is always installed, and the launcher tests then run anywhere Node does.
 - The launcher writes `update-result.json` from the marker, so it keeps the marker's fields, such as `trigger`.
 - Roll back from the UI writes `update-pending.json` in reverse (`from` is the version to return to) with `attempts: 2` and `trigger: "rollback"`, so the launcher rolls back on the next start with the same code path. It takes a `pre-restore` backup of the current database first.
@@ -1041,4 +1036,4 @@ Pre-restore backups are kept until deleted.
 
 ## 19. Extra features
 
-Future features are in `TODO.md`, each with a scope, a done-when condition, and a prompt for Claude. Suggested order: heartbeats, grouping, then slash commands.
+Future features are in `TODO.md`, each with a scope, a done-when condition, and a prompt for Claude. It also has the order of work: what to do next, and what can wait.
