@@ -224,7 +224,9 @@ export function registerSourceRoutes(
       return seen.size <= PREVIEW_MESSAGES;
     });
     const previews: SourcePreview[] = [];
-    for (const stored of picked) {
+    for (const { id: messageId } of picked) {
+      const stored = db.getMessage(messageId);
+      if (!stored) continue;
       const preview = { messageId: stored.id, receivedAt: stored.receivedAt };
       try {
         const messages = await readStored(
@@ -269,8 +271,13 @@ export function registerSourceRoutes(
 
   api.delete('/sources/:id', async (request, reply) => {
     const id = sourceId(request.params);
-    if (!db.deleteSource(id)) throw new ApiProblem(404, 'Source not found');
-    db.deleteMutesFor('source', id);
+    db.transaction(() => {
+      // Deleting the source deletes its rules too.
+      const rules = db.listRoutes(id);
+      if (!db.deleteSource(id)) throw new ApiProblem(404, 'Source not found');
+      db.deleteMutesFor('source', id);
+      for (const rule of rules) db.deleteMutesFor('route', String(rule.id));
+    });
     return reply.code(204).send();
   });
 

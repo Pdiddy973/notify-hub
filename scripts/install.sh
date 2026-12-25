@@ -204,7 +204,7 @@ show_setup_code() {
   local code=""
   for _ in $(seq 1 5); do
     code="$(journalctl -u notify-hub --since "$SERVICE_STARTED" --no-pager -o cat 2>/dev/null |
-      grep -oE 'First-run setup code: [0-9A-Z-]+' | tail -n 1 | sed 's/.*: //')"
+      grep -oE 'First-run setup code: [0-9A-Z-]+' | tail -n 1 | sed 's/.*: //')" || true
     if [[ -n "$code" ]]; then break; fi
     sleep 1
   done

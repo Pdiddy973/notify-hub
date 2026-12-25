@@ -261,10 +261,11 @@ export function createBackupService(deps: BackupServiceDeps): BackupService {
     let free = sqlite.pragma('freelist_count', { simple: true }) as number;
     while (free > 0) {
       sqlite.exec(`PRAGMA incremental_vacuum(${COMPACT_PAGES_PER_STEP})`);
-      await new Promise((resolve) => setImmediate(resolve));
       const left = sqlite.pragma('freelist_count', { simple: true }) as number;
       if (left >= free) throw new Error('The database did not release its free pages');
-      free = left;
+      await new Promise((resolve) => setImmediate(resolve));
+      // Other work can free more pages while this waits.
+      free = sqlite.pragma('freelist_count', { simple: true }) as number;
     }
     sqlite.pragma('wal_checkpoint(TRUNCATE)');
   };
@@ -348,7 +349,7 @@ export function createBackupService(deps: BackupServiceDeps): BackupService {
   };
 }
 
-function formatBytes(bytes: number): string {
+export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < MB) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / MB).toFixed(1)} MB`;

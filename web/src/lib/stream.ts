@@ -6,6 +6,8 @@ export type StreamState = 'connecting' | 'live' | 'reconnecting' | 'paused';
 export interface EventSourceLike {
   onopen: ((event: Event) => void) | null;
   onerror: ((event: Event) => void) | null;
+  // 2 when the browser gave up, such as after an HTTP error; otherwise it reconnects itself.
+  readonly readyState: number;
   addEventListener(event: string, listener: (event: MessageEvent<string>) => void): void;
   close(): void;
 }
@@ -20,11 +22,15 @@ export interface LiveStream {
   subscribe(event: string, handler: (data: string) => void): () => void;
   // Calls the listener with each state change; returns the unsubscribe function.
   onState(listener: (state: StreamState) => void): () => void;
-  // Calls the listener when the stream reopens after the tab was hidden, since events
-  // sent while it was closed were missed.
+  // Calls the listener when the stream reopens after the tab was hidden or the connection
+  // was lost, since events sent while it was closed were missed.
   onResume(listener: () => void): () => void;
   state(): StreamState;
 }
+
+const CLOSED = 2;
+const RETRY_MIN_MS = 3000;
+const RETRY_MAX_MS = 30_000;
 
 // One connection to /api/stream per tab, shared by every page that listens. Browsers allow
 // only six connections per host over HTTP/1.1, so the stream opens only while something
@@ -36,7 +42,9 @@ export function createLiveStream(connect: () => EventSourceLike, visibility: Vis
   let source: EventSourceLike | undefined;
   let attached = new Set<string>();
   let current: StreamState = 'connecting';
-  let pausedWhileListening = false;
+  let missedEvents = false;
+  let retryMs = RETRY_MIN_MS;
+  let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
   const setState = (next: StreamState) => {
     if (next === current) return;
@@ -54,22 +62,34 @@ export function createLiveStream(connect: () => EventSourceLike, visibility: Vis
     });
   };
 
-  const open = () => {
+  const open = (state: StreamState = 'connecting') => {
     if (source) return;
-    const resuming = pausedWhileListening;
-    pausedWhileListening = false;
-    source = connect();
+    clearTimeout(retryTimer);
+    const opened = connect();
+    source = opened;
     attached = new Set();
-    setState('connecting');
-    source.onopen = () => {
+    setState(state);
+    opened.onopen = () => {
+      retryMs = RETRY_MIN_MS;
       setState('live');
-      if (resuming) for (const listener of resumeListeners) listener();
+      if (!missedEvents) return;
+      missedEvents = false;
+      for (const listener of resumeListeners) listener();
     };
-    source.onerror = () => setState('reconnecting');
+    opened.onerror = () => {
+      if (source !== opened) return;
+      missedEvents = true;
+      setState('reconnecting');
+      if (opened.readyState !== CLOSED) return;
+      close();
+      retryTimer = setTimeout(() => open('reconnecting'), retryMs);
+      retryMs = Math.min(retryMs * 2, RETRY_MAX_MS);
+    };
     for (const event of handlers.keys()) attach(event);
   };
 
   const close = () => {
+    clearTimeout(retryTimer);
     source?.close();
     source = undefined;
   };
@@ -77,7 +97,7 @@ export function createLiveStream(connect: () => EventSourceLike, visibility: Vis
   const update = () => {
     if (!listening()) return close();
     if (visibility.hidden()) {
-      if (source) pausedWhileListening = true;
+      if (source) missedEvents = true;
       close();
       setState('paused');
       return;
@@ -141,7 +161,7 @@ export function useStreamEvent<T>(event: string, handler: (data: T) => void): St
   return state;
 }
 
-// Calls the listener when the shared stream reopens after the tab was hidden.
+// Calls the listener when the shared stream reopens after events may have been missed.
 export function useStreamResume(listener: () => void) {
   const latest = useRef(listener);
   latest.current = listener;

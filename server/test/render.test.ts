@@ -164,4 +164,13 @@ describe('renderEmbed', () => {
     expect(embed.image).toBeUndefined();
     expect(render({ imageUrl: 'https://img.local/p.jpg' }).image).toEqual({ url: 'https://img.local/p.jpg' });
   });
+
+  it('leaves out addresses Discord refuses, so the message is still posted', () => {
+    for (const bad of ['http://sonarr:8989/series/x', 'http://localhost/x', 'ftp://a.example.com/x']) {
+      const embed = render({ url: bad, imageUrl: bad });
+      expect(embed.url, bad).toBeUndefined();
+      expect(embed.image, bad).toBeUndefined();
+    }
+    expect(render({ url: 'http://10.0.0.5:8989/x' }).url).toBe('http://10.0.0.5:8989/x');
+  });
 });

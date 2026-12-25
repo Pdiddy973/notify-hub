@@ -7,7 +7,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HUB_SOURCE_ID, type UpdateStatus } from '@notify-hub/shared';
 import { schemaVersion } from '../src/db/index.js';
 import { markerFiles } from '../src/updates/markers.js';
-import { adminClient, CHANNEL_ID, createTestHub, type TestHub, type TestHubOptions } from './support/hub.js';
+import {
+  adminClient,
+  CHANNEL_ID,
+  createTestHub,
+  login,
+  type TestHub,
+  type TestHubOptions,
+} from './support/hub.js';
 
 const REPO = 'https://github.com/Pdiddy973/notify-hub/releases/download';
 const RELEASES_URL = 'https://api.github.com/repos/Pdiddy973/notify-hub/releases?per_page=30';
@@ -232,6 +239,40 @@ describe('updates', () => {
     expect(hub.db.listHistory({ action: 'update' })[0]).toMatchObject({ status: 'failed' });
   });
 
+  it('tells open pages when a failed update stops', async () => {
+    await start({ releases: [{ version: '0.1.0', checksum: '0'.repeat(64) }] });
+    await check();
+    const address = await hub.app.listen({ host: '127.0.0.1', port: 0 });
+    const controller = new AbortController();
+    const cookie = await login(hub);
+    const stream = await fetch(`${address}/api/stream`, { headers: { cookie }, signal: controller.signal });
+    const reader = stream.body!.pipeThrough(new TextDecoderStream()).getReader();
+    let text = (await reader.read()).value ?? '';
+    const response = await call('POST', '/api/updates/apply', { version: '0.1.0', backup: true });
+    expect(response.statusCode).toBe(502);
+    while (!text.includes('data: null')) text += (await reader.read()).value ?? '';
+    controller.abort();
+    expect(text).toMatch(/event: updates\.progress\ndata: null\n\n$/);
+    expect((await status()).progress).toBeUndefined();
+  });
+
+  it('needs room for the backup, database changes, and a rollback', async () => {
+    let free = 0;
+    await start({ updateOptions: { freeBytes: () => free } });
+    const database = hub.backups!.service.database().size;
+    await check();
+    free = database * 3;
+    const refused = await call('POST', '/api/updates/apply', { version: '0.1.0', backup: true });
+    expect(refused.statusCode).toBe(507);
+    expect(refused.json().error).toMatch(/possible rollback: .+ needed, .+ free/);
+    expect(hub.backups!.service.list()).toEqual([]);
+    expect(switched).toEqual([]);
+
+    free = database * 3 + 1024 * 1024;
+    const accepted = await call('POST', '/api/updates/apply', { version: '0.1.0', backup: true });
+    expect(accepted.statusCode, accepted.body).toBe(202);
+  });
+
   it('refuses a download redirected away from GitHub', async () => {
     await start({ releases: [{ version: '0.1.0', redirectTo: 'https://evil.example.com/x.tar.gz' }] });
     await check();
@@ -428,6 +469,32 @@ describe('updates', () => {
       const marker = JSON.parse(readFileSync(join(dataDir, markerFiles.updatePending), 'utf8'));
       expect(marker).toMatchObject({ trigger: 'scheduled', to: '0.1.0' });
       expect(marker.backup).toMatch(/^hub-pre-update-/);
+    });
+
+    it('does not install a version again that the launcher rolled back', async () => {
+      writeFileSync(
+        join(dataDir, markerFiles.updateResult),
+        JSON.stringify({ status: 'rolled-back', from: '0.0.0', to: '0.2.0', trigger: 'scheduled' }),
+      );
+      await start({ releases: [{ version: '0.2.0' }] });
+      for (let night = 0; night < 2; night++) {
+        expect((await hub.updates!.runScheduled()).outcome).toBe('skipped 0.2.0: it was rolled back before');
+      }
+      expect(switched).toEqual([]);
+      // Updating by hand stays possible.
+      expect((await status()).available?.version).toBe('0.2.0');
+    });
+
+    it('does not undo a roll back made by the admin, and takes the next release', async () => {
+      writeFileSync(
+        join(dataDir, markerFiles.updateResult),
+        JSON.stringify({ status: 'rolled-back', from: '0.0.0', to: '0.1.0', trigger: 'rollback' }),
+      );
+      const github = await start({ releases: [{ version: '0.1.0' }, { version: '0.1.1', building: true }] });
+      expect((await hub.updates!.runScheduled()).outcome).toBe('skipped 0.1.0: it was rolled back before');
+      github.finishBuild('0.1.1');
+      expect((await hub.updates!.runScheduled()).outcome).toBe('updating to 0.1.1');
+      expect(switched).toEqual(['releases/v0.1.1']);
     });
 
     it('rebuilds the schedule when the settings change', async () => {

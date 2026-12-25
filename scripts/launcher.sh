@@ -10,7 +10,7 @@
 # The database is only replaced here, while the hub is stopped.
 set -euo pipefail
 
-LAUNCHER_VERSION=2
+LAUNCHER_VERSION=3
 export NOTIFY_HUB_LAUNCHER="$LAUNCHER_VERSION"
 
 app_dir="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
@@ -70,11 +70,17 @@ set_database_aside() {
   done
 }
 
-# Copies a backup into place as hub.db.
-put_backup_in_place() {
+# Copies a backup next to hub.db; fails without touching hub.db, such as on a full disk.
+copy_backup() {
   local backup="$1"
-  cp "$backup" "$data_dir/hub.db.incoming"
-  chmod 600 "$data_dir/hub.db.incoming"
+  if cp "$backup" "$data_dir/hub.db.incoming" && chmod 600 "$data_dir/hub.db.incoming"; then return 0; fi
+  rm -f "$data_dir/hub.db.incoming"
+  return 1
+}
+
+# Sets hub.db aside under the suffix and puts the copied backup in its place.
+use_copied_backup() {
+  set_database_aside "$1"
   mv -f "$data_dir/hub.db.incoming" "$data_dir/hub.db"
 }
 
@@ -115,12 +121,30 @@ handle_update() {
     return 0
   fi
 
+  local copied=""
+  if [[ -n "$backup" && "$backup" =~ $backup_pattern && -f "$data_dir/backups/$backup" ]]; then
+    if copy_backup "$data_dir/backups/$backup"; then
+      copied=1
+    elif [[ "$(json_get "$update_marker" trigger)" == rollback ]]; then
+      # The running release works, so a requested rollback stops rather than keep a newer database.
+      log "the backup $backup could not be copied; staying on $to"
+      json_write "$update_result" "$update_marker" status=rollback-failed attempts= \
+        "reason=the backup could not be copied; check the free disk space" "finishedAt=$(now)"
+      rm -f "$update_marker"
+      return 0
+    else
+      # The old release may not read a database the new one changed, so the marker stays and
+      # systemd starts the launcher again until the copy works.
+      log "the backup $backup could not be copied; check the free disk space. Trying again"
+      exit 1
+    fi
+  fi
+
   ln -sfn "$target" "$app_dir/current.new"
   mv -fT "$app_dir/current.new" "$app_dir/current"
 
-  if [[ -n "$backup" && "$backup" =~ $backup_pattern && -f "$data_dir/backups/$backup" ]]; then
-    set_database_aside failed
-    put_backup_in_place "$data_dir/backups/$backup"
+  if [[ -n "$copied" ]]; then
+    use_copied_backup failed
     restored="$backup"
     log "restored the database from $backup"
   fi
@@ -145,8 +169,14 @@ handle_restore() {
     rm -f "$restore_marker"
     return 0
   fi
-  set_database_aside before-restore
-  put_backup_in_place "$data_dir/backups/$backup"
+  if ! copy_backup "$data_dir/backups/$backup"; then
+    log "the backup $backup could not be copied; keeping the current database"
+    json_write "$restore_result" "$restore_marker" status=failed \
+      "reason=the backup could not be copied; check the free disk space" "finishedAt=$(now)"
+    rm -f "$restore_marker"
+    return 0
+  fi
+  use_copied_backup before-restore
   json_write "$restore_result" "$restore_marker" status=restored "finishedAt=$(now)"
   rm -f "$restore_marker"
   log "restored the database from $backup"

@@ -188,11 +188,12 @@ export function registerAdminApi(app: FastifyInstance, deps: AdminApiDeps) {
         const { username, password } = parseWith(loginSchema, request.body);
         const passwordHash = db.getSetting(settingKeys.adminPasswordHash);
         if (!passwordHash) throw new ApiProblem(409, 'Finish the first-run setup first');
+        limiter.fail(request);
         const passwordOk = await verifyPassword(passwordHash, password);
         if (!passwordOk || username !== db.getSetting(settingKeys.adminUsername)) {
-          limiter.fail(request);
           throw new ApiProblem(401, 'Wrong username or password');
         }
+        limiter.forgive(request);
         limiter.reset(request);
         auth.startSession(request, reply);
         return { username };
@@ -333,13 +334,21 @@ export function registerAdminApi(app: FastifyInstance, deps: AdminApiDeps) {
         throw new ApiProblem(409, 'Nothing to resend: no delivery failed and the message was already routed');
       });
 
+      // Stopped with the server, since they read the database, which closes after it.
+      const streams = new Set<() => void>();
+      api.addHook('onClose', async () => {
+        for (const stop of [...streams]) stop();
+      });
       api.get('/stream', async (request, reply) => {
-        openMessageStream(request, reply, {
+        const stop = openMessageStream(request, reply, {
           db,
           events,
           keepAliveMs,
+          isLoggedIn: () => auth.currentUser(request) !== null,
+          onStop: () => streams.delete(stop),
           ...(deps.status ? { status: deps.status } : {}),
         });
+        streams.add(stop);
       });
     },
     { prefix: '/api' },

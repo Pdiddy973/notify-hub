@@ -21,6 +21,11 @@ export function generateToken(): string {
   return randomBytes(32).toString('base64url');
 }
 
+// Hides every run of characters as long as a generated token.
+export function maskTokenShaped(text: string): string {
+  return text.replace(/[A-Za-z0-9_-]{43,}/g, REDACTED);
+}
+
 // Crockford base32: no I, L, O, or U, so the code is easy to read from a log and type.
 const SETUP_CODE_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
@@ -172,6 +177,14 @@ export function createRedactor(terms: string[] = defaultRedactTerms): Redactor {
         );
         if (same) return raw;
         return new URLSearchParams(masked).toString();
+      }
+      // Adapters read JSON whatever its label, so its fields are masked by name here too.
+      if (/^\s*[{[]/.test(raw)) {
+        try {
+          return JSON.stringify(redactValue(JSON.parse(raw)));
+        } catch {
+          return redactText(raw);
+        }
       }
       return redactText(raw);
     },

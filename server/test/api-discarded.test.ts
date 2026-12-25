@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { generateToken } from '../src/security/index.js';
 import { adminClient, createTestHub, SOURCE_ID, type TestHub } from './support/hub.js';
 
 const ALERTS = '300000000000000001';
@@ -196,6 +197,20 @@ describe('discarded log API and protection', () => {
       value: "`10.0.0.1` → `x [Login](https://evil.example)'`",
     });
     for (const field of fields) expect(field.value).toMatch(/^`[^`\n]+` → `[^`\n]+`$/);
+  });
+
+  it('keeps a token that stands in place of the source id out of the log and the alert', async () => {
+    await api('PUT', '/api/settings', { alertChannelId: ALERTS });
+    await api('PUT', '/api/discarded/settings', { spikeThreshold: 2, blockThreshold: 1000 });
+    const token = generateToken();
+    await badHook(token);
+    await badHook(`${'x'.repeat(40)}%2F${token}`);
+    await vi.waitFor(() => expect(hub.send).toHaveBeenCalledOnce());
+    const rows = hub.sqlite.sqlite.prepare('SELECT * FROM discarded').all();
+    expect(rows).toHaveLength(2);
+    const seen = JSON.stringify([rows, hub.send.mock.calls]);
+    expect(seen).toContain('[redacted]');
+    expect(seen).not.toContain(token.slice(0, 20));
   });
 
   it('skips the spike alert when no alert channel is set', async () => {

@@ -4,10 +4,10 @@ import {
   type MessageDetail,
   type MessageSummary,
 } from '@notify-hub/shared';
-import type { Database, Delivery, StoredMessage } from '../db/index.js';
+import type { Database, Delivery, MessageRow, StoredMessage } from '../db/index.js';
 
 // Builds the log rows for a set of stored messages.
-export function summarizeMessages(db: Database, messages: StoredMessage[]): MessageSummary[] {
+export function summarizeMessages(db: Database, messages: MessageRow[]): MessageSummary[] {
   const sourceNames = new Map<string, string>([
     [HUB_SOURCE_ID, 'Notify Hub'],
     ...db.listSources().map((source) => [source.id, source.name] as const),

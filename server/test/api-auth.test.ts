@@ -131,6 +131,37 @@ describe('admin login and sessions', () => {
     expect(blocked.statusCode).toBe(429);
   });
 
+  it('counts guesses that arrive at the same time', async () => {
+    await login(hub);
+    const attempts = await Promise.all(
+      Array.from({ length: 12 }, () =>
+        hub.app.inject({
+          method: 'POST',
+          url: '/api/login',
+          payload: { ...ADMIN, password: 'a wrong password' },
+        }),
+      ),
+    );
+    const codes = attempts.map((response) => response.statusCode);
+    expect(codes.filter((code) => code === 401)).toHaveLength(5);
+    expect(codes.filter((code) => code === 429)).toHaveLength(7);
+  });
+
+  it('does not count good logins and password changes as failures', async () => {
+    const cookie = await login(hub);
+    for (let i = 0; i < 7; i++) {
+      const good = await hub.app.inject({ method: 'POST', url: '/api/login', payload: ADMIN });
+      expect(good.statusCode).toBe(200);
+      const changed = await hub.app.inject({
+        method: 'PUT',
+        url: '/api/settings/password',
+        headers: { cookie },
+        payload: { currentPassword: ADMIN.password, newPassword: ADMIN.password },
+      });
+      expect(changed.statusCode, changed.body).toBe(204);
+    }
+  });
+
   it('ends the session on logout', async () => {
     const cookie = await login(hub);
     const logout = await hub.app.inject({ method: 'POST', url: '/api/logout', headers: { cookie } });

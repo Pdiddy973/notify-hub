@@ -22,7 +22,7 @@ import {
 import { api, errorMessage } from '../../lib/api';
 import { formatFull, formatTime } from '../../lib/format';
 import { keys, useChannels, useUpdates } from '../../lib/queries';
-import { useStreamEvent } from '../../lib/stream';
+import { useStreamEvent, useStreamResume } from '../../lib/stream';
 import {
   Group,
   Groups,
@@ -46,8 +46,15 @@ const stepLabel: Record<UpdateProgress['step'], string> = {
 
 // Update progress from the live stream.
 function useUpdateProgress(): UpdateProgress | undefined {
+  const queryClient = useQueryClient();
   const [progress, setProgress] = useState<UpdateProgress>();
-  useStreamEvent<UpdateProgress>('updates.progress', setProgress);
+  const clear = () => {
+    setProgress(undefined);
+    void queryClient.invalidateQueries({ queryKey: keys.updates });
+  };
+  useStreamEvent<UpdateProgress | null>('updates.progress', (next) => (next ? setProgress(next) : clear()));
+  // The end of the update can be among the events missed while the stream was closed.
+  useStreamResume(clear);
   return progress;
 }
 

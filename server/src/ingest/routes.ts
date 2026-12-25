@@ -14,6 +14,8 @@ function headerValue(value: string | string[] | undefined): string | undefined {
 function flattenHeaders(request: FastifyRequest): Record<string, string> {
   const headers: Record<string, string> = {};
   for (const [name, value] of Object.entries(request.headers)) {
+    // HTTP/2 lists the request line as headers such as :path, which holds the token.
+    if (name.startsWith(':')) continue;
     const flat = headerValue(value);
     if (flat !== undefined) headers[name] = flat;
   }

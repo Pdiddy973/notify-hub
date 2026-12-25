@@ -70,7 +70,7 @@ test_rollback_with_backup() {
   expect_no_file "$work/data/update-pending.json" "marker after rollback"
   expect_eq "$(json_field "$work/data/update-result.json" status)" rolled-back "result status"
   expect_eq "$(json_field "$work/data/update-result.json" restoredBackup)" "$backup_name" "restored backup"
-  expect_eq "$(tail -n 1 "$work/ran")" "v1.0.0 launcher=2" "old release ran with the launcher version"
+  expect_eq "$(tail -n 1 "$work/ran")" "v1.0.0 launcher=3" "old release ran with the launcher version"
 }
 
 test_rollback_without_backup() {
@@ -131,6 +131,54 @@ test_restore() {
   expect_eq "$(json_field "$work/data/restore-result.json" preRestoreBackup)" x "marker fields kept"
 }
 
+# Runs the launcher once with a cp that fails halfway, as on a full disk; prints its exit code.
+start_with_full_disk() {
+  mkdir -p "$work/bin"
+  # shellcheck disable=SC2016
+  printf '%s\n' '#!/usr/bin/env bash' 'printf half >"${@: -1}"' 'exit 1' >"$work/bin/cp"
+  chmod +x "$work/bin/cp"
+  PATH="$work/bin:$PATH" start
+}
+
+test_restore_with_a_full_disk() {
+  setup v1.0.0
+  printf '{"backup":"%s","startedAt":"2026-12-22T03:30:00Z"}' "$backup_name" >"$work/data/restore-pending.json"
+  expect_eq "$(start_with_full_disk)" 0 "the hub starts when the backup cannot be copied"
+  expect_eq "$(cat "$work/data/hub.db")" live "database kept when the copy fails"
+  expect_eq "$(cat "$work/data/hub.db-wal")" live-wal "WAL kept when the copy fails"
+  expect_no_file "$work/data/hub.db.incoming" "half a copy"
+  expect_no_file "$work/data/restore-pending.json" "restore marker after a failed copy"
+  expect_eq "$(json_field "$work/data/restore-result.json" status)" failed "restore result after a failed copy"
+}
+
+test_rollback_with_a_full_disk() {
+  setup v1.1.0
+  pending_update "\"backup\":\"$backup_name\","
+  start >/dev/null
+  start >/dev/null
+  for _ in 1 2; do
+    expect_eq "$(start_with_full_disk)" 1 "the rollback waits while the backup cannot be copied"
+    expect_eq "$(readlink "$work/app/current")" releases/v1.1.0 "current while the rollback waits"
+    expect_eq "$(cat "$work/data/hub.db")" live "database kept when the rollback copy fails"
+    expect_file "$work/data/update-pending.json" "marker while the rollback waits"
+    expect_no_file "$work/data/update-result.json" "result while the rollback waits"
+  done
+  expect_eq "$(start)" 0 "the rollback finishes once there is space"
+  expect_eq "$(readlink "$work/app/current")" releases/v1.0.0 "current after the rollback finished"
+  expect_eq "$(cat "$work/data/hub.db")" backup "database after the rollback finished"
+}
+
+test_requested_rollback_with_a_full_disk() {
+  setup v1.1.0
+  printf '{"from":"1.0.0","to":"1.1.0","backup":"%s","attempts":2,"startedAt":"","trigger":"rollback"}' \
+    "$backup_name" >"$work/data/update-pending.json"
+  expect_eq "$(start_with_full_disk)" 1 "stays on the running release"
+  expect_eq "$(readlink "$work/app/current")" releases/v1.1.0 "current after a requested rollback that failed"
+  expect_eq "$(cat "$work/data/hub.db")" live "database kept when a requested rollback fails"
+  expect_eq "$(json_field "$work/data/update-result.json" status)" rollback-failed "result of the failed rollback"
+  expect_no_file "$work/data/update-pending.json" "marker after a failed requested rollback"
+}
+
 test_restore_refuses_other_paths() {
   setup v1.0.0
   printf '{"backup":"../hub.db","startedAt":"2026-12-22T03:30:00Z"}' >"$work/data/restore-pending.json"
@@ -154,7 +202,8 @@ test_both_markers_leave_the_database_alone() {
 
 for test in test_rollback_with_backup test_rollback_without_backup test_rollback_without_previous_release \
   test_rollback_requested_from_the_ui test_good_update_is_not_rolled_back test_restore test_restore_refuses_other_paths \
-  test_both_markers_leave_the_database_alone; do
+  test_both_markers_leave_the_database_alone test_restore_with_a_full_disk test_rollback_with_a_full_disk \
+  test_requested_rollback_with_a_full_disk; do
   before=$failures
   "$test"
   if ((failures == before)); then printf 'ok   %s\n' "$test"; else printf 'FAIL %s\n' "$test"; fi

@@ -76,23 +76,45 @@ describe('address blocker', () => {
 });
 
 describe('spike watcher', () => {
+  const sender = (sourceTried: string) => ({
+    reason: 'wrong token',
+    clientAddress: '10.0.0.1',
+    sourceTried,
+  });
+
   it('alerts once per window when discards reach the threshold', () => {
     const time = clock();
     const onSpike = vi.fn();
     const watcher = createSpikeWatcher({ threshold: () => 3, onSpike, now: time.now });
-    for (let i = 0; i < 5; i++) watcher.record();
+    for (let i = 0; i < 5; i++) watcher.record(sender('a'));
     expect(onSpike).toHaveBeenCalledOnce();
-    expect(onSpike).toHaveBeenCalledWith(3);
+    expect(onSpike).toHaveBeenCalledWith(3, [{ ...sender('a'), count: 3 }]);
 
     time.advance(10 * MINUTE);
-    for (let i = 0; i < 3; i++) watcher.record();
+    for (let i = 0; i < 3; i++) watcher.record(sender('a'));
     expect(onSpike).toHaveBeenCalledTimes(2);
   });
 
   it('stays quiet with a threshold of 0', () => {
     const onSpike = vi.fn();
     const watcher = createSpikeWatcher({ threshold: () => 0, onSpike });
-    for (let i = 0; i < 100; i++) watcher.record();
+    for (let i = 0; i < 100; i++) watcher.record(sender('a'));
     expect(onSpike).not.toHaveBeenCalled();
+  });
+
+  it('names the senders that are busy now, not the ones with the longest history', () => {
+    const time = clock();
+    const onSpike = vi.fn();
+    let threshold = 0;
+    const watcher = createSpikeWatcher({ threshold: () => threshold, onSpike, now: time.now });
+    for (let i = 0; i < 500; i++) watcher.record(sender('old'));
+    time.advance(20 * MINUTE);
+    watcher.record(sender('old'));
+    threshold = 7;
+    for (let i = 0; i < 6; i++) watcher.record(sender('new'));
+    expect(onSpike).toHaveBeenCalledWith(7, [
+      { ...sender('new'), count: 6 },
+      { ...sender('old'), count: 1 },
+    ]);
   });
 });

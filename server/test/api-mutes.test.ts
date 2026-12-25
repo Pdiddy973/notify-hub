@@ -102,6 +102,14 @@ describe('mutes', () => {
     await api('DELETE', `/api/sources/${SOURCE_ID}`);
     expect(hub.count('mutes')).toBe(0);
   });
+
+  it('removes the mutes of the rules deleted with their source', async () => {
+    const rule = await api('POST', '/api/routes', { sourceId: SOURCE_ID, channelId: ALERTS });
+    await mute({ scope: 'route', target: String(rule.json().id) });
+    expect(hub.count('mutes')).toBe(1);
+    await api('DELETE', `/api/sources/${SOURCE_ID}`);
+    expect(hub.count('mutes')).toBe(0);
+  });
 });
 
 describe('resend', () => {

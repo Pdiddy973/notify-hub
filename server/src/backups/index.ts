@@ -115,8 +115,16 @@ export function createBackupManager(deps: BackupManagerDeps): BackupManager {
         async () => {
           const backup = await service.createLocked('scheduled');
           service.pruneLocked();
-          if (settings.backups().compactAfterBackup && service.worthCompacting()) {
+          if (!settings.backups().compactAfterBackup || !service.worthCompacting()) return;
+          try {
             await service.compactLocked('scheduled', backup.name);
+          } catch (err) {
+            notify({
+              event: 'compact-failed',
+              severity: 'warning',
+              title: 'Compacting the database failed',
+              body: `The scheduled backup ${backup.name} is fine. ${err instanceof Error ? err.message : String(err)}`,
+            });
           }
         },
         { waitMs: SCHEDULED_WAIT_MS },

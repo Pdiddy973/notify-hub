@@ -1,4 +1,4 @@
-import { ChannelType, Client, Events, GatewayIntentBits } from 'discord.js';
+import { ChannelType, Client, DiscordjsErrorCodes, Events, GatewayIntentBits } from 'discord.js';
 import type { FastifyBaseLogger } from 'fastify';
 import type { BotApi } from '../api/index.js';
 import { allowedMentionsFor, SendRefused, type DiscordSender } from './index.js';
@@ -22,11 +22,33 @@ export interface ConnectOptions {
   guildId: string;
   api: BotApi;
   log: FastifyBaseLogger;
+  // Wait before the second login try; it doubles after each failure, up to LOGIN_RETRY_MAX_MS.
+  loginRetryMs?: number;
+  // Replaceable for tests.
+  createClient?: () => Client;
 }
 
-// Logs in to Discord in the background and syncs channels once connected.
-export function connectDiscord({ token, guildId, api, log }: ConnectOptions): DiscordConnection {
-  const client = new Client({ intents: [GatewayIntentBits.Guilds] });
+// Long enough that a day of failed logins stays far below Discord's daily limit of 1000.
+const LOGIN_RETRY_MAX_MS = 5 * 60_000;
+// Login errors that trying again cannot fix.
+const fatalLoginErrors = new Set<unknown>([
+  DiscordjsErrorCodes.TokenInvalid,
+  DiscordjsErrorCodes.DisallowedIntents,
+]);
+
+// Logs in to Discord in the background, trying again until it works, and syncs channels once
+// connected.
+export function connectDiscord({
+  token,
+  guildId,
+  api,
+  log,
+  loginRetryMs = 5000,
+  createClient = () => new Client({ intents: [GatewayIntentBits.Guilds] }),
+}: ConnectOptions): DiscordConnection {
+  let client: Client;
+  let closed = false;
+  let retryTimer: NodeJS.Timeout | undefined;
 
   async function syncChannels() {
     const guild = await client.guilds.fetch(guildId);
@@ -38,18 +60,33 @@ export function connectDiscord({ token, guildId, api, log }: ConnectOptions): Di
     return channels.length;
   }
 
-  client.once(Events.ClientReady, (ready) => {
-    log.info({ user: ready.user.tag }, 'Discord connected');
-    syncChannels().then(
-      (count) => log.info({ guildId, channels: count }, 'Discord channels synced'),
-      (err: unknown) => log.error({ err, guildId }, 'Discord channel sync failed'),
-    );
-  });
-  client.on(Events.ShardDisconnect, () => log.warn('Discord disconnected'));
-  client.on(Events.ShardResume, () => log.info('Discord reconnected'));
-  client.on(Events.Error, (err) => log.error({ err }, 'Discord client error'));
+  // A failed login destroys its client, so each try uses a new one.
+  function connect(retryMs: number) {
+    const current = createClient();
+    client = current;
+    current.once(Events.ClientReady, (ready) => {
+      log.info({ user: ready.user.tag }, 'Discord connected');
+      syncChannels().then(
+        (count) => log.info({ guildId, channels: count }, 'Discord channels synced'),
+        (err: unknown) => log.error({ err, guildId }, 'Discord channel sync failed'),
+      );
+    });
+    current.on(Events.ShardDisconnect, () => log.warn('Discord disconnected'));
+    current.on(Events.ShardResume, () => log.info('Discord reconnected'));
+    current.on(Events.Error, (err) => log.error({ err }, 'Discord client error'));
 
-  client.login(token).catch((err: unknown) => log.error({ err }, 'Discord login failed'));
+    current.login(token).catch((err: unknown) => {
+      if (closed) return;
+      if (fatalLoginErrors.has((err as { code?: unknown } | null)?.code)) {
+        log.error({ err }, 'Discord login failed');
+        return;
+      }
+      log.error({ err, retryMs }, 'Discord login failed; trying again');
+      retryTimer = setTimeout(() => connect(Math.min(retryMs * 2, LOGIN_RETRY_MAX_MS)), retryMs);
+      retryTimer.unref();
+    });
+  }
+  connect(loginRetryMs);
 
   return {
     sender: {
@@ -69,6 +106,10 @@ export function connectDiscord({ token, guildId, api, log }: ConnectOptions): Di
     botUser: () => client.user?.username,
     guildName: () => client.guilds.cache.get(guildId)?.name,
     syncChannels,
-    destroy: () => client.destroy(),
+    async destroy() {
+      closed = true;
+      clearTimeout(retryTimer);
+      await client.destroy();
+    },
   };
 }

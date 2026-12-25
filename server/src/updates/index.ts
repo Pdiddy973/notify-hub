@@ -9,10 +9,10 @@ import {
   type UpdateProgress,
   type UpdateStatus,
 } from '@notify-hub/shared';
-import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statfsSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statfsSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { BackupManager } from '../backups/index.js';
-import type { BackupLog } from '../backups/service.js';
+import { formatBytes, type BackupLog } from '../backups/service.js';
 import type { StatusEvents } from '../core/events.js';
 import { MaintenanceBusy, type MaintenanceLock } from '../core/maintenance.js';
 import { createScheduledJob, serverTimezone } from '../core/schedule.js';
@@ -94,6 +94,8 @@ export interface UpdateManagerDeps {
   // Replaceable for tests on systems without symlinks or tar.
   switchCurrent?: typeof switchCurrent;
   extract?: typeof extractTarball;
+  // Free disk space for a folder; replaceable for tests.
+  freeBytes?: (folder: string) => number;
   running?: Pick<RunningHub, 'abi' | 'nodeMajor'>;
   // Null turns off the periodic check.
   checkIntervalMs?: number | null;
@@ -119,6 +121,10 @@ export interface UpdateManager {
   close(): void;
 }
 
+const freeBytesOn = (folder: string) => {
+  const stats = statfsSync(folder);
+  return stats.bavail * stats.bsize;
+};
 const finished = () => new Date().toISOString();
 const describeError = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
@@ -132,6 +138,7 @@ export function createUpdateManager(deps: UpdateManagerDeps): UpdateManager {
   };
   const doSwitch = deps.switchCurrent ?? switchCurrent;
   const extract = deps.extract ?? extractTarball;
+  const freeBytes = deps.freeBytes ?? freeBytesOn;
   const confirmMs = deps.confirmMs ?? 60_000;
   const confirmEveryMs = deps.confirmEveryMs ?? 5000;
   let progress: UpdateProgress | undefined;
@@ -163,7 +170,8 @@ export function createUpdateManager(deps: UpdateManagerDeps): UpdateManager {
 
   const setProgress = (next: UpdateProgress | undefined) => {
     progress = next;
-    if (next) status.emit('updates.progress', next);
+    // Null tells open pages that the update stopped.
+    status.emit('updates.progress', next ?? null);
   };
 
   // Stored releases evaluated against the current settings and running version.
@@ -280,6 +288,15 @@ export function createUpdateManager(deps: UpdateManagerDeps): UpdateManager {
     return current;
   };
 
+  const requireSpace = (folder: string, needed: number) => {
+    const free = freeBytes(folder);
+    if (free >= needed) return;
+    throw new UpdateProblem(
+      507,
+      `Not enough free disk space for the update and a possible rollback: ${formatBytes(needed)} needed, ${formatBytes(free)} free`,
+    );
+  };
+
   // The pipeline; the caller holds the maintenance lock.
   const applyLocked = async (
     request: ApplyUpdateRequest,
@@ -300,11 +317,14 @@ export function createUpdateManager(deps: UpdateManagerDeps): UpdateManager {
     }
     const appDir = layout.appDir!;
     const tarballSize = release.assets.tarball?.size ?? 0;
-    const needed = tarballSize * 3 + (request.backup ? backups!.service.database().size : 0);
-    const stats = statfsSync(appDir);
-    if (stats.bavail * stats.bsize < needed) {
-      throw new UpdateProblem(507, 'Not enough free disk space for the update');
-    }
+    // The database needs room for the backup, for changes the release makes to it, and for the
+    // copy a rollback puts in its place.
+    const forRelease = tarballSize * 3;
+    const forDatabase = request.backup ? backups!.service.database().size * 3 : 0;
+    const dataDir = backups!.service.dir;
+    const oneDisk = statSync(appDir).dev === statSync(dataDir).dev;
+    requireSpace(appDir, oneDisk ? forRelease + forDatabase : forRelease);
+    if (!oneDisk) requireSpace(dataDir, forDatabase);
 
     const releasesDir = join(appDir, 'releases');
     const download = join(releasesDir, `.download-${release.tag}`);
@@ -430,6 +450,20 @@ export function createUpdateManager(deps: UpdateManagerDeps): UpdateManager {
       result: text,
     });
 
+  // Whether the last update to a version ended in a rollback, by the launcher or by the admin.
+  const wasRolledBack = (candidate: string): boolean => {
+    const last = db
+      .listHistory({ limit: 1000 })
+      .find(
+        (entry) =>
+          (entry.action === 'update' &&
+            entry.toVersion === candidate &&
+            ['ok', 'rolled-back'].includes(entry.status)) ||
+          (entry.action === 'rollback' && entry.fromVersion === candidate && entry.status === 'ok'),
+      );
+    return last !== undefined && (last.action === 'rollback' || last.status === 'rolled-back');
+  };
+
   const runScheduled = async (): Promise<ScheduledRunOutcome> => {
     const outcome = (text: string): ScheduledRunOutcome => {
       const result = { at: new Date().toISOString(), outcome: text };
@@ -440,11 +474,16 @@ export function createUpdateManager(deps: UpdateManagerDeps): UpdateManager {
     if (restarting) return outcome('skipped: the hub is restarting');
     await check();
     const current = settings.updates();
-    const candidates = evaluated()
+    const eligible = evaluated()
       .map((entry) => entry.info)
       .filter((info) => info.eligible);
+    // A version that was rolled back is installed again only by hand.
+    const candidates = eligible.filter((info) => !wasRolledBack(info.version));
     const pick = candidates.find((info) => current.allowMajor || !info.major);
     if (!pick) {
+      if (eligible.length && !candidates.length) {
+        return outcome(`skipped ${eligible[0]!.version}: it was rolled back before`);
+      }
       return outcome(candidates.length ? 'skipped: only a new major version is available' : 'up to date');
     }
     if (pick.databaseChanges && !current.backupBeforeAuto) {

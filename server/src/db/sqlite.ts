@@ -5,6 +5,7 @@ import {
   count,
   desc,
   eq,
+  getTableColumns,
   gt,
   gte,
   inArray,
@@ -37,6 +38,7 @@ import type {
   DiscardFilter,
   DiscardReason,
   DiscardRow,
+  MessageRow,
   MessageStatus,
   Mute,
   Source,
@@ -88,6 +90,12 @@ function useIncrementalVacuum(sqlite: BetterSqlite3.Database) {
 // Key of the sealed value in the config column; adapter option names never start with $.
 const SEALED_CONFIG = '$sealed';
 
+function omitKey<T extends object, K extends keyof T>(value: T, key: K): Omit<T, K> {
+  const rest = { ...value };
+  delete rest[key];
+  return rest;
+}
+
 const isoNow = () => new Date().toISOString();
 
 // Most address blocks kept across restarts; the blocker tracks the same number in memory.
@@ -125,6 +133,12 @@ export function createSqliteDatabase({ orm }: SqliteHandle, secrets: SecretBox):
     return data && Object.keys(data).length ? { style: data } : {};
   };
   const toMessage = (row: typeof schema.messages.$inferSelect): StoredMessage =>
+    compact({ ...row, status: row.status as MessageStatus });
+  const messageRowColumns: Omit<typeof schema.messages._.columns, 'rawPayload'> = omitKey(
+    getTableColumns(schema.messages),
+    'rawPayload',
+  );
+  const toMessageRow = (row: Omit<typeof schema.messages.$inferSelect, 'rawPayload'>): MessageRow =>
     compact({ ...row, status: row.status as MessageStatus });
   const toDelivery = (row: typeof schema.deliveries.$inferSelect): Delivery =>
     compact({ ...row, status: row.status as DeliveryStatus });
@@ -536,13 +550,24 @@ export function createSqliteDatabase({ orm }: SqliteHandle, secrets: SecretBox):
       }
       if (before) conditions.push(lt(messages.id, before));
       return orm
-        .select()
+        .select(messageRowColumns)
         .from(messages)
         .where(and(...conditions))
         .orderBy(desc(messages.id))
         .limit(limit)
         .all()
-        .map(toMessage);
+        .map(toMessageRow);
+    },
+
+    getMessageRows(ids) {
+      if (ids.length === 0) return [];
+      return orm
+        .select(messageRowColumns)
+        .from(schema.messages)
+        .where(inArray(schema.messages.id, ids))
+        .orderBy(asc(schema.messages.id))
+        .all()
+        .map(toMessageRow);
     },
 
     listDeliveriesFor(messageIds) {

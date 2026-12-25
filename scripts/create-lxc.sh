@@ -78,7 +78,7 @@ pct start "$ctid"
 log "Waiting for the network"
 ip=""
 for _ in $(seq 1 60); do
-  ip="$(pct exec "$ctid" -- hostname -I 2>/dev/null | awk '{print $1}')"
+  ip="$(pct exec "$ctid" -- hostname -I 2>/dev/null | awk '{print $1}')" || true
   if [[ -n "$ip" ]]; then break; fi
   sleep 1
 done
