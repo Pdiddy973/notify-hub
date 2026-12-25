@@ -280,7 +280,7 @@ Senders only ever touch the ingest endpoint on port 8080, and everything except 
 | --- | --- |
 | Setup and session | `POST /api/setup`, `POST /api/login`, `POST /api/logout` |
 | Discord | `GET/PUT /api/discord` (token, guild), `POST /api/discord/sync-channels` |
-| Sources | `GET/POST /api/sources`, `PATCH/DELETE /api/sources/:id`, `POST /api/sources/:id/rotate-token`, `POST /api/sources/:id/test`, `GET/PUT /api/sources/:id/style` |
+| Sources | `GET/POST /api/sources`, `PATCH/DELETE /api/sources/:id`, `POST /api/sources/:id/rotate-token`, `POST /api/sources/:id/test`, `POST /api/sources/:id/test-connection` (tries the address and key of an app), `GET/PUT /api/sources/:id/style` |
 | Routes | `GET/POST /api/routes`, `PATCH/DELETE /api/routes/:id`, `POST /api/routes/preview`, `PUT /api/sources/:id/routes` (all rules of one source) |
 | Messages | `GET /api/messages` (filters, paging), `GET /api/messages/:id`, `POST /api/messages/:id/resend` |
 | Live feed | `GET /api/stream` (server-sent events) |

@@ -3,6 +3,7 @@ import {
   type AdapterInfo,
   type AdapterList,
   type AdapterStatus,
+  type ConnectionTest,
   type FailedAdapterFile,
 } from '@notify-hub/shared';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync, watch, type FSWatcher } from 'node:fs';
@@ -43,6 +44,8 @@ export interface AdapterRegistry {
   // Runs the adapter in the worker; errors carry the file position when there is one.
   normalize(id: string, input: NormalizeInput): Promise<unknown[]>;
   runSamples(id: string): Promise<SampleResult[]>;
+  // Asks the app a key option belongs to whether it takes the key.
+  testConnection(id: string, option: string, config: Record<string, unknown>): Promise<ConnectionTest>;
   // Saves the approvals and applies them; only permissions the adapter asks for count.
   setApprovals(id: string, approved: string[]): Promise<void>;
   // Loads changed, new, and removed files from the adapters folder.
@@ -421,6 +424,13 @@ export function createAdapterLoader({
         ...(outcome.output ? { output: outcome.output } : {}),
         ...(outcome.error ? { error: describe(outcome.error, state.path, state.lookup) } : {}),
       }));
+    },
+
+    async testConnection(id, option, config) {
+      const slot = requireState(id).path;
+      const result = await host.request({ type: 'test', slot, option, config });
+      if (result.type !== 'tested') throw new Error('The adapter worker gave an unexpected answer');
+      return result.result;
     },
 
     async setApprovals(id, approved) {

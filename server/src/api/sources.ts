@@ -3,7 +3,9 @@ import {
   renderEmbed,
   sourceParamsSchema,
   sourcePreviewSchema,
+  testConnectionSchema,
   updateSourceSchema,
+  type ConnectionTest,
   type OptionValue,
   type SourceDetail,
   type SourceOption,
@@ -14,7 +16,7 @@ import {
 } from '@notify-hub/shared';
 import type { FastifyInstance } from 'fastify';
 import type { AdapterRegistry } from '../adapters/index.js';
-import { optionProblem, type ConfigField } from '../adapters/definition.js';
+import { configWithDefaults, optionProblem, type ConfigField } from '../adapters/definition.js';
 import { describeError, readStored } from '../core/index.js';
 import { TEST_USER_AGENT } from '../core/states.js';
 import { isOpenOption, outdatedSecrets } from '../core/transfer.js';
@@ -97,6 +99,7 @@ export function registerSourceRoutes(
         label: field.label,
         ...(field.help ? { help: field.help } : {}),
         ...(field.secret ? { secret: true } : {}),
+        ...(field.test && field.sentTo ? { test: { name: field.test.name, urlOption: field.sentTo } } : {}),
         ...(shown ? { value: value as OptionValue } : {}),
         ...(isSaved && !shown ? { hidden: true } : {}),
       };
@@ -241,6 +244,27 @@ export function registerSourceRoutes(
       }
     }
     return previews;
+  });
+
+  // Tries the address and key of an app. A saved key is not sent to another host than the saved
+  // address, and nothing is saved.
+  api.post('/sources/:id/test-connection', async (request): Promise<ConnectionTest> => {
+    const id = sourceId(request.params);
+    const { option, options: changes } = parseWith(testConnectionSchema, request.body);
+    await adaptersReady(adapters);
+    const source = db.getSource(id);
+    if (!source) throw new ApiProblem(404, 'Source not found');
+    requireAdapter(source.type);
+    const declared = adapters.get(source.type)!.config;
+    if (!Object.hasOwn(declared, option) || !declared[option]!.test) {
+      throw fieldProblem('option', 'The option has no test');
+    }
+    const config = configWithDefaults(declared, mergeOptions(source.config, changes, declared));
+    try {
+      return await adapters.testConnection(source.type, option, config);
+    } catch {
+      throw new ApiProblem(503, 'The test could not run; try again in a moment');
+    }
   });
 
   api.delete('/sources/:id', async (request, reply) => {

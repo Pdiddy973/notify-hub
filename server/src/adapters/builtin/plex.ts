@@ -155,6 +155,7 @@ export default {
       label: 'Radarr API key',
       secret: true,
       sentTo: 'radarrUrl',
+      test: { name: 'Radarr', path: '/api/v3/system/status', header: 'X-Api-Key' },
       help: 'Settings, General. Enter it again after changing the URL.',
     },
     sonarrUrl: {
@@ -167,6 +168,7 @@ export default {
       label: 'Sonarr API key',
       secret: true,
       sentTo: 'sonarrUrl',
+      test: { name: 'Sonarr', path: '/api/v3/system/status', header: 'X-Api-Key' },
       help: 'Settings, General. Enter it again after changing the URL.',
     },
   },

@@ -411,8 +411,11 @@ describe('sources API', () => {
       ['POST', '/api/sources/none/rotate-token'],
       ['POST', '/api/sources/none/url'],
       ['POST', '/api/sources/none/test'],
+      ['POST', '/api/sources/none/test-connection'],
     ] as const) {
-      expect((await api(method, url, method === 'PATCH' ? { name: 'x' } : undefined)).statusCode).toBe(404);
+      expect((await api(method, url, method === 'PATCH' ? { name: 'x' } : { option: 'x' })).statusCode).toBe(
+        404,
+      );
     }
   });
 });
