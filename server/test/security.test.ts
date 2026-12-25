@@ -113,6 +113,14 @@ describe('redactor', () => {
     );
   });
 
+  it('masks JSON whatever the content type says', () => {
+    const raw = JSON.stringify({ title: 'hi', password: 'hunter2' });
+    for (const type of ['', 'text/plain', 'application/octet-stream', 'application/x-www-form-urlencoded']) {
+      expect(JSON.parse(redact.body(raw, type)), type).toEqual({ title: 'hi', password: REDACTED });
+    }
+    expect(redact.body(`\n [${raw}]`, 'text/plain')).not.toContain('hunter2');
+  });
+
   it('leaves malformed JSON and plain text unchanged', () => {
     expect(redact.body('{not json', 'application/json')).toBe('{not json');
     expect(redact.body('token=abc', 'text/plain')).toBe('token=abc');

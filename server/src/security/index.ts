@@ -173,6 +173,17 @@ export function createRedactor(terms: string[] = defaultRedactTerms): Redactor {
         if (same) return raw;
         return new URLSearchParams(masked).toString();
       }
+      // Adapters read JSON whatever its label, so its fields are masked by name here too. A body
+      // without secrets keeps its formatting.
+      if (/^\s*[{[]/.test(raw)) {
+        try {
+          const parsed: unknown = JSON.parse(raw);
+          const masked = JSON.stringify(redactValue(parsed));
+          return masked === JSON.stringify(parsed) ? raw : masked;
+        } catch {
+          return redactText(raw);
+        }
+      }
       return redactText(raw);
     },
   };

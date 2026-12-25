@@ -82,8 +82,8 @@ describe('secrets in URLs, by spelling', () => {
     ],
     [
       'JSON-escaped text',
-      '{"u":"http:\\/\\/u:p@h\\/?a=1\\u0026token=b"}',
-      '{"u":"http:\\/\\/[redacted]@h\\/?a=1\\u0026token=[redacted]"}',
+      'Body: {"u":"http:\\/\\/u:p@h\\/?a=1\\u0026token=b"}',
+      'Body: {"u":"http:\\/\\/[redacted]@h\\/?a=1\\u0026token=[redacted]"}',
     ],
     ['a sentence around it', 'See (http://h/?token=abc). Bye', 'See (http://h/?token=[redacted]). Bye'],
     [
