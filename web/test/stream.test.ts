@@ -1,10 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createLiveStream, type EventSourceLike, type StreamState } from '../src/lib/stream';
 
 class FakeSource implements EventSourceLike {
   onopen: ((event: Event) => void) | null = null;
   onerror: ((event: Event) => void) | null = null;
   closed = false;
+  readyState = 1;
   readonly listeners = new Map<string, ((event: MessageEvent<string>) => void)[]>();
   addEventListener(event: string, listener: (event: MessageEvent<string>) => void) {
     this.listeners.set(event, [...(this.listeners.get(event) ?? []), listener]);
@@ -77,6 +78,63 @@ describe('createLiveStream', () => {
     sources[1]!.emit('message', 'c');
     expect(rows).toEqual(['c']);
     expect(states).toEqual(['live', 'paused', 'connecting', 'live']);
+  });
+
+  it('reports missed events after the browser reconnected by itself', () => {
+    const { stream, sources } = setup();
+    let resumed = 0;
+    stream.onResume(() => resumed++);
+    stream.subscribe('message', () => {});
+    const source = sources[0]!;
+    source.onopen?.(new Event('open'));
+    source.readyState = 0;
+    source.onerror?.(new Event('error'));
+    expect(stream.state()).toBe('reconnecting');
+    source.onopen?.(new Event('open'));
+    expect(stream.state()).toBe('live');
+    expect(sources).toHaveLength(1);
+    expect(resumed).toBe(1);
+  });
+
+  it('opens a new connection when the browser gave up, waiting longer each time', () => {
+    vi.useFakeTimers();
+    try {
+      const { stream, sources, setHidden } = setup();
+      let resumed = 0;
+      stream.onResume(() => resumed++);
+      const stop = stream.subscribe('message', () => {});
+      const fail = () => {
+        const source = sources.at(-1)!;
+        source.readyState = 2;
+        source.onerror?.(new Event('error'));
+      };
+      fail();
+      vi.advanceTimersByTime(3000);
+      expect(sources).toHaveLength(2);
+      expect(stream.state()).toBe('reconnecting');
+      fail();
+      vi.advanceTimersByTime(5999);
+      expect(sources).toHaveLength(2);
+      vi.advanceTimersByTime(1);
+      expect(sources).toHaveLength(3);
+      sources[2]!.onopen?.(new Event('open'));
+      expect(stream.state()).toBe('live');
+      expect(resumed).toBe(1);
+
+      // Nothing is retried for a hidden tab or without listeners.
+      fail();
+      setHidden(true);
+      vi.advanceTimersByTime(60_000);
+      expect(sources).toHaveLength(3);
+      setHidden(false);
+      expect(sources).toHaveLength(4);
+      fail();
+      stop();
+      vi.advanceTimersByTime(60_000);
+      expect(sources).toHaveLength(4);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('does not open for a hidden tab or when nothing listens', () => {
