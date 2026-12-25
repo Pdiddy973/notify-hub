@@ -1,9 +1,14 @@
 import type { FastifyBaseLogger, FastifyInstance, FastifyRequest } from 'fastify';
 import { Worker } from 'node:worker_threads';
 
-// Hides the token segment of webhook URLs in logs.
+// Everything after the source id of a webhook path, also behind a prefix or repeated slashes.
+const HOOK_PATH = /((?:^|\/)hook\/+[^/?#]+\/+)[^?#]+/i;
+// A run as long as a generated token, wherever it stands in the URL.
+const TOKEN_SHAPED = /[A-Za-z0-9_-]{43,}/g;
+
+// Hides webhook tokens in logged URLs, also when the URL is misspelled.
 export function maskHookToken(url: string): string {
-  return url.replace(/^(\/hook\/[^/?]+\/)[^/?]+/, '$1[redacted]');
+  return url.replace(HOOK_PATH, '$1[redacted]').replace(TOKEN_SHAPED, '[redacted]');
 }
 
 export interface StallWatchOptions {

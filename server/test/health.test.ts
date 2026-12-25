@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { generateToken } from '../src/security/index.js';
 import { buildServer, maskHookToken } from '../src/server.js';
 
 describe('health', () => {
@@ -33,5 +34,22 @@ describe('maskHookToken', () => {
     expect(maskHookToken('/hook/sonarr/abc123?x=1')).toBe('/hook/sonarr/[redacted]?x=1');
     expect(maskHookToken('/hook/sonarr')).toBe('/hook/sonarr');
     expect(maskHookToken('/health')).toBe('/health');
+  });
+
+  it('hides the token when the path has a mistake in it', () => {
+    const token = generateToken();
+    for (const url of [
+      `//hook/sonarr/${token}`,
+      `/hook//sonarr//${token}`,
+      `/hub/hook/sonarr/${token}`,
+      `/Hook/sonarr/${token}/`,
+      `/hooks/sonarr/${token}`,
+      `/hook/${token}`,
+      `/hook/sonarr%2F${token}`,
+      `/hook/sonarr?token=${token}`,
+    ]) {
+      expect(maskHookToken(url), url).not.toContain(token);
+    }
+    expect(maskHookToken('//hook/sonarr/short')).toBe('//hook/sonarr/[redacted]');
   });
 });
