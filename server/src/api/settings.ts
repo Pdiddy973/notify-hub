@@ -89,6 +89,14 @@ export function registerSettingsRoutes(api: FastifyInstance, deps: SettingsRoute
     const stats = db.messageStats(since);
     const counts = new Map(stats.bySource.map((row) => [row.sourceId, row.count]));
     const last = db.lastMessageTimes();
+    const silent = new Map<string, { since: string; keys: string[] }>();
+    for (const { sourceId, key, lateSince } of db.listHeartbeats()) {
+      if (!lateSince) continue;
+      const entry = silent.get(sourceId) ?? { since: lateSince, keys: [] };
+      if (lateSince < entry.since) entry.since = lateSince;
+      if (key) entry.keys.push(key);
+      silent.set(sourceId, entry);
+    }
     return {
       since,
       messages: stats.total,
@@ -104,6 +112,7 @@ export function registerSettingsRoutes(api: FastifyInstance, deps: SettingsRoute
           name: source.name,
           enabled: source.enabled,
           messages: counts.get(source.id) ?? 0,
+          ...(silent.has(source.id) ? { silent: silent.get(source.id)! } : {}),
           ...(last.has(source.id) ? { lastReceivedAt: last.get(source.id)! } : {}),
         })),
     };

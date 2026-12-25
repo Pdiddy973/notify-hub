@@ -45,6 +45,8 @@ export const sources = sqliteTable('sources', {
   onlyChanges: integer('only_changes', { mode: 'boolean' }),
   // Repeats a warning or error that lasts this long; null never repeats.
   remindMinutes: integer('remind_minutes'),
+  // Alerts when nothing arrives for this long; null or 0 is off.
+  heartbeatMinutes: integer('heartbeat_minutes'),
   // Less severe messages are logged but not posted; null posts everything.
   minSeverity: text('min_severity').$type<MinSeverity>(),
   createdAt: text('created_at').notNull().default(now),
@@ -62,6 +64,21 @@ export const states = sqliteTable(
     // When the severity last changed.
     since: text('since').notNull(),
     updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.sourceId, table.key] })],
+);
+
+// When a source with a heartbeat last sent something, as a whole (an empty key) and per message key.
+export const heartbeats = sqliteTable(
+  'heartbeats',
+  {
+    sourceId: text('source_id')
+      .notNull()
+      .references(() => sources.id, { onDelete: 'cascade' }),
+    key: text('key').notNull(),
+    lastSeen: text('last_seen').notNull(),
+    // Set while it is reported as silent.
+    lateSince: text('late_since'),
   },
   (table) => [primaryKey({ columns: [table.sourceId, table.key] })],
 );

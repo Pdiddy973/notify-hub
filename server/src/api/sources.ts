@@ -118,6 +118,7 @@ export function registerSourceRoutes(
       ...(adapter?.snippets ? { snippets: adapter.snippets } : {}),
       ...(problem ? { adapterProblem: problem } : {}),
       minSeverity: row.minSeverity ?? 'debug',
+      heartbeatMinutes: row.heartbeatMinutes ?? 0,
       options: options(id, adapter?.config ?? {}),
       ...(adapter?.onlyChanges === undefined
         ? {}

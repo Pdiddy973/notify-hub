@@ -154,6 +154,19 @@ export function DashboardPage() {
                         {source.name}
                       </Link>{' '}
                       {!source.enabled && <Badge>off</Badge>}
+                      {source.silent && (
+                        <span
+                          title={`Since ${formatTime(source.silent.since)}${
+                            source.silent.keys.length
+                              ? `: ${source.silent.keys.map((key) => key.replaceAll('|', ' · ')).join(', ')}`
+                              : ''
+                          }`}
+                        >
+                          <Badge tone="bad">
+                            {source.silent.keys.length ? `${source.silent.keys.length} silent` : 'silent'}
+                          </Badge>
+                        </span>
+                      )}
                     </td>
                     <td className="px-3 py-2 text-right tabular-nums">
                       <Link to={`/log?source=${encodeURIComponent(source.id)}`} className="hover:underline">

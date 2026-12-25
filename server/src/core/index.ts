@@ -73,9 +73,11 @@ export interface PipelineDeps {
   adapters: AdapterRegistry;
   queue: Queue;
   settings: SettingsStore;
+  // Called for each processed webhook other than a test, with the keys whose status is tracked.
+  onSeen?(source: Source, keys: string[], receivedAt: string): void;
 }
 
-export function createPipeline({ db, adapters, queue, settings }: PipelineDeps): Pipeline {
+export function createPipeline({ db, adapters, queue, settings, onSeen }: PipelineDeps): Pipeline {
   return {
     async process(messageId) {
       await adapters.ready;
@@ -102,6 +104,11 @@ export function createPipeline({ db, adapters, queue, settings }: PipelineDeps):
         const text = describeError(error);
         db.updateMessage(messageId, { error: text });
         messages = [fallbackMessage(source, stored, text)];
+      }
+
+      if (!isTest) {
+        const keys = onlyChanges ? messages.flatMap(({ key }) => (key ? [key] : [])) : [];
+        onSeen?.(source, keys, stored.receivedAt);
       }
 
       if (messages.length === 0) {

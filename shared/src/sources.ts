@@ -27,6 +27,13 @@ export const remindMinutesSchema = z
   .min(0)
   .max(7 * 24 * 60);
 
+// Up to 31 days; 0 is off.
+export const heartbeatMinutesSchema = z
+  .number()
+  .int()
+  .min(0)
+  .max(31 * 24 * 60);
+
 // The least severe message a source posts. info also covers success, and debug posts everything.
 export const minSeveritySchema = z.enum(['debug', 'info', 'warning', 'error']);
 export type MinSeverity = z.infer<typeof minSeveritySchema>;
@@ -55,6 +62,7 @@ export const updateSourceSchema = z.object({
   enabled: z.boolean().optional(),
   onlyChanges: z.boolean().optional(),
   remindMinutes: remindMinutesSchema.optional(),
+  heartbeatMinutes: heartbeatMinutesSchema.optional(),
   minSeverity: minSeveritySchema.optional(),
   options: optionChangesSchema.optional(),
 });
@@ -121,6 +129,8 @@ export interface SourceDetail extends SourceSummary {
   // not track a status.
   onlyChanges?: boolean;
   minSeverity: MinSeverity;
+  // Alerts when nothing arrives for this long; 0 is off.
+  heartbeatMinutes: number;
   options: SourceOption[];
   // Repeats a lasting warning or error; 0 never repeats.
   remindMinutes?: number;

@@ -646,6 +646,16 @@ const reminders = [
   [24 * 60, 'Every day'],
 ] as const;
 
+const heartbeats = [
+  [0, 'Off'],
+  [15, '15 minutes'],
+  [60, '1 hour'],
+  [6 * 60, '6 hours'],
+  [24 * 60, '1 day'],
+  [2 * 24 * 60, '2 days'],
+  [7 * 24 * 60, '1 week'],
+] as const;
+
 function SourcePanel({ id, onClose, onDeleted }: { id: string; onClose: () => void; onDeleted: () => void }) {
   const source = useSource(id);
   const invalidate = useInvalidateSources();
@@ -828,6 +838,30 @@ function SourcePanel({ id, onClose, onDeleted }: { id: string; onClose: () => vo
           )}
         </div>
       )}
+
+      <div className="space-y-2">
+        <div className="text-xs font-semibold tracking-wide text-muted uppercase">Heartbeat</div>
+        <SelectField
+          label="Alert when nothing arrives for"
+          value={data.heartbeatMinutes}
+          disabled={update.isPending}
+          onChange={(e) => update.mutate({ heartbeatMinutes: Number(e.target.value) })}
+        >
+          {!heartbeats.some(([minutes]) => minutes === data.heartbeatMinutes) && (
+            <option value={data.heartbeatMinutes}>{data.heartbeatMinutes} minutes</option>
+          )}
+          {heartbeats.map(([minutes, label]) => (
+            <option key={minutes} value={minutes}>
+              {label}
+            </option>
+          ))}
+        </SelectField>
+        <p className="text-xs text-muted">
+          For services that send on a schedule; pick a time longer than the schedule. The alert goes to the
+          alert channel.
+          {data.onlyChanges && ' Each check is watched on its own, so one silent machine is noticed.'}
+        </p>
+      </div>
 
       <WebhookUrl key={data.previousTokenValidUntil ?? 'current'} source={data} />
 

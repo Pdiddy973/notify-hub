@@ -74,6 +74,8 @@ export interface DashboardSource {
   enabled: boolean;
   messages: number;
   lastReceivedAt?: string;
+  // Set while the source, or some of what it reports on, is silent; no keys means all of it.
+  silent?: { since: string; keys: string[] };
 }
 
 export interface DashboardInfo {

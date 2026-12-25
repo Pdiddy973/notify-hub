@@ -30,7 +30,7 @@ Version 1 covers receiving, normalizing, routing, logging, and managing everythi
 | Routing | Source to channel, filters by event type and severity | Time-based rules, quiet hours |
 | Web UI | Log, live feed, sources, routing, formatting, settings | None planned |
 | Bot | Posting only | Slash commands such as /mute and /status |
-| Alerts | Error log and failed-delivery resend | Heartbeats, deduplication, grouping |
+| Alerts | Error log, failed-delivery resend, self-checks, and an alert when a source goes silent | Deduplication, grouping |
 | Ops | Release tarball, install script, health endpoint, backup export, GitHub update checks with one-click or automatic apply | Metrics endpoint, signed releases |
 
 **Out of scope:** library statistics, any inbound Discord-to-service control, destinations other than Discord, acknowledging and escalating alerts, several users, several Discord servers, sharing adapters from the UI, access from outside the LAN, Proxmox snapshots before updates, and an endpoint for Discord-format payloads.
@@ -80,7 +80,7 @@ SQLite tables hold all configuration and history, so the UI is the only place se
 
 **Other tables:** `adapters` (id, file path, version, load status, last error, approved permissions), `updates` (the history of updates, rollbacks, restores, and compactions, see section 18.1), `mutes`, `states` and `posted_states` (section 7), `sessions`, `address_blocks`, `discard_counts`, and `discarded` (first seen, last seen, repeat count, client address, source tried, reason, user agent, method, content type, content length, token hint).
 
-`health_events` (check name, status, started at, resolved at, detail) holds failures of the self-checks. `samples`, for saving a received payload as a sample, is not used yet.
+`health_events` (check name, status, started at, resolved at, detail) holds failures of the self-checks. `heartbeats` holds when a source, and each check it reports on, last sent something. `samples`, for saving a received payload as a sample, is not used yet.
 
 **Statuses for messages:** received, normalized, queued, delivered, failed, unrouted, dropped, muted, unchanged.
 
@@ -244,6 +244,8 @@ For any service without a built-in adapter, a small script runs checks and POSTs
 Status maps to severity: ok is success (green), warn is warning (amber), fail is error (red). The title reads `host · check`.
 
 **State tracking:** an adapter that declares `onlyChanges` returns a `key` naming what a message is about (the health-check adapter uses host plus check). With Only post when the status changes on, the default for health checks, the hub posts the first result and then only changes of severity, with the time spent in the previous state. Each channel is compared with the state it last showed, so a failure held back by a mute, or refused by Discord, is posted with the next report. A channel whose rules leave out a change forgets its state, so the next failure is news again. A repeat-reminder interval can be set per source. States live in the `states` and `posted_states` tables.
+
+**Heartbeats:** a source can have a heartbeat time. When nothing arrives for that long, the alert channel gets one error, and one message when the source is back. A source that posts only status changes is also watched per `key`, so one silent machine among several is noticed; a key that stays silent for a week is forgotten. The time the hub itself was down does not count, and neither do test messages. The code is in `server/src/core/heartbeats.ts`.
 
 **Example script:** `scripts/notify-check.sh` checks disks, HTTP endpoints, and systemd units, and calls `report` for each result.
 
