@@ -52,6 +52,7 @@ shared/              Zod schemas and types used by both
 - Full-page UI layouts use the entire viewport width with a modest buffer around the content.
 - The README is the single documentation file: each topic has a short overview and collapsed sections for the details. The work log in `what-was-done/` is the one exception.
 - Before committing anything that touches auth, secrets, ingest, logging, or the admin API, review it against the Security section below.
+- Keep `PLAN.md` and `TODO.md` current in the same branch as the work: tick a finished task in `PLAN.md`, and shorten a phase to one line once all its tasks and its done-when are met. Remove a finished item from `TODO.md`, or cut a partly finished one down to what is left, without renumbering the others. Add new open tasks where they belong.
 - When a piece of work is done, write `what-was-done/YYYY-MM-DD.md` for that day, or add to it if it already exists: what was done, problems solved, decisions made, what is still open, and the commits.
 
 ## Privacy

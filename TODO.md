@@ -7,7 +7,7 @@ Features to add after the core hub works and has replaced Notifiarr. Each one ha
 1. Pick an item and create a branch named `feature/<name>`.
 2. Start a new Claude Code session in the repo.
 3. Paste the item's prompt. It already tells Claude to follow the ground rules below.
-4. Review the diff, run the tests, merge, and tick the box.
+4. Review the diff, run the tests, and merge. The branch also removes the finished item from this file and from the priority table.
 
 Dependencies are noted per item; do those first.
 
