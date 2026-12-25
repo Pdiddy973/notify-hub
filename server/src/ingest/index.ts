@@ -1,7 +1,7 @@
 import type { SettingsStore } from '../core/settings.js';
 import type { Database, DiscardReason, Source } from '../db/index.js';
 import { REDACTED, tokenHint, tokensMatch, type Redactor } from '../security/index.js';
-import { createAddressMatcher, type AddressBlocker } from './guard.js';
+import { createAddressMatcher, type AddressBlocker, type DiscardSender } from './guard.js';
 
 export { registerIngestRoutes, sendNotFound } from './routes.js';
 export {
@@ -12,6 +12,7 @@ export {
   plainAddress,
   rangeProblem,
   type AddressBlocker,
+  type DiscardSender,
 } from './guard.js';
 
 // What is known about a webhook request before its body is read.
@@ -50,7 +51,7 @@ export interface IngestDeps {
   // Receives the id of each stored message; the caller decides when processing runs.
   onStored(messageId: number): void;
   // Called after each discarded request.
-  onDiscard?(): void;
+  onDiscard?(sender: DiscardSender): void;
   now?: () => Date;
 }
 
@@ -91,11 +92,14 @@ export function createIngest({
       if (!reason && source) return source;
 
       const policy = settings.discarded();
+      const sender = {
+        sourceTried: clip(meta.sourceId, MAX_SOURCE_TRIED)!,
+        reason: reason ?? 'unknown source',
+        clientAddress: meta.clientAddress,
+      };
       db.recordDiscard(
         {
-          sourceTried: clip(meta.sourceId, MAX_SOURCE_TRIED)!,
-          reason: reason ?? 'unknown source',
-          clientAddress: meta.clientAddress,
+          ...sender,
           userAgent: clip(meta.userAgent, MAX_USER_AGENT),
           method: meta.method,
           contentType: clip(meta.contentType, MAX_CONTENT_TYPE),
@@ -109,7 +113,7 @@ export function createIngest({
         minutes: policy.blockMinutes,
         isExempt,
       });
-      onDiscard?.();
+      onDiscard?.(sender);
       return null;
     },
 

@@ -1,5 +1,6 @@
 import { HUB_SOURCE_ID, renderEmbed, type AdapterMessage, type StandardMessage } from '@notify-hub/shared';
 import type { Database } from '../db/index.js';
+import type { DiscardSender } from '../ingest/index.js';
 import type { Queue } from '../queue/index.js';
 import type { Redactor } from '../security/index.js';
 import type { SettingsStore } from './settings.js';
@@ -53,19 +54,15 @@ export function asCode(text: string): string {
   return `\`${flat || ' '}\``;
 }
 
-// Lists the five senders with the most discards in the window.
-export function spikeAlert(db: Database, count: number, since: string): AdapterMessage {
-  const top = db
-    .listDiscarded({ since, limit: 200 })
-    .sort((a, b) => b.repeatCount - a.repeatCount)
-    .slice(0, 5);
+// Lists the busiest senders with their discards in the window.
+export function spikeAlert(count: number, top: (DiscardSender & { count: number })[]): AdapterMessage {
   return {
     event: 'discard-spike',
     severity: 'warning',
     title: 'Rejected webhook requests are spiking',
     body: `${count} webhook requests were discarded in the last 10 minutes. Check the Discarded page in the hub.`,
     fields: top.map((row) => ({
-      name: `${row.reason} ×${row.repeatCount}`,
+      name: `${row.reason} ×${row.count}`,
       value: `${asCode(row.clientAddress)} → ${asCode(row.sourceTried)}`,
     })),
   };

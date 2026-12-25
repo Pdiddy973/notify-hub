@@ -26,7 +26,6 @@ import {
   createAddressMatcher,
   createIngest,
   createSpikeWatcher,
-  GUARD_WINDOW_MS,
 } from './ingest/index.js';
 import { createQueue, createWorker, type Worker } from './queue/index.js';
 import { createRedactor, createSecretBox } from './security/index.js';
@@ -157,10 +156,9 @@ export function createHub(deps: HubDeps): Hub {
   blocker.restore(db.listAddressBlocks(new Date().toISOString()));
   const spikes = createSpikeWatcher({
     threshold: () => settings.discarded().spikeThreshold,
-    onSpike(count) {
+    onSpike(count, top) {
       app.log.warn({ discarded: count }, 'Discarded webhook requests are spiking');
-      const since = new Date(Date.now() - GUARD_WINDOW_MS).toISOString();
-      if (!alerts.post(spikeAlert(db, count, since))) {
+      if (!alerts.post(spikeAlert(count, top))) {
         app.log.warn('No alert channel is set; the discard spike was not posted to Discord');
       }
     },
@@ -183,7 +181,7 @@ export function createHub(deps: HubDeps): Hub {
     redact,
     settings,
     blocker,
-    onDiscard: () => spikes.record(),
+    onDiscard: (sender) => spikes.record(sender),
     // Processing runs after the 202 response is sent.
     onStored: (messageId) => setImmediate(processMessage, messageId),
   });

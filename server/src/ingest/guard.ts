@@ -51,14 +51,16 @@ function createWindowCounter(now: () => number) {
     buckets = buckets.filter(([minute]) => minute > oldest);
     return buckets;
   };
+  const total = () => current().reduce((sum, [, n]) => sum + n, 0);
   return {
+    total,
     add(): number {
       const minute = Math.floor(now() / MINUTE_MS);
       const live = current();
       const last = live[live.length - 1];
       if (last && last[0] === minute) last[1]++;
       else live.push([minute, 1]);
-      return live.reduce((total, [, n]) => total + n, 0);
+      return total();
     },
   };
 }
@@ -166,30 +168,63 @@ export function createAddressBlocker({
   };
 }
 
+// Who sent a discarded request, and why it was discarded.
+export interface DiscardSender {
+  reason: string;
+  clientAddress: string;
+  sourceTried: string;
+}
+
 export interface SpikeWatcher {
   // Counts one discard; calls onSpike once per window when the count reaches the threshold.
-  record(): void;
+  record(sender: DiscardSender): void;
 }
+
+const SPIKE_SENDERS_SHOWN = 5;
 
 export function createSpikeWatcher({
   threshold,
   onSpike,
   now = Date.now,
+  maxSenders = 1000,
 }: {
   // 0 turns the alert off.
   threshold: () => number;
-  onSpike(count: number): void;
+  // Gets the discards within the window, and the busiest senders with their own counts.
+  onSpike(count: number, top: (DiscardSender & { count: number })[]): void;
   now?: () => number;
+  // Senders counted at a time; the ones quiet for longest are dropped first.
+  maxSenders?: number;
 }): SpikeWatcher {
   const counter = createWindowCounter(now);
+  const senders = new Map<
+    string,
+    { sender: DiscardSender; counter: ReturnType<typeof createWindowCounter> }
+  >();
   let lastAlert = -Infinity;
+
+  const busiest = () =>
+    [...senders.values()]
+      .map((entry) => ({ ...entry.sender, count: entry.counter.total() }))
+      .filter(({ count }) => count > 0)
+      .sort((a, b) => b.count - a.count)
+      .slice(0, SPIKE_SENDERS_SHOWN);
+
   return {
-    record() {
+    record({ reason, clientAddress, sourceTried }) {
+      const sender = { reason, clientAddress, sourceTried };
+      const key = JSON.stringify([reason, clientAddress, sourceTried]);
+      const known = senders.get(key) ?? { sender, counter: createWindowCounter(now) };
+      known.counter.add();
+      senders.delete(key);
+      senders.set(key, known);
+      if (senders.size > maxSenders) senders.delete(senders.keys().next().value!);
+
       const total = counter.add();
       const limit = threshold();
       if (limit > 0 && total >= limit && now() - lastAlert >= GUARD_WINDOW_MS) {
         lastAlert = now();
-        onSpike(total);
+        onSpike(total, busiest());
       }
     },
   };
