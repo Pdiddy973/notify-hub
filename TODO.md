@@ -1,6 +1,17 @@
-# TODO: future features
+# TODO: what comes next
 
-Features to add to the hub. Each one has a short scope and a prompt you can paste into Claude Code in VS Code.
+The order of work, then the features to add. Each feature has a short scope and a prompt you can paste into Claude Code in VS Code.
+
+## Start here
+
+Finish version 1 before adding features. The details of these tasks are in `PLAN.md` section 14.
+
+1. **Release what is on `main`.** v0.5.3 lacks the security and reliability fixes of PR #30. Installing it with Update now and a backup is also one of the Phase 8 checks.
+2. **Phase 8 checks on the LXC:** restore a backup, a scheduled pre-release, and a broken release that rolls back.
+3. **Self-checks** (Phase 7), which heartbeats build on.
+4. **Heartbeats** (item 1 below).
+5. **A cap on messages per source, and the configurable redaction list** (Phase 7).
+6. **Captured fixtures, the phone check, and README screenshots** (Phases 5 and 7), in any order.
 
 ## How to use
 
@@ -25,23 +36,24 @@ Dependencies are noted per item; do those first.
 
 ## Priority order
 
+**Next**
+
 | # | Feature | Effort | Value | Depends on |
 | --- | --- | --- | --- | --- |
-| 1 | Heartbeat monitoring | Low | High | none |
+| 1 | Heartbeat monitoring | Low | High | Self-checks (Phase 7) |
 | 3 | Grouping and digests | Medium | High | none |
-| 5 | Deduplication | Medium | High | none |
-| 6 | Quiet hours and severity rules | Low | Medium | none |
+| 5 | Deduplication | Medium | High | none; shares message editing with 3 |
+
+**Later**
+
+| # | Feature | Effort | Value | Depends on |
+| --- | --- | --- | --- | --- |
+| 6 | Quiet hours | Low | Medium | the digest of 3 |
 | 7 | Slash commands and buttons | Medium | Medium | none |
-| 8 | Status message updated in place | Medium | Medium | none |
-| 9 | Acknowledge and escalate | Medium | Medium | 7 |
-| 10 | Multiple outputs and forwarding | Medium | Medium | none |
-| 11 | Home Assistant link | Medium | Medium | 10 |
-| 12 | Body, field, and per-route templates | Low | Medium | none |
-| 13 | Metrics endpoint | Low | Medium | none |
-| 14 | `notify` command-line helper | Low | Medium | none |
-| 15 | Nightly configuration export to git | Low | Medium | none |
-| 16 | Daily or weekly report | Low | Low | none |
-| 17 | Users, roles, and audit log | Medium | Low for one user | none |
+| 8 | Status message updated in place | Medium | Medium | message editing of 3 |
+| 12 | Body, field, and per-route templates | Low | Low | none |
+| 13 | Metrics endpoint | Low | Low | none |
+| 16 | Daily or weekly report | Low | Low | the digest of 3 |
 
 ---
 
@@ -109,24 +121,24 @@ show a repeat count. Add the settings to the source page. Test the window
 boundary and the count edit.
 ```
 
-## 6. Quiet hours and severity rules
+## 6. Quiet hours
 
-- [ ] Hold low-priority messages at set times, and mention roles on critical ones.
+- [ ] Hold low-priority messages at set times.
+
+Mentions per severity already work: a routing rule can match a severity and mention a role.
 
 **Scope**
 
 - Route-level schedule: days, start and end time, timezone.
 - Action during quiet hours: hold, drop, or downgrade; held messages are released as one digest when quiet hours end.
 - Errors can be set to always deliver.
-- Per-severity role or user mentions, chosen from the bot's synced roles.
 
-**Done when:** info messages sent overnight arrive as one digest in the morning, while an error posts immediately and mentions the chosen role.
+**Done when:** info messages sent overnight arrive as one digest in the morning, while an error posts immediately.
 
 ```text
 Follow the ground rules in TODO.md. Add quiet hours to routes: schedule,
 timezone, action (hold, drop, downgrade), always-deliver errors, and a release
-digest. Add per-severity role and user mentions, using roles synced by the bot.
-Test the schedule logic across midnight and a daylight saving change.
+digest. Test the schedule logic across midnight and a daylight saving change.
 ```
 
 ## 7. Slash commands and buttons
@@ -169,72 +181,6 @@ messages, a status_messages table, edit-in-place delivery with a fallback to a
 new message when the edit fails, and UI to enable it per source. Update the
 health-check adapter to set statusKey to the host. Test the deleted-message
 fallback.
-```
-
-## 9. Acknowledge and escalate
-
-- [ ] Track unacknowledged errors and re-alert. Depends on item 7.
-
-**Scope**
-
-- New `incidents` table: key, opened at, acknowledged by and at, escalation count, closed at.
-- An Ack button on error messages and an `/ack` command.
-- Per-route escalation: after N minutes unacknowledged, repost with a role mention, up to M times.
-- A recovery message closes the incident automatically.
-
-**Done when:** an unacknowledged error reposts with the role mention after the set time, and pressing Ack stops further reposts.
-
-```text
-Follow the ground rules in TODO.md. Add incidents: an incidents table opened by
-error messages that carry a key, an Ack button and /ack command, per-route
-escalation (after N minutes, repost with a role mention, at most M times), and
-auto-close on recovery. Use the existing button framework. Test escalation
-timing with a fake clock.
-```
-
-## 10. Multiple outputs and forwarding
-
-- [ ] Send one message to several destinations.
-
-**Scope**
-
-- Introduce an `outputs` table: id, type (`discord`, `webhook`, `email`), encrypted config.
-- Routes pick one or more outputs and a minimum severity per output.
-- Build the `webhook` and `email` (SMTP) senders, each with a test button.
-- The webhook output posts the standard message or a template-rendered body, with custom headers.
-- Each output has its own retry and status in `deliveries`, and a failing output does not block the others.
-- Loop protection: outgoing webhooks carry an `X-Notify-Hub-Origin` header, and ingest drops messages that carry it.
-
-**Done when:** one source can post to Discord and forward to another webhook, and a forwarded message sent back to the hub is dropped.
-
-```text
-Follow the ground rules in TODO.md. Add an outputs abstraction: an
-outputs table (encrypted config), per-route output selection with a minimum
-severity, and an output_id column on deliveries. Keep Discord delivery behavior
-unchanged. Add webhook and SMTP email outputs with per-output retries, optional
-template bodies, and loop protection through an X-Notify-Hub-Origin header that
-ingest rejects. Add an outputs page to configure both, with a Test button. Test
-the loop case, and that one failing output does not block another.
-```
-
-## 11. Home Assistant link
-
-- [ ] Use Home Assistant as a source and as a destination. Depends on item 10.
-
-**Scope**
-
-- Inbound: a built-in `home-assistant` adapter file and a documented automation that posts to the hub with `rest_command`.
-- Outbound: a webhook output preset for Home Assistant webhook triggers.
-- Optional MQTT output publishing `notify-hub/<source>/<severity>`.
-- A Home Assistant section in `README.md` with copy-paste YAML for both directions.
-
-**Done when:** a Home Assistant automation posts to Discord through the hub, and a hub error triggers a Home Assistant automation.
-
-```text
-Follow the ground rules in TODO.md. Add a home-assistant adapter file with
-fixtures, a Home Assistant webhook output preset, and an optional MQTT output.
-Add a Home Assistant section to README.md with YAML examples for rest_command (inbound) and a
-webhook-triggered automation (outbound). Test the adapter against fixtures.
 ```
 
 ## 12. Body, field, and per-route templates
@@ -280,48 +226,6 @@ prom-client, with an optional bearer token setting. Add the listed metrics, a Me
 dashboard JSON. Test that a wrong token is refused.
 ```
 
-## 14. notify command-line helper
-
-- [ ] Send a message from any script with one command.
-
-**Scope**
-
-- `scripts/notify`, a bash script using `curl` and `jq`: `notify send --source backups --severity error --title "Backup failed" "details"`.
-- Reads the hub URL and token from `~/.config/notify-hub` or environment variables; clear exit codes and `--help`.
-- A built-in `cli` adapter that accepts the standard message JSON directly.
-- The Sources page shows the exact command for each source.
-
-**Done when:** the command posts a styled message from a shell, and a wrong token gives a clear error and a non-zero exit code.
-
-```text
-Follow the ground rules in TODO.md. Add scripts/notify (bash, curl, jq) with a
-send command, flags for source, severity, title, and body, config from
-~/.config/notify-hub or environment variables, and clear exit codes. Add a
-built-in cli adapter that accepts standard message JSON, and show the ready-made
-command on the Sources page. Test with a mock server.
-```
-
-## 15. Nightly configuration export to git
-
-- [ ] Keep a history of the settings in a local git folder.
-
-Export and import as one YAML file, with a preview, already exist in Settings, Backups.
-
-**Scope**
-
-- Optional nightly export, in the existing YAML format, into a local git repository folder.
-- A commit only when something changed; no remote push by default.
-- Secrets stay out, as in the existing export.
-
-**Done when:** a changed setting appears as one commit after the nightly run, a night without changes adds none, and the committed file imports.
-
-```text
-Follow the ground rules in TODO.md. Add an optional nightly export of the
-settings to a local git folder, using the existing YAML export. Commit only when
-the file changed, and do not push to a remote. Never write secrets to the
-export. Test a changed night, an unchanged night, and importing the result.
-```
-
 ## 16. Daily or weekly report
 
 - [ ] Post a summary of activity and failures on a schedule.
@@ -341,25 +245,6 @@ and deliveries, an embed renderer, and a settings page with Send now. Test the
 queries against seeded data.
 ```
 
-## 17. Users, roles, and audit log
-
-- [ ] Several logins, with a record of who changed what.
-
-**Scope**
-
-- `users` table with Argon2 password hashes and roles `admin` and `viewer`; viewers see logs but cannot edit, and raw payloads are hidden from them.
-- `audit_log` table recording config changes with before and after values (redacted).
-- Migration that turns the existing admin account into the first admin user.
-
-**Done when:** a viewer can read the log but every edit endpoint refuses them, and every config change appears in the audit page.
-
-```text
-Follow the ground rules in TODO.md. Add multi-user support: a users table with
-Argon2 hashes and admin and viewer roles, role checks on every admin API route,
-hidden raw payloads for viewers, an audit_log table with redacted before and
-after values, and an Audit page. Migrate the existing admin. Test authorization on every route.
-```
-
 ---
 
 ## Parking lot
@@ -367,7 +252,10 @@ after values, and an Audit page. Migrate the existing admin. Test authorization 
 Smaller ideas that are not yet scoped:
 
 - Discord threads per incident or per source.
-- Open-in links on messages (for example, open in Sonarr or Plex).
+- Links to the title in Plex; Sonarr, Radarr, and Seerr messages already link to theirs.
+
+Suggested to drop, as beyond a notification hub on the LAN:
+
 - Adapter sharing: export and import adapter files from the UI.
 - Multiple Discord servers.
 - Remote access to the web UI from outside the LAN, such as a Cloudflare Tunnel. Dropped from the plan for now; the earlier design is in the git history of `PLAN.md`.
