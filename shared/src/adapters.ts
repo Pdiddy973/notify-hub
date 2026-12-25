@@ -59,4 +59,3 @@ export const adapterParamsSchema = z.object({ id: z.string().min(1).max(64) });
 export const adapterPermissionsSchema = z.object({
   approved: z.array(z.string().min(1).max(300)).max(50),
 });
-export type AdapterPermissionsRequest = z.infer<typeof adapterPermissionsSchema>;

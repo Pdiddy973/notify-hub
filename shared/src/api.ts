@@ -15,28 +15,23 @@ export const setupAccountSchema = z.object({
   username: z.string().trim().min(1, 'Enter a username').max(64),
   password: passwordSchema,
 });
-export type SetupAccountRequest = z.infer<typeof setupAccountSchema>;
 
 export const loginSchema = z.object({
   username: z.string().min(1, 'Enter your username'),
   password: z.string().min(1, 'Enter your password'),
 });
-export type LoginRequest = z.infer<typeof loginSchema>;
 
 export const discordVerifySchema = z.object({
   botToken: z.string().trim().min(1, 'Paste the bot token'),
 });
-export type DiscordVerifyRequest = z.infer<typeof discordVerifySchema>;
 
 // Omitting botToken keeps the saved one.
 export const discordSettingsSchema = z.object({
   botToken: z.string().trim().min(1).optional(),
   guildId: snowflakeSchema,
 });
-export type DiscordSettingsRequest = z.infer<typeof discordSettingsSchema>;
 
 export const setupFinishSchema = z.object({ channelId: snowflakeSchema });
-export type SetupFinishRequest = z.infer<typeof setupFinishSchema>;
 
 export const messageStatusSchema = z.enum([
   'received',
@@ -65,7 +60,6 @@ export const messageQuerySchema = z.object({
   before: z.coerce.number().int().positive().optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });
-export type MessageQuery = z.input<typeof messageQuerySchema>;
 
 export const messageParamsSchema = z.object({ id: z.coerce.number().int().positive() });
 

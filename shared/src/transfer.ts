@@ -40,7 +40,6 @@ export const exportSourceSchema = z.strictObject({
   style: sourceStyleSchema.optional(),
   config: z.record(z.string().max(100), z.union([z.string(), z.number(), z.boolean()])).optional(),
 });
-export type ExportSource = z.infer<typeof exportSourceSchema>;
 
 export const exportRuleSchema = createRouteSchema
   .extend({

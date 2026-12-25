@@ -33,7 +33,6 @@ export const defaultHubSettings: HubSettings = {
 };
 
 export const updateHubSettingsSchema = hubSettingsSchema.partial();
-export type UpdateHubSettingsRequest = z.infer<typeof updateHubSettingsSchema>;
 
 export interface SettingsInfo extends HubSettings {
   version: string;
@@ -47,7 +46,6 @@ export const changePasswordSchema = z.object({
   currentPassword: z.string().min(1, 'Enter your current password'),
   newPassword: passwordSchema,
 });
-export type ChangePasswordRequest = z.infer<typeof changePasswordSchema>;
 
 export const dashboardQuerySchema = z.object({
   // Start of the period counted, usually local midnight.

@@ -61,7 +61,6 @@ export const createRouteSchema = z.object({
 export type CreateRouteRequest = z.input<typeof createRouteSchema>;
 
 export const updateRouteSchema = z.object(routeFields).partial();
-export type UpdateRouteRequest = z.infer<typeof updateRouteSchema>;
 
 export const routeParamsSchema = z.object({ id: z.coerce.number().int().positive() });
 
