@@ -162,6 +162,7 @@ An adapter turns one service's request into standard messages. Each adapter is a
 | Prowlarr | Settings, Notifications, Webhook | Grab, health, test |
 | Plex | Settings, Webhooks (needs Plex Pass) | Play, pause, resume, stop, watched, library-new, on deck, new device, rating, database backup |
 | SABnzbd | Config, Notifications, Apprise, with the webhook URL's `http://` changed to `json://` | `download-completed`, `download-failed`, `queue-finished`, and the rest under their title |
+| Kometa | The `webhooks` section of `config.yml` | `run-start`, `run-end`, `error`, `version`, `created`, `changes`, `delete` |
 | Seerr | Settings, Notifications, Webhook, with the default JSON payload | `media-pending`, `media-approved`, `media-auto-approved`, `media-available`, `media-declined`, `media-failed`, `issue-created`, `issue-comment`, `issue-resolved`, `issue-reopened`, `test` |
 | Proxmox | Datacenter, Notifications, Webhook, with the body from the source page | `backup`, `system-mail`, `mail-returned` |
 | TrueNAS | Alert settings, an alert service of type Slack | `alert`, `alert-cleared`, `test` |
@@ -179,6 +180,30 @@ Plex messages show the summary, genre, score, age rating, release date, and an I
 3. Back on the source page, choose **Test Radarr** and **Test Sonarr**. Each says whether the hub reaches the app and the app takes the key, or what to fix. You can also test values before you save them.
 
 A poster shows only for what Radarr or Sonarr has in its library; a title it lacks is asked for again after 10 minutes, and an app that does not answer after 5. Changing a URL to another host clears its API key, so enter the key again. Without one, or when the app does not answer, the message is posted without a poster. The API keys are sent only to the addresses you enter. Discord loads the poster itself, from the public address the app gives.
+
+</details>
+
+<details>
+<summary>Kometa notifications</summary>
+
+1. In the hub, add a source of type Kometa and copy its webhook URL.
+2. In Kometa's `config.yml`, set the URL for each notification you want. The source page has this text with a copy button:
+
+```yaml
+webhooks:
+  error: WEBHOOK_URL
+  version: WEBHOOK_URL
+  run_start: WEBHOOK_URL
+  run_end: WEBHOOK_URL
+  changes: WEBHOOK_URL
+  delete: WEBHOOK_URL
+```
+
+3. Start a run. Kometa has no test button, so `run-start` is the first message to arrive.
+
+`changes` in Kometa arrives as `created` for a new collection or playlist, and as `changes` when items were added or removed. A critical error is an error; any other is a warning.
+
+A poster shows only when the collection's poster has an https address. Kometa sends any other poster and background inside the message as text, which can be several MB. When that is over the limit, the message is refused and Kometa logs a 413 error: raise **Largest webhook** under Settings, General, and restart the hub. The images are kept in the log with the raw payload, so they also make the database larger.
 
 </details>
 

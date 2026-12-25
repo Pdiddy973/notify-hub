@@ -148,6 +148,7 @@ An adapter is a small module that takes one raw request and returns zero or more
 | Plex | Webhooks (you have Plex Pass) | Multipart form with a JSON `payload` field | Parse the form, handle play, stop, new library item; ignore the thumbnail upload; posters come from the admin's Radarr and Sonarr, with an approved `fetch` permission for the addresses in the source's options |
 | SABnzbd | Config, Notifications, Apprise with a `json://` URL | JSON (title, message, type) | Severity from the Apprise type; the event is named after the title |
 | Proxmox | Notification target of type webhook | Templated body you define | Provide a recommended body template to paste into Proxmox; map severity |
+| Kometa | `webhooks` section of `config.yml` | JSON | Map run start and end, error, version, changes, and delete; list the items added and removed; ignore images sent as base64 |
 | Health-check script | `curl` POST from the script | Fixed JSON contract | Built-in adapter plus a ready-made example script for VMs and anything without a built-in adapter (see below) |
 | Anything else | Any JSON POST | Any | Your own adapter file |
 
@@ -682,6 +683,7 @@ To publish a release later, publish it on GitHub's release page with a new versi
 * [x] TrueNAS alerts
 * [x] SABnzbd through Apprise
 * [x] Seerr requests and issues
+* [ ] Kometa runs, errors, and collection changes: built from Kometa's source code, waiting for captured fixtures
 * [x] Health-check adapter with state tracking, the JSON contract, the README health-check section, and the notify-check.sh example script, plus a sample `curl` script
 
 - Done when: every service on your list sends through the hub.
