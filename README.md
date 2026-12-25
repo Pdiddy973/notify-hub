@@ -449,7 +449,7 @@ Setup, monitoring, and every setting live in the web UI, and the log updates liv
 | Adapters | A list of adapters on the left; the chosen one's status, errors, network permissions, and samples on the right |
 | Settings, General | Webhook address, body size limit, webhooks per source, and message retention |
 | Settings, Discord | Bot connection, alert and fallback channels |
-| Settings, Security | Admin password and trusted proxies |
+| Settings, Security | Admin password, trusted proxies, and more fields to mask in stored messages |
 | Settings, Backups | Back up now, the backup schedule and keep counts, download, restore, delete, database compaction, and settings export and import |
 | Settings, Updates | Running and latest version, release notes, Update now, roll back, automatic updates, and history |
 
@@ -624,7 +624,7 @@ The hub holds your bot token and source tokens, so every admin action needs a lo
 | Web UI | HTTPS with a self-signed certificate; plain HTTP only redirects, apart from webhooks and `/health` |
 | Reverse proxies | Forwarded headers are believed only from addresses listed under Trusted proxies, and only one hop deep |
 | Secrets at rest | AES-256-GCM with a key from `APP_SECRET`; the bot token is never shown again after saving |
-| Stored payloads | Headers and fields named like authorization, cookie, password, secret, token, or API key are masked before storage, and so are logins (`user:pass@`) and query parameters with such names in URLs anywhere in the body; uploaded files are not stored |
+| Stored payloads | Headers and fields named like authorization, cookie, password, secret, token, or API key are masked before storage, and so are logins (`user:pass@`) and query parameters with such names in URLs anywhere in the body; uploaded files are not stored. Add other field names under Settings, Security |
 | Service | Runs as the unprivileged `notifyhub` user with systemd hardening |
 | Backups and updates | Backups leave out login sessions and are served with `no-store`; updates download only from this repository's releases, over https from GitHub hosts, and must match the release checksum |
 

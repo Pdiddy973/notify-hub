@@ -78,7 +78,7 @@ export const FILE_REMOVED = '[file not stored]';
 export const UNREADABLE_MULTIPART = '[multipart body not stored: it could not be read]';
 
 // A header or field is masked before storage when its name contains one of these words,
-// compared without case, dashes, underscores, or dots: refresh_token and x-api-key both match.
+// compared without case, dashes, underscores, dots, or spaces: refresh_token and x-api-key both match.
 export const defaultRedactTerms = [
   'authorization',
   'cookie',
@@ -101,8 +101,26 @@ export interface Redactor {
   body(raw: string, contentType: string): string;
 }
 
+// Masks the built-in terms and the ones extraTerms returns at that moment.
+export function createLiveRedactor(extraTerms: () => string[]): Redactor {
+  let current = { key: '[]', redactor: createRedactor() };
+  const redactor = () => {
+    const extra = extraTerms();
+    const key = JSON.stringify(extra);
+    if (key !== current.key) {
+      current = { key, redactor: createRedactor([...defaultRedactTerms, ...extra]) };
+    }
+    return current.redactor;
+  };
+  return {
+    isSecret: (name) => redactor().isSecret(name),
+    headers: (headers) => redactor().headers(headers),
+    body: (raw, contentType) => redactor().body(raw, contentType),
+  };
+}
+
 export function createRedactor(terms: string[] = defaultRedactTerms): Redactor {
-  const normalize = (name: string) => name.toLowerCase().replace(/[-_.]/g, '');
+  const normalize = (name: string) => name.toLowerCase().replace(/[-_. ]/g, '');
   const secretTerms = terms.map(normalize);
   const isSecret = (name: string) => {
     const normalized = normalize(name);

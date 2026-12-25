@@ -118,19 +118,29 @@ function PasswordGroup() {
   );
 }
 
-function ProxyForm({ settings }: { settings: SettingsInfo }) {
+function SecurityForm({ settings }: { settings: SettingsInfo }) {
   const queryClient = useQueryClient();
   const form = useSettingsForm({
-    saved: { trustedProxies: settings.trustedProxies.join('\n') },
+    saved: {
+      trustedProxies: settings.trustedProxies.join('\n'),
+      redactTerms: settings.redactTerms.join('\n'),
+    },
     submit: (values) =>
       api<SettingsInfo>('/settings', {
         method: 'PUT',
-        body: { trustedProxies: values.trustedProxies.split(/[\s,]+/).filter(Boolean) },
+        body: {
+          trustedProxies: values.trustedProxies.split(/[\s,]+/).filter(Boolean),
+          redactTerms: values.redactTerms
+            .split(/[\n,]+/)
+            .map((term) => term.trim())
+            .filter(Boolean),
+        },
       }),
     onSaved: (data) => queryClient.setQueryData(keys.settings, data),
   });
   // Errors name the entry, such as trustedProxies.1.
-  const error = Object.entries(form.errors).find(([path]) => path.startsWith('trustedProxies'))?.[1];
+  const errorOf = (field: string) =>
+    Object.entries(form.errors).find(([path]) => path.startsWith(field))?.[1];
   return (
     <SettingsForm form={form}>
       <Group
@@ -144,7 +154,21 @@ function ProxyForm({ settings }: { settings: SettingsInfo }) {
           value={form.values.trustedProxies}
           onChange={form.set('trustedProxies')}
           placeholder={'192.168.1.30\n127.0.0.1'}
-          error={error}
+          error={errorOf('trustedProxies')}
+        />
+      </Group>
+      <Group
+        title="Masked fields"
+        description="Headers and fields whose name contains authorization, cookie, password, passwd, secret, token, api key, private key, or credential are always masked before a message is stored."
+      >
+        <TextAreaRow
+          label="More fields to mask"
+          hint="Words in the names of other fields, one per line. Adapters get the masked value too, so a field you mask here also disappears from the Discord message. Messages already in the log stay as they are."
+          rows={4}
+          value={form.values.redactTerms}
+          onChange={form.set('redactTerms')}
+          placeholder={'email\nserial number'}
+          error={errorOf('redactTerms')}
         />
       </Group>
     </SettingsForm>
@@ -157,7 +181,7 @@ export function SecuritySettings() {
       {(settings) => (
         <>
           <PasswordGroup />
-          <ProxyForm settings={settings} />
+          <SecurityForm settings={settings} />
         </>
       )}
     </WithSettings>

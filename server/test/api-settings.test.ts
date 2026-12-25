@@ -21,6 +21,30 @@ describe('settings API', () => {
   });
   afterEach(() => hub.close());
 
+  it('masks added field names in new messages, next to the built-in ones', async () => {
+    const send = async () => {
+      const body = { event: 'a', severity: 'info', title: 'Hi', 'Serial-Number': 'SN-1', api_key: 'KEY-1' };
+      await postHook(hub, body);
+      return hub.db.listMessages({ source: SOURCE_ID, limit: 1 })[0]!.id;
+    };
+    const before = hub.db.getMessage(await send())!.rawPayload;
+    expect(before).toContain('SN-1');
+    expect(before).not.toContain('KEY-1');
+
+    const saved = await api('PUT', '/api/settings', { redactTerms: ['serial number'] });
+    expect(saved.json().redactTerms).toEqual(['serial number']);
+    const after = hub.db.getMessage(await send())!.rawPayload;
+    expect(after).not.toContain('SN-1');
+    expect(after).not.toContain('KEY-1');
+    expect(after).toContain('Hi');
+  });
+
+  it('refuses a term that would mask nearly everything', async () => {
+    for (const term of ['', '--', 'e', 'a_b', 'x'.repeat(61), 'a<b>c']) {
+      expect((await api('PUT', '/api/settings', { redactTerms: [term] })).statusCode, term).toBe(400);
+    }
+  });
+
   it('returns defaults and saves changes field by field', async () => {
     const initial = (await api('GET', '/api/settings')).json();
     expect(initial).toEqual({
@@ -34,6 +58,7 @@ describe('settings API', () => {
       activeBodyLimitKb: 4,
       webhookPort: null,
       trustedProxies: [],
+      redactTerms: [],
     });
     const saved = await api('PUT', '/api/settings', { alertChannelId: ALERTS, bodyLimitKb: 2048 });
     expect(saved.json()).toMatchObject({
