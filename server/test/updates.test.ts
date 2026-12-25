@@ -430,6 +430,32 @@ describe('updates', () => {
       expect(marker.backup).toMatch(/^hub-pre-update-/);
     });
 
+    it('does not install a version again that the launcher rolled back', async () => {
+      writeFileSync(
+        join(dataDir, markerFiles.updateResult),
+        JSON.stringify({ status: 'rolled-back', from: '0.0.0', to: '0.2.0', trigger: 'scheduled' }),
+      );
+      await start({ releases: [{ version: '0.2.0' }] });
+      for (let night = 0; night < 2; night++) {
+        expect((await hub.updates!.runScheduled()).outcome).toBe('skipped 0.2.0: it was rolled back before');
+      }
+      expect(switched).toEqual([]);
+      // Updating by hand stays possible.
+      expect((await status()).available?.version).toBe('0.2.0');
+    });
+
+    it('does not undo a roll back made by the admin, and takes the next release', async () => {
+      writeFileSync(
+        join(dataDir, markerFiles.updateResult),
+        JSON.stringify({ status: 'rolled-back', from: '0.0.0', to: '0.1.0', trigger: 'rollback' }),
+      );
+      const github = await start({ releases: [{ version: '0.1.0' }, { version: '0.1.1', building: true }] });
+      expect((await hub.updates!.runScheduled()).outcome).toBe('skipped 0.1.0: it was rolled back before');
+      github.finishBuild('0.1.1');
+      expect((await hub.updates!.runScheduled()).outcome).toBe('updating to 0.1.1');
+      expect(switched).toEqual(['releases/v0.1.1']);
+    });
+
     it('rebuilds the schedule when the settings change', async () => {
       await start();
       expect((await status()).nextRuns).toEqual([]);

@@ -430,6 +430,20 @@ export function createUpdateManager(deps: UpdateManagerDeps): UpdateManager {
       result: text,
     });
 
+  // Whether the last update to a version ended in a rollback, by the launcher or by the admin.
+  const wasRolledBack = (candidate: string): boolean => {
+    const last = db
+      .listHistory({ limit: 1000 })
+      .find(
+        (entry) =>
+          (entry.action === 'update' &&
+            entry.toVersion === candidate &&
+            ['ok', 'rolled-back'].includes(entry.status)) ||
+          (entry.action === 'rollback' && entry.fromVersion === candidate && entry.status === 'ok'),
+      );
+    return last !== undefined && (last.action === 'rollback' || last.status === 'rolled-back');
+  };
+
   const runScheduled = async (): Promise<ScheduledRunOutcome> => {
     const outcome = (text: string): ScheduledRunOutcome => {
       const result = { at: new Date().toISOString(), outcome: text };
@@ -440,11 +454,16 @@ export function createUpdateManager(deps: UpdateManagerDeps): UpdateManager {
     if (restarting) return outcome('skipped: the hub is restarting');
     await check();
     const current = settings.updates();
-    const candidates = evaluated()
+    const eligible = evaluated()
       .map((entry) => entry.info)
       .filter((info) => info.eligible);
+    // A version that was rolled back is installed again only by hand.
+    const candidates = eligible.filter((info) => !wasRolledBack(info.version));
     const pick = candidates.find((info) => current.allowMajor || !info.major);
     if (!pick) {
+      if (eligible.length && !candidates.length) {
+        return outcome(`skipped ${eligible[0]!.version}: it was rolled back before`);
+      }
       return outcome(candidates.length ? 'skipped: only a new major version is available' : 'up to date');
     }
     if (pick.databaseChanges && !current.backupBeforeAuto) {
