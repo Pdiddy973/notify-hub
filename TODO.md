@@ -253,10 +253,3 @@ Smaller ideas that are not yet scoped:
 
 - Discord threads per incident or per source.
 - Links to the title in Plex; Sonarr, Radarr, and Seerr messages already link to theirs.
-
-Suggested to drop, as beyond a notification hub on the LAN:
-
-- Adapter sharing: export and import adapter files from the UI.
-- Multiple Discord servers.
-- Remote access to the web UI from outside the LAN, such as a Cloudflare Tunnel. Dropped from the plan for now; the earlier design is in the git history of `PLAN.md`.
-- Proxmox snapshot before each update, through an API token.

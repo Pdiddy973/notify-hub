@@ -25,7 +25,7 @@ Version 1 covers receiving, normalizing, routing, logging, and managing everythi
 | Area | In v1 | Later |
 | --- | --- | --- |
 | Ingest | Per-source webhook URLs with auto-generated tokens, wrong tokens discarded and logged, JSON and multipart | None planned |
-| Normalize | Adapter files (built-in and your own), hot-reloaded | Community adapter packs |
+| Normalize | Adapter files (built-in and your own), hot-reloaded | None planned |
 | Deliver | Bot posts embeds to channels, queue with retries | Threads per source, message edits |
 | Routing | Source to channel, filters by event type and severity | Time-based rules, quiet hours |
 | Web UI | Log, live feed, sources, routing, formatting, settings | None planned |
@@ -33,7 +33,7 @@ Version 1 covers receiving, normalizing, routing, logging, and managing everythi
 | Alerts | Error log and failed-delivery resend | Heartbeats, deduplication, grouping |
 | Ops | Release tarball, install script, health endpoint, backup export, GitHub update checks with one-click or automatic apply | Metrics endpoint, signed releases |
 
-**Out of scope:** library statistics, any inbound Discord-to-service control, destinations other than Discord, acknowledging and escalating alerts, several users, and an endpoint for Discord-format payloads.
+**Out of scope:** library statistics, any inbound Discord-to-service control, destinations other than Discord, acknowledging and escalating alerts, several users, several Discord servers, sharing adapters from the UI, access from outside the LAN, Proxmox snapshots before updates, and an endpoint for Discord-format payloads.
 
 ## 3. Architecture
 
