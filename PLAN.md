@@ -359,7 +359,7 @@ The hub holds your bot token and routing, so it is LAN-first, authenticates ever
 
 - Adapter files run in worker threads with time limits and no access to secrets; network use needs your approval per adapter.
 - The service runs as an unprivileged user and can write only to its own program and data folders; there is no Docker socket or other elevated access.
-- Updates download only from your own repository's releases and are checked against a SHA-256 checksum; a GitHub token, needed only for a private repo, is stored encrypted and read-only.
+- Updates download only from your own repository's releases and are checked against a SHA-256 checksum.
 - Every update takes a database backup first.
 
 ## 11. Reliability
@@ -453,7 +453,7 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/Pdiddy973/notify-hub/mai
 6. Installs `launcher.sh` and the systemd unit, then enables and starts the service.
 7. Prints the address to open to finish setup in the browser.
 
-Running it again repairs the install; it never overwrites the data folder or `/etc/notify-hub.env`. A private repository needs a read-only token passed in the curl header (see `README.md`).
+Running it again repairs the install; it never overwrites the data folder or `/etc/notify-hub.env`.
 
 **systemd unit**
 
@@ -538,7 +538,7 @@ Decision: run it natively in an LXC under systemd. That is the one option where 
 - **Patching:** `unattended-upgrades` for the OS and a nightly Proxmox backup of the LXC.
 - **Docker mode:** not part of version 1; if you move to Docker later, the hub would only notify about updates unless an updater container is added.
 
-**Decision made:** native LXC under systemd. The repository setup is Step 0 in section 14, and the matching changes are in sections 3, 18, and 20.
+**Decision made:** native LXC under systemd. The matching changes are in sections 3 and 18.
 
 ## 13. Project structure and conventions
 
@@ -585,7 +585,7 @@ notify-hub/
 
 - TypeScript strict mode; no `any` without a reason.
 - Code comments are concise and only describe what the code does; they never mention past changes or history.
-- Every adapter has a fixture file and a test before it is considered done.
+- Every adapter has a fixture file and a test before it is considered done. Build adapters from real captured payloads, and do not invent fields that are not in them.
 - All config lives in the database; the only environment variables are the ones listed in the deployment section.
 - Never log secrets; run all stored payloads through the redaction function.
 - Database changes only through numbered migrations.
@@ -596,83 +596,13 @@ notify-hub/
 
 ## 14. Build phases
 
-The build runs in ten phases, each ending in something you can run and check; do them in order, one branch per phase.
+The build runs in ten phases, each ending in something you can run and check. Finished phases are one line here; the details are in `what-was-done/`.
 
-**Step 0: Set up the GitHub repository**
-
-Do this once, before any code.
-
-1. On GitHub, create a repository named `notify-hub` (private until you want to share it) with a Node `.gitignore`, a README, and a license.
-2. Clone it and open it in VS Code (commands below).
-3. Add this plan as `PLAN.md` (export the doc as Markdown) and commit it to `main`.
-4. Add `.env` and `data/` to `.gitignore`; the bot token and `APP_SECRET` are never committed.
-5. In the repository settings, under Actions, then General, set workflow permissions to Read and write, so the release workflow can attach files to releases.
-6. Optional for a solo project: protect `main` so changes go through a pull request with passing CI, and work each phase on its own branch (`phase-0`, `phase-1`, and so on).
-7. Private repository only: the installer and the hub's update checks need a fine-grained personal access token with read-only access to Contents. Create it later, at the Phase 0 task just before the install scripts, not now.
-8. On your computer, install Git, Node.js 22 LTS, VS Code, and the Claude Code extension.
-
-```bash
-git clone https://github.com/Pdiddy973/notify-hub.git
-cd notify-hub
-code .
-```
-
-To publish a release later, publish it on GitHub's release page with a new version tag; the release workflow then builds the tarball, checksum, and manifest and attaches them to that release.
-
-- Done when: the repository is cloned, `PLAN.md` is on `main`, and Actions is enabled.
-
-**Phase 0: Foundation**
-
-- [x] README with the overview, quick start, and section skeleton (section 20)
-
-* [x] Create the repo, npm workspace, TypeScript config, lint, and Vitest
-* [x] Add `CLAUDE.md` with the conventions above and this plan as `PLAN.md`
-* [x] Empty Fastify server with `/health`
-
-- [x] CI workflow that runs lint and tests on every push
-- [x] Release workflow that builds the tarball and checksum when a version tag is pushed
-- [x] Private repository only: create a fine-grained personal access token (repository `notify-hub`, Contents read-only) for the installer and update checks; keep it out of git (not needed: the repository is public)
-- [x] `scripts/create-lxc.sh`, `scripts/install.sh`, and `launcher.sh` that install a tagged release into a fresh LXC
-
-* Done when: `npm run dev` serves `/health`, CI passes, and a tagged release installs into a fresh LXC with one command and serves `/health`.
-
-**Phase 1: Core pipeline**
-
-- [x] SQLite schema and migrations for all tables in section 5
-- [x] Ingest endpoint with token check, discarded log for wrong tokens, raw storage, and 202 response
-- [x] Standard message type, embed renderer, and truncation rules
-- [x] Discord bot login, channel sync, and a sender with a basic queue worker
-- [x] Temporary seed script for one source and one route
-
-* Done when: a `curl` POST to the hook shows up as a styled embed in the chosen channel and appears in the database.
-
-**Phase 2: Web UI shell and live log**
-
-- [x] Admin login and first-run setup flow with token entry
-- [x] Live log page with filters and message detail (raw, normalized, embed preview, errors)
-- [x] Server-sent events feed
-
-* Done when: you can set up from a fresh database in the browser and watch test messages arrive live.
-
-**Phase 3: Sources and routing in the UI**
-
-- [x] Sources page: add (token generated automatically), edit, disable, rotate token, copy URL, test-send
-- [x] Routing page with rule priority, conditions, and the rule tester
-- [x] Unrouted fallback channel setting
-
-* [x] Discarded page and dashboard counter, with retention, address blocking, and spike alert settings
-
-- Done when: no seed script is needed and every setting is changed through the UI.
-
-**Phase 4: First adapters**
-
-- [x] Adapter file format, the commented \_template.js, loader with hot reload, validation, and sample runner; built-in adapters use it too
-
-* [x] Capture real payloads from Sonarr, Radarr, and Prowlarr and save as fixtures
-* [x] Adapters with tests for grab, import, upgrade, health, and test events (no real upgrade payload captured yet)
-* [x] Setup help text shown on each source page
-
-- Done when: real events from your three apps produce correct embeds.
+- [x] **Phase 0: Foundation.** Repository, workspace, CI, release workflow, and the LXC install scripts.
+- [x] **Phase 1: Core pipeline.** Database, ingest, embed renderer, Discord bot, and queue.
+- [x] **Phase 2: Web UI shell and live log.** Login, first-run setup, log page, and live events.
+- [x] **Phase 3: Sources and routing in the UI.** Sources, routing rules, fallback channel, Discarded page, and mutes.
+- [x] **Phase 4: First adapters.** Adapter file format and loader, with Sonarr, Radarr, and Prowlarr.
 
 **Phase 5: More adapters**
 
@@ -684,6 +614,7 @@ To publish a release later, publish it on GitHub's release page with a new versi
 * [x] SABnzbd through Apprise
 * [x] Seerr requests and issues
 * [ ] Kometa runs, errors, and collection changes: built from Kometa's source code, waiting for captured fixtures
+* [ ] Real upgrade payload from Sonarr or Radarr; the test changes an import fixture until one is captured
 * [x] Health-check adapter with state tracking, the JSON contract, the README health-check section, and the notify-check.sh example script, plus a sample `curl` script
 
 - Done when: every service on your list sends through the hub.
@@ -691,7 +622,7 @@ To publish a release later, publish it on GitHub's release page with a new versi
 **Phase 6: Formatting and adapter tools**
 
 - [x] Per-source style editor with live preview, and layouts per event
-- [ ] Adapter scaffold script, New adapter button, README adapter guide, and per-adapter config forms in the UI (the config forms are done)
+- [ ] Adapter scaffold script, New adapter button, README adapter guide, and per-adapter config forms in the UI (the guide and the config forms are done)
 - [ ] Discord-format passthrough endpoint
 
 * Done when: a brand-new service can be added by dropping in one adapter file, with no changes to the hub code.
@@ -701,7 +632,8 @@ To publish a release later, publish it on GitHub's release page with a new versi
 - [ ] README screenshots and a final read-through so the setup steps are still accurate
 
 * [x] Retry and backoff tuning, rate-limit pacing, and a 200-message burst test
-* [ ] Payload redaction list and retention job (backups are in Phase 8)
+* [x] Retention job
+* [ ] Configurable payload redaction list
 * [x] Settings export and import as YAML, with a preview and a backup first
 * [ ] UI polish for mobile
 
@@ -727,13 +659,14 @@ Details are in sections 18.1 and 18.2. Backups come first, because updates depen
 - [x] `launcher.sh` rollback after two failed starts, with database restore when a backup exists, tested in CI with a fake broken release
 - [x] Auto-update scheduler: cron expression with presets, timezone, next-run preview, backup-before-auto switch, allow-major, and pause-when-busy
 - [x] Roll back to the previous version from the UI
+- [ ] The done-when checks below, on the LXC
 
 * Done when: a scheduled backup appears on the Backups page and restores, Update now with a backup updates a test LXC, a scheduled run applies a new pre-release on its cron time, and a deliberately broken release rolls back and restores the database.
 
 **Phase 9: Cutover and later features**
 
 - [ ] Run alongside Notifiarr, then switch each service over (see the cutover plan)
-- [ ] Optional: pick features from section 19
+- [ ] Optional: pick features from `TODO.md`
 
 ## 15. Notifiarr cutover and testing
 
@@ -762,7 +695,7 @@ If you use Notifiarr's TRaSH sync or library reports, leave those running; this 
 
 ## 16. Open questions and risks
 
-Several facts should be confirmed before Phase 5, and most risks come from adapters and Discord limits rather than architecture.
+Most risks come from adapters and Discord limits rather than architecture.
 
 **Open questions**
 
@@ -771,7 +704,7 @@ Several facts should be confirmed before Phase 5, and most risks come from adapt
 - [x] Senders: all on the LAN, and ingest is never exposed outside (decided).
 - [x] SABnzbd: it offers Apprise, so no notification script is needed.
 - [ ] One Discord server or several? One guild is assumed.
-- [ ] Should any messages ping roles or users, and should that be a routing option?
+- [x] Should any messages ping roles or users? Yes, as an option on each routing rule.
 
 **Risks**
 
@@ -785,49 +718,6 @@ Several facts should be confirmed before Phase 5, and most risks come from adapt
 | Alert loops | Hub alert triggers another alert | Loop protection and per-source rate limits |
 | Wrong or guessed tokens | Forged messages or a flooded log | 256-bit random tokens, constant-time check, identical 404 responses, the discarded log, and temporary address blocking |
 | Lost APP\_SECRET | Encrypted secrets cannot be read after a restore | The env file is inside the LXC backup; keep a copy in your password manager |
-
-## 17. VS Code and Claude workflow
-
-Export this doc as Markdown and save it as `PLAN.md` in the repo root, then work one phase at a time with Claude Code in VS Code so every session starts with the full context.
-
-**Setup**
-
-1. Complete Step 0 in section 14 first, then in the cloned repo in VS Code add `PLAN.md` from this doc.
-2. Create `CLAUDE.md` containing the conventions from section 13 and one line: "Read PLAN.md before starting any task."
-3. Start a new Claude Code session per phase, so context stays small and focused.
-4. Review the diff and run the tests before committing each task.
-
-**Kickoff prompts**
-
-```text
-Phase 0:
-Read PLAN.md. Complete Phase 0 only. Set up the npm workspace with server, web,
-and shared packages, TypeScript strict mode, lint, Vitest, a CI workflow, a release
-workflow that builds the tarball, and scripts/install.sh. Add a Fastify /health endpoint. Stop when the Phase 0 done-when
-condition is met and list what you created.
-```
-
-```text
-Phase 1:
-Read PLAN.md sections 5, 6, 8, and 11. Complete Phase 1 only. Create the SQLite
-schema with Drizzle migrations, the ingest endpoint, the standard message type,
-the embed renderer, the Discord bot sender, and the queue worker. Add unit tests
-for the renderer and an integration test for ingest to a mocked sender.
-```
-
-```text
-Adapter phases (4 and 5):
-Read PLAN.md section 7. I have saved real payloads for <service> in
-server/test/fixtures/<service>/. Write the adapter and its tests against those
-fixtures only. Do not invent fields that are not in the fixtures.
-```
-
-**Tips**
-
-- Keep each prompt to one phase, and ask Claude to stop and summarize at the done-when condition.
-- For adapters, paste a real captured payload into the fixtures folder first; this is the single biggest quality lever.
-- Ask Claude to update the checkboxes in `PLAN.md` as tasks finish, so the file always shows progress.
-- Keep the bot token and `APP_SECRET` in a local `.env` that is git-ignored.
 
 ## 18. Automatic updates from GitHub
 
@@ -860,7 +750,6 @@ The hub checks your GitHub repository for new releases, shows them in the UI, an
 - Your data folder (`/var/lib/notify-hub`), including adapter files, is never touched; built-in adapters ship inside the release.
 - Updates download only from your own repository's releases and must match the checksum.
 - A release that needs a newer Node.js than the one installed is shown but not applied, and the notice says which version to install.
-- A private repository needs a read-only fine-grained GitHub token, stored encrypted in settings.
 - The last 3 releases and last 3 database backups are kept for rollback.
 
 **Options considered**
@@ -875,7 +764,7 @@ The hub checks your GitHub repository for new releases, shows them in the UI, an
 **Open questions for updates**
 
 - [x] Is the GitHub repository public or private? Public.
-- [ ] Notify only at first, or apply automatically from day one?
+- [x] Notify only at first, or apply automatically from day one? Notify only; automatic updates are off by default.
 - [x] What maintenance window suits you? Replaced by a cron schedule; see the implementation plan below.
 
 ### 18.1 Implementation plan: Update now and scheduled auto-update
@@ -1167,61 +1056,6 @@ Pre-restore backups are kept until deleted.
   - pruning respects each keep count and the pending-update backup;
   - the launcher's restore runs in a CI shell test.
 
-## 19. Recommended extra features
+## 19. Extra features
 
-Start with heartbeats, grouping, snooze, and phone push, because they fix the common failures of any notification system: silence, noise, and missed alerts.
-
-| Feature | What it does | Effort | Value |
-| --- | --- | --- | --- |
-| Heartbeat monitoring | Expects a message from a source every set interval and alerts if it goes silent; ideal for VM health checks and backups, since a dead machine sends nothing | Low | High |
-| Grouping and digests | Merges bursts, like a 20-episode Sonarr import, into one embed, with an optional daily summary | Medium | High |
-| Mute and snooze | Silences a source or rule for an hour or a day, from the UI first and a slash command later | Low | High |
-| Phone push for critical alerts | Extra outputs to ntfy, Pushover, or Telegram so errors reach you if Discord goes unread | Medium | High |
-| Deduplication | Collapses identical repeated alerts into one message with a count | Medium | High |
-| Quiet hours and severity rules | Holds info messages overnight, always delivers errors, and mentions a role on critical | Low | Medium |
-| Slash commands and buttons | `/status`, `/mute`, `/last`, plus buttons such as Retry search or Open in Sonarr | Medium | Medium |
-| Status message updated in place | One message per host that shows its current state, edited instead of reposted | Medium | Medium |
-| Acknowledge and escalate | An Ack button, with a re-ping if an error stays unacknowledged | Medium | Medium |
-| Multiple outputs and forwarding | Sends one message to several destinations or forwards it to another webhook or email | Medium | Medium |
-| Home Assistant link | Receives Home Assistant events as a source and sends hub events back through a webhook or MQTT | Medium | Medium |
-| Message templates | Per-route templates for titles and fields | Low | Medium |
-| Metrics endpoint | Prometheus `/metrics` with counts per source, failures, and queue depth for Grafana | Low | Medium |
-| `notify` command-line helper | Sends a message from any script, for example `notify send --source backups --severity error "Backup failed"` | Low | Medium |
-| Configuration in git | Exports sources and routes as files you can version and restore | Low | Medium |
-| Daily or weekly report | Counts and failures per source in one summary | Low | Low |
-| Users, roles, and audit log | Several logins and a record of who changed what | Medium | Low for a single user |
-
-**Suggested order after cutover:** heartbeats, then mute and snooze, then grouping, then phone push, then slash commands.
-
-Each feature has a short scope, a done-when condition, and a ready-to-paste Claude prompt in `TODO.md` at the repo root.
-
-## 20. README for the GitHub repo
-
-The repo has one `README.md` that documents everything. Each topic has a short plain-language overview, then collapsed sections for the details, one per aspect such as what it does, install or setup, and configuration.
-
-**Rules**
-
-- One file: there is no separate `ADAPTERS.md` and there are no `docs/` pages.
-- The top of the file stays short: description, screenshot, contents links, and a three-step quick start with the Proxmox install command.
-- Every topic follows the same pattern: an overview paragraph, then collapsed `<details>` blocks.
-- Plain language, no marketing; commands use `<you>` as the placeholder until you give your GitHub username.
-- It is written in Phase 0 as a skeleton, filled in as each phase finishes, and read through in the final hardening pass.
-
-**Outline**
-
-| Topic | Collapsed sections inside |
-| --- | --- |
-| Install | What it does; Install commands; Folders and service; Configuration; Repair and uninstall |
-| Sources and tokens | What it does; Add a source; Tokens and the discarded log; Rotate a token |
-| Adapters | What it does; Included adapters; Write your own; Adapter fields; Testing and safety; Writing with Claude; Uptime Kuma setup; Health-check script and contract; Discord-format passthrough |
-| Routing and formatting | Routing rules; Message format; Embed layout and severity colors |
-| Web UI | Pages; Behavior |
-| Reliability and self-checks | Queue and retries; Retention and backups; Self-checks; If the whole hub is down |
-| Updates | How it works; Settings; Safety rules |
-| Security | Summary |
-| API reference | Ingest; Admin API |
-| Moving from Notifiarr | Cutover steps |
-| Development | Repository layout; Run and test; Conventions; Releases |
-| Roadmap | Link to `TODO.md` |
-
-The finished `README.md` was delivered as a file and is the starting point. Its license line says MIT as a placeholder, so pick the license you want before publishing.
+Future features are in `TODO.md`, each with a scope, a done-when condition, and a prompt for Claude. Suggested order after cutover: heartbeats, grouping, phone push, then slash commands.

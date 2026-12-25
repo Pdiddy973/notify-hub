@@ -707,6 +707,8 @@ The admin API under `/api` serves the web UI and needs a login. Its routes are i
 Planned next, with full designs in [PLAN.md](PLAN.md) and [TODO.md](TODO.md):
 
 - Self-checks with alerts
+- Heartbeats: an alert when a source goes silent
+- Grouping: bursts merged into one message
 
 ## License
 

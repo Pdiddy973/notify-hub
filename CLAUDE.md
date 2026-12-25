@@ -76,10 +76,10 @@ The hub holds the bot token, source tokens, and the admin login, so every change
 - Outbound requests go only to fixed hosts (Discord, GitHub releases) or hosts an adapter's approved permissions allow.
 - Each security property gets a test: 401 without a session, secrets absent from the database, responses, and logs, rejected requests stored nowhere.
 
-**Open items, by phase**
+**Open items**
 
-- Phase 6 web UI: consider the `__Host-` cookie prefix; send HSTS only where the certificate is publicly trusted, never with the LAN self-signed one; make the redaction list configurable; exports leave secrets out.
-- Phase 6 service: test further systemd hardening on the LXC (PrivateDevices, ProtectKernelTunables, ProtectKernelModules, ProtectControlGroups, RestrictNamespaces, an empty CapabilityBoundingSet).
+- Web UI: consider the `__Host-` cookie prefix; send HSTS only where the certificate is publicly trusted, never with the LAN self-signed one; make the redaction list configurable; exports leave secrets out.
+- Service: test further systemd hardening on the LXC (PrivateDevices, ProtectKernelTunables, ProtectKernelModules, ProtectControlGroups, RestrictNamespaces, an empty CapabilityBoundingSet).
 
 **Backups and updates (done in Phase 8)**
 
