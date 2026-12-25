@@ -92,7 +92,9 @@ export function registerStyleRoutes(
     );
     undeclared.delete(ADAPTER_ERROR_EVENT);
     const outdated = new Set<string>();
-    for (const [event, stored] of [...undeclared].slice(-MAX_CHECKED)) {
+    for (const [event, { id }] of [...undeclared].slice(-MAX_CHECKED)) {
+      const stored = db.getMessage(id);
+      if (!stored) continue;
       const read = await readStored(adapters, adapter, stored, source.config).catch(() => []);
       if (!read.some((message) => message.event === event)) outdated.add(event);
     }

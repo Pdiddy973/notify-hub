@@ -100,6 +100,9 @@ export interface StoredMessage {
   error?: string;
 }
 
+// A message without its raw payload, which can be megabytes.
+export type MessageRow = Omit<StoredMessage, 'rawPayload'>;
+
 export interface Delivery {
   id: number;
   messageId: number;
@@ -272,7 +275,10 @@ export interface Database {
   updateMessage(id: number, changes: MessageChanges): void;
   // Ids in the order received.
   listMessageIds(status: MessageStatus): number[];
-  listMessages(filter: MessageFilter): StoredMessage[];
+  // Newest first.
+  listMessages(filter: MessageFilter): MessageRow[];
+  // The messages with these ids that still exist, in id order.
+  getMessageRows(ids: number[]): MessageRow[];
   // Deliveries of several messages, in id order.
   listDeliveriesFor(messageIds: number[]): Delivery[];
 
