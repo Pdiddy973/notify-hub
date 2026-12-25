@@ -539,7 +539,7 @@ The hub backs up its database on a schedule and updates itself from this reposit
 - **Update now:** downloads the release, checks its SHA-256, unpacks it into `/opt/notify-hub/releases/`, optionally backs up the database, switches `current`, and restarts. The new version must pass 60 seconds of self-checks; if it fails to start twice, the launcher switches back and restores the backup.
 - **Database changes:** a release that changes the database cannot be applied without a backup unless you type its version number. Scheduled updates skip such a release when backups before auto-update are off.
 - **Automatic updates:** off by default. A cron schedule with a time zone, stable or pre-release channel, optional new major versions, waiting for an empty queue, a pinned version, and skipped versions.
-- **Roll back:** returns to the previous release and restores the backup taken before the update.
+- **Roll back:** returns to the previous release and restores the backup taken before the update. Automatic updates skip a version that was rolled back; you can still install it by hand.
 - **Node.js:** a release built for another Node.js version is shown but not applied, with the version to install.
 - **Not available** when running with `npm run dev`, or with the launcher from before these pages; restart the hub once or run `install.sh` again to get the new launcher.
 
