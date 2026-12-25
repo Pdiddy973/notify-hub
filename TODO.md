@@ -1,6 +1,6 @@
 # TODO: future features
 
-Features to add after the core hub works and has replaced Notifiarr. Each one has a short scope and a prompt you can paste into Claude Code in VS Code.
+Features to add to the hub. Each one has a short scope and a prompt you can paste into Claude Code in VS Code.
 
 ## How to use
 

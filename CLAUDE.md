@@ -4,7 +4,7 @@ Read PLAN.md before starting any task, and read the newest file in `what-was-don
 
 ## Project
 
-Discord Notification Hub: one self-hosted Node service that receives every webhook from the homelab, standardizes it, and posts it to the right Discord channel through a bot, all managed from a live web UI. It replaces the Notifiarr notification setup.
+Discord Notification Hub: one self-hosted Node service that receives every webhook from the homelab, standardizes it, and posts it to the right Discord channel through a bot, all managed from a live web UI.
 
 - One webhook endpoint family for all services; every source gets its own generated token, and requests with a wrong token are discarded and logged.
 - Every message formatted the same way: color by severity, source icon, timestamp.
@@ -13,7 +13,7 @@ Discord Notification Hub: one self-hosted Node service that receives every webho
 - New services are added as a single adapter file.
 - Also in scope: automatic updates from GitHub releases (backup first, rollback on failure).
 - Launch sources: Sonarr, Radarr, Prowlarr, Plex, SABnzbd, Proxmox, Uptime Kuma, and VM health-check scripts.
-- Not a goal: Notifiarr's TRaSH Guides sync or library stat reporting.
+- Not a goal: TRaSH Guides sync or library stat reporting.
 
 ## Stack
 

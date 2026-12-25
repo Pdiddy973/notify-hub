@@ -3,7 +3,7 @@
 
 ## 1. Overview
 
-The hub is one self-hosted Node service that receives every webhook from your homelab, standardizes it, and posts it to the right Discord channel through a bot, all managed from a live web UI. It replaces your Notifiarr notification setup.
+The hub is one self-hosted Node service that receives every webhook from your homelab, standardizes it, and posts it to the right Discord channel through a bot, all managed from a live web UI.
 
 **Goals**
 
@@ -17,7 +17,7 @@ The hub is one self-hosted Node service that receives every webhook from your ho
 
 **Sources to support at launch:** Sonarr, Radarr, Prowlarr, Plex, SABnzbd, Proxmox, Uptime Kuma, and health-check scripts running on your VMs.
 
-**Not a goal:** replicating Notifiarr's TRaSH Guides sync or library stat reporting.
+**Not a goal:** TRaSH Guides sync or library stat reporting.
 
 ## 2. Scope
 
@@ -663,24 +663,9 @@ Details are in sections 18.1 and 18.2. Backups come first, because updates depen
 
 * Done when: a scheduled backup appears on the Backups page and restores, Update now with a backup updates a test LXC, a scheduled run applies a new pre-release on its cron time, and a deliberately broken release rolls back and restores the database.
 
-**Phase 9: Cutover and later features**
+- [x] **Phase 9: Switch over.** Every service now sends through the hub. Later features are in `TODO.md`.
 
-- [ ] Run alongside Notifiarr, then switch each service over (see the cutover plan)
-- [ ] Optional: pick features from `TODO.md`
-
-## 15. Notifiarr cutover and testing
-
-Switch services over one at a time while Notifiarr keeps running, so a bad adapter never leaves you without alerts.
-
-**Cutover steps**
-
-1. Build a test Discord channel per source (or one `#hub-test`) and route the hub there first.
-2. Add each service's hub webhook as a second connection, leaving the Notifiarr one enabled.
-3. Compare messages for a few days: same events arrive, nothing missing, formatting acceptable.
-4. Move the route to the real channel and disable the Notifiarr connection for that service.
-5. When all services are moved, keep Notifiarr installed but idle for a week, then remove the notification setup.
-
-If you use Notifiarr's TRaSH sync or library reports, leave those running; this project does not replace them.
+## 15. Testing
 
 **Testing plan**
 
@@ -714,7 +699,7 @@ Most risks come from adapters and Discord limits rather than architecture.
 | Discord rate limits | Delayed or dropped messages in bursts | Queue with per-channel pacing; grouping bursts comes later |
 | Bot token leaks | Full control of the bot | Encrypted at rest, masked in UI, regenerate from the Discord developer portal if exposed |
 | Single point of failure | All alerts stop if the hub is down | Health check, systemd restart, and an Uptime Kuma monitor on /health from a separate service |
-| Scope growth | Project never reaches usable | Phases end in working states; extra features such as commands wait until after cutover |
+| Scope growth | Project never reaches usable | Phases end in working states; extra features such as commands come from `TODO.md`, one at a time |
 | Alert loops | Hub alert triggers another alert | Loop protection and per-source rate limits |
 | Wrong or guessed tokens | Forged messages or a flooded log | 256-bit random tokens, constant-time check, identical 404 responses, the discarded log, and temporary address blocking |
 | Lost APP\_SECRET | Encrypted secrets cannot be read after a restore | The env file is inside the LXC backup; keep a copy in your password manager |
@@ -1058,4 +1043,4 @@ Pre-restore backups are kept until deleted.
 
 ## 19. Extra features
 
-Future features are in `TODO.md`, each with a scope, a done-when condition, and a prompt for Claude. Suggested order after cutover: heartbeats, grouping, phone push, then slash commands.
+Future features are in `TODO.md`, each with a scope, a done-when condition, and a prompt for Claude. Suggested order: heartbeats, grouping, phone push, then slash commands.
