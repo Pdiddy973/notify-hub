@@ -163,7 +163,8 @@ export function createUpdateManager(deps: UpdateManagerDeps): UpdateManager {
 
   const setProgress = (next: UpdateProgress | undefined) => {
     progress = next;
-    if (next) status.emit('updates.progress', next);
+    // Null tells open pages that the update stopped.
+    status.emit('updates.progress', next ?? null);
   };
 
   // Stored releases evaluated against the current settings and running version.

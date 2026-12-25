@@ -7,7 +7,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HUB_SOURCE_ID, type UpdateStatus } from '@notify-hub/shared';
 import { schemaVersion } from '../src/db/index.js';
 import { markerFiles } from '../src/updates/markers.js';
-import { adminClient, CHANNEL_ID, createTestHub, type TestHub, type TestHubOptions } from './support/hub.js';
+import {
+  adminClient,
+  CHANNEL_ID,
+  createTestHub,
+  login,
+  type TestHub,
+  type TestHubOptions,
+} from './support/hub.js';
 
 const REPO = 'https://github.com/Pdiddy973/notify-hub/releases/download';
 const RELEASES_URL = 'https://api.github.com/repos/Pdiddy973/notify-hub/releases?per_page=30';
@@ -230,6 +237,23 @@ describe('updates', () => {
     expect(existsSync(join(dataDir, markerFiles.updatePending))).toBe(false);
     expect(switched).toEqual([]);
     expect(hub.db.listHistory({ action: 'update' })[0]).toMatchObject({ status: 'failed' });
+  });
+
+  it('tells open pages when a failed update stops', async () => {
+    await start({ releases: [{ version: '0.1.0', checksum: '0'.repeat(64) }] });
+    await check();
+    const address = await hub.app.listen({ host: '127.0.0.1', port: 0 });
+    const controller = new AbortController();
+    const cookie = await login(hub);
+    const stream = await fetch(`${address}/api/stream`, { headers: { cookie }, signal: controller.signal });
+    const reader = stream.body!.pipeThrough(new TextDecoderStream()).getReader();
+    let text = (await reader.read()).value ?? '';
+    const response = await call('POST', '/api/updates/apply', { version: '0.1.0', backup: true });
+    expect(response.statusCode).toBe(502);
+    while (!text.includes('data: null')) text += (await reader.read()).value ?? '';
+    controller.abort();
+    expect(text).toMatch(/event: updates\.progress\ndata: null\n\n$/);
+    expect((await status()).progress).toBeUndefined();
   });
 
   it('refuses a download redirected away from GitHub', async () => {
