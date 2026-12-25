@@ -1,6 +1,6 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { MessageEvents, StatusEvents } from '../core/events.js';
-import type { Database, StoredMessage } from '../db/index.js';
+import type { Database } from '../db/index.js';
 import { summarizeMessages } from './messages.js';
 
 export interface StreamOptions {
@@ -10,17 +10,21 @@ export interface StreamOptions {
   status?: StatusEvents;
   // Interval of the comment line that keeps idle proxies from closing the stream.
   keepAliveMs: number;
+  // Checked before every write; the stream ends once the session is gone.
+  isLoggedIn(): boolean;
   // Changes within this window are sent together, one event per message.
   batchMs?: number;
+  // Called once when the stream has stopped.
+  onStop?(): void;
 }
 
 // Server-sent events: one `message` event with the log row whenever a message changes,
-// plus named status events such as `updates.progress`.
+// plus named status events such as `updates.progress`. Returns a function that stops it.
 export function openMessageStream(
   request: FastifyRequest,
   reply: FastifyReply,
-  { db, events, status, keepAliveMs, batchMs = 50 }: StreamOptions,
-) {
+  { db, events, status, keepAliveMs, isLoggedIn, batchMs = 50, onStop }: StreamOptions,
+): () => void {
   reply.hijack();
   const out = reply.raw;
   // No Connection header: HTTP/2 does not allow one, and HTTP/1.1 keeps the connection open anyway.
@@ -34,15 +38,23 @@ export function openMessageStream(
   const pending = new Set<number>();
   let timer: NodeJS.Timeout | undefined;
 
+  const send = (text: string) => {
+    if (isLoggedIn()) return out.write(text);
+    stop();
+    out.end();
+  };
+
   const flush = () => {
     timer = undefined;
-    const messages = [...pending]
-      .map((id) => db.getMessage(id))
-      .filter((message): message is StoredMessage => message !== undefined);
+    const messages = db.getMessageRows([...pending]);
     pending.clear();
-    for (const summary of summarizeMessages(db, messages)) {
-      out.write(`event: message\nid: ${summary.id}\ndata: ${JSON.stringify(summary)}\n\n`);
-    }
+    const summaries = summarizeMessages(db, messages);
+    if (summaries.length === 0) return;
+    send(
+      summaries
+        .map((summary) => `event: message\nid: ${summary.id}\ndata: ${JSON.stringify(summary)}\n\n`)
+        .join(''),
+    );
   };
 
   const stopListening = events.onChange((messageId) => {
@@ -50,14 +62,20 @@ export function openMessageStream(
     timer ??= setTimeout(flush, batchMs);
   });
   const stopStatus = status?.onEvent((event, data) => {
-    out.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    send(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
   });
-  const keepAlive = setInterval(() => out.write(': keep-alive\n\n'), keepAliveMs);
+  const keepAlive = setInterval(() => send(': keep-alive\n\n'), keepAliveMs);
 
-  request.raw.on('close', () => {
+  let stopped = false;
+  function stop() {
+    if (stopped) return;
+    stopped = true;
     stopListening();
     stopStatus?.();
     clearInterval(keepAlive);
     if (timer) clearTimeout(timer);
-  });
+    onStop?.();
+  }
+  request.raw.on('close', stop);
+  return stop;
 }

@@ -62,6 +62,8 @@ export function createAuth(db: Database, now: () => Date = () => new Date()): Au
 export interface LoginLimiter {
   blocked(address: string): boolean;
   fail(address: string): void;
+  // Takes back the latest failure.
+  forgive(address: string): void;
   reset(address: string): void;
 }
 
@@ -90,6 +92,9 @@ export function createLoginLimiter({
         for (const known of [...failures.keys()]) recent(known);
         while (failures.size > maxAddresses) failures.delete(failures.keys().next().value!);
       }
+    },
+    forgive(address) {
+      failures.get(address)?.pop();
     },
     reset: (address) => failures.delete(address),
   };
@@ -124,7 +129,10 @@ export function loginKey(address: string): string {
 
 export interface LoginGuard {
   blocked(request: FastifyRequest): boolean;
+  // Call it before a slow password check, so guesses sent at the same time are all counted,
+  // and call forgive when the password was right.
   fail(request: FastifyRequest): void;
+  forgive(request: FastifyRequest): void;
   reset(request: FastifyRequest): void;
 }
 
@@ -150,6 +158,11 @@ export function createLoginGuard({
       const { client, proxy } = keys(request);
       perClient.fail(client);
       if (proxy !== undefined) perProxy.fail(proxy);
+    },
+    forgive(request) {
+      const { client, proxy } = keys(request);
+      perClient.forgive(client);
+      if (proxy !== undefined) perProxy.forgive(proxy);
     },
     // The proxy's count is kept: one good login must not clear guesses made by others.
     reset: (request) => perClient.reset(keys(request).client),

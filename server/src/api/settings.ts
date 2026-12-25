@@ -72,10 +72,11 @@ export function registerSettingsRoutes(api: FastifyInstance, deps: SettingsRoute
     }
     const { currentPassword, newPassword } = parseWith(changePasswordSchema, request.body);
     const hash = db.getSetting(settingKeys.adminPasswordHash);
+    limiter.fail(request);
     if (!hash || !(await verifyPassword(hash, currentPassword))) {
-      limiter.fail(request);
       throw fieldProblem('currentPassword', 'That is not the current password');
     }
+    limiter.forgive(request);
     db.setSetting(settingKeys.adminPasswordHash, await hashPassword(newPassword));
     const ended = auth.endOtherSessions(request);
     request.log.info({ endedSessions: ended }, 'Admin password changed');

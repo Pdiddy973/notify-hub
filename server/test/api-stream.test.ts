@@ -75,6 +75,31 @@ describe('live log stream', () => {
     expect(text).toContain(': keep-alive');
   });
 
+  it.each([
+    ['at the next keep-alive', 20],
+    ['before the next message', 60_000],
+  ])('ends an open stream after logout, %s', async (_when, keepAliveMs) => {
+    hub = createTestHub({ keepAliveMs });
+    const cookie = await login(hub);
+    const url = await listen();
+    let connected = () => {};
+    const opened = new Promise<void>((resolve) => (connected = resolve));
+    let ended = false;
+    const reading = readStream(url, cookie, (text) => {
+      if (text.includes(': connected')) connected();
+      return false;
+    }).then((text) => {
+      ended = true;
+      return text;
+    });
+    await opened;
+    await hub.app.inject({ method: 'POST', url: '/api/logout', headers: { cookie } });
+    await postHook(hub, { event: 'download', severity: 'success', title: 'Private' });
+    // The reader gives up with an error after 3 seconds when the hub does not end the stream.
+    expect(await reading).not.toContain('Private');
+    expect(ended).toBe(true);
+  });
+
   it('refuses a stream without a session', async () => {
     hub = createTestHub();
     const response = await fetch(await listen());
