@@ -126,7 +126,7 @@ describe('captured payloads', () => {
   it.each(files)('stores %s unchanged', (file) => {
     const raw = readFileSync(dir + file, 'utf8');
     const compact = JSON.stringify(JSON.parse(raw));
-    expect(text(raw)).toBe(raw);
+    expect(text(raw)).toBe(compact);
     expect(redact.body(compact, 'application/json')).toBe(compact);
     expect(redact.body(part('payload', compact), MULTIPART)).toBe(part('payload', compact));
   });

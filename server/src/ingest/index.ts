@@ -1,6 +1,6 @@
 import type { SettingsStore } from '../core/settings.js';
 import type { Database, DiscardReason, Source } from '../db/index.js';
-import { REDACTED, tokenHint, tokensMatch, type Redactor } from '../security/index.js';
+import { maskTokenShaped, REDACTED, tokenHint, tokensMatch, type Redactor } from '../security/index.js';
 import { createAddressMatcher, type AddressBlocker, type DiscardSender } from './guard.js';
 
 export { registerIngestRoutes, sendNotFound } from './routes.js';
@@ -93,7 +93,8 @@ export function createIngest({
 
       const policy = settings.discarded();
       const sender = {
-        sourceTried: clip(meta.sourceId, MAX_SOURCE_TRIED)!,
+        // In a misspelled URL the token can stand where the source id belongs.
+        sourceTried: clip(source ? meta.sourceId : maskTokenShaped(meta.sourceId), MAX_SOURCE_TRIED)!,
         reason: reason ?? 'unknown source',
         clientAddress: meta.clientAddress,
       };

@@ -119,6 +119,9 @@ describe('redactor', () => {
       expect(JSON.parse(redact.body(raw, type)), type).toEqual({ title: 'hi', password: REDACTED });
     }
     expect(redact.body(`\n [${raw}]`, 'text/plain')).not.toContain('hunter2');
+    // Only the last of two equal keys survives parsing.
+    const repeated = '{"auth":{"password":"hunter2"},"auth":null}';
+    expect(redact.body(repeated, 'text/plain')).toBe('{"auth":null}');
   });
 
   it('leaves malformed JSON and plain text unchanged', () => {
