@@ -13,7 +13,6 @@ Discord Notification Hub: one self-hosted Node service that receives every webho
 - New services are added as a single adapter file.
 - Also in scope: automatic updates from GitHub releases (backup first, rollback on failure).
 - Launch sources: Sonarr, Radarr, Prowlarr, Plex, SABnzbd, Proxmox, Uptime Kuma, and VM health-check scripts.
-- Not a goal: TRaSH Guides sync or library stat reporting.
 
 ## Stack
 

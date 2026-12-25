@@ -17,8 +17,6 @@ The hub is one self-hosted Node service that receives every webhook from your ho
 
 **Sources to support at launch:** Sonarr, Radarr, Prowlarr, Plex, SABnzbd, Proxmox, Uptime Kuma, and health-check scripts running on your VMs.
 
-**Not a goal:** TRaSH Guides sync or library stat reporting.
-
 ## 2. Scope
 
 Version 1 covers receiving, normalizing, routing, logging, and managing everything from the UI; bot commands and advanced alerting come later.
@@ -34,7 +32,7 @@ Version 1 covers receiving, normalizing, routing, logging, and managing everythi
 | Alerts | Error log and failed-delivery resend | Deduplication, grouping, escalation |
 | Ops | Release tarball, install script, health endpoint, backup export, GitHub update checks with one-click or automatic apply | Metrics endpoint, signed releases |
 
-**Out of scope:** TRaSH Guides profile sync, library statistics, and any inbound Discord-to-service control.
+**Out of scope:** library statistics and any inbound Discord-to-service control.
 
 ## 3. Architecture
 
