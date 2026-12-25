@@ -635,7 +635,7 @@ Done when: a brand-new service can be added by dropping in one adapter file, wit
 - [x] An Uptime Kuma monitor on `/health`, set up by hand in Uptime Kuma
 - [x] A cap on messages per source, against loops
 - [x] Configurable payload redaction list
-- [ ] Check the pages on a phone and fix what does not fit
+- [x] Check the pages at phone width and fix what does not fit
 - [ ] README screenshots without personal details, and a final read-through so the setup steps are still accurate
 
 Done when: a 200-message burst delivers completely and a bot restart loses nothing.
