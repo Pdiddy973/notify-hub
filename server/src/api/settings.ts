@@ -8,6 +8,7 @@ import {
 } from '@notify-hub/shared';
 import type { FastifyInstance } from 'fastify';
 import { isIP } from 'node:net';
+import { isSilent } from '../core/heartbeats.js';
 import type { SettingsStore } from '../core/settings.js';
 import { settingKeys, type Database } from '../db/index.js';
 import { rangeProblem } from '../ingest/guard.js';
@@ -90,12 +91,17 @@ export function registerSettingsRoutes(api: FastifyInstance, deps: SettingsRoute
     const counts = new Map(stats.bySource.map((row) => [row.sourceId, row.count]));
     const last = db.lastMessageTimes();
     const silent = new Map<string, { since: string; keys: string[] }>();
-    for (const { sourceId, key, lateSince } of db.listHeartbeats()) {
-      if (!lateSince) continue;
-      const entry = silent.get(sourceId) ?? { since: lateSince, keys: [] };
-      if (lateSince < entry.since) entry.since = lateSince;
-      if (key) entry.keys.push(key);
+    const late = db.listHeartbeats().filter(isSilent);
+    for (const { sourceId, key, lastSeen } of late) {
+      if (!key) continue;
+      const entry = silent.get(sourceId) ?? { since: lastSeen, keys: [] };
+      if (lastSeen < entry.since) entry.since = lastSeen;
+      entry.keys.push(key);
       silent.set(sourceId, entry);
+    }
+    // A source that is silent as a whole is shown as that, whatever stopped before it.
+    for (const { sourceId, key, lastSeen } of late) {
+      if (!key) silent.set(sourceId, { since: lastSeen, keys: [] });
     }
     return {
       since,

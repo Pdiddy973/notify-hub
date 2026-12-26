@@ -24,6 +24,7 @@ describe('heartbeats', () => {
     heartbeats.close();
     return {
       time,
+      log,
       post,
       titles: () => post.mock.calls.map(([alert]) => alert.title),
       seen: (...keys: string[]) =>
@@ -89,6 +90,126 @@ describe('heartbeats', () => {
     expect(post).toHaveBeenCalledOnce();
   });
 
+  it('keeps counting across short restarts', () => {
+    const { seen, pass, restart, post } = setup();
+    seen();
+    for (let i = 0; i < 4; i++) {
+      pass(1);
+      restart();
+    }
+    expect(post).not.toHaveBeenCalled();
+    pass(1);
+    expect(post).toHaveBeenCalledOnce();
+  });
+
+  it('reports an outage of the whole source once, not each key first', () => {
+    const { seen, pass, titles } = setup();
+    seen('nas|disk');
+    pass(2);
+    seen('pve|disk');
+    pass(20);
+    expect(titles()).toEqual(['Sonarr has gone silent']);
+  });
+
+  it('does not report a stopped key again after an outage', () => {
+    const { seen, pass, titles } = setup();
+    seen('old', 'nas');
+    for (let i = 0; i < 6; i++) {
+      pass(1);
+      seen('nas');
+    }
+    pass(6);
+    for (let i = 0; i < 12; i++) {
+      seen('nas');
+      pass(1);
+    }
+    expect(titles()).toEqual([
+      'Sonarr: one report has stopped',
+      'Sonarr has gone silent',
+      'Sonarr is sending again',
+    ]);
+  });
+
+  describe('mutes', () => {
+    const mute = (keepErrors = false) =>
+      hub.db.insertMute({ scope: 'source', target: SOURCE_ID, until: null, reason: '', keepErrors });
+
+    it('holds an alert back until the mute ends', () => {
+      const { seen, pass, titles } = setup();
+      seen();
+      const { id } = mute();
+      pass(10);
+      expect(titles()).toEqual([]);
+      hub.db.deleteMute(id);
+      pass(1);
+      expect(titles()).toEqual(['Sonarr has gone silent']);
+    });
+
+    it('posts nothing about a silence that began and ended during the mute', () => {
+      const { seen, pass, titles } = setup();
+      seen('nas');
+      const { id } = mute();
+      pass(10);
+      seen('nas');
+      hub.db.deleteMute(id);
+      pass(1);
+      expect(titles()).toEqual([]);
+    });
+
+    it('tells about a return during the mute when it ends', () => {
+      const { seen, pass, titles } = setup();
+      seen();
+      pass(5);
+      const { id } = mute(true);
+      seen();
+      pass(1);
+      expect(titles()).toEqual(['Sonarr has gone silent']);
+      hub.db.deleteMute(id);
+      pass(2);
+      expect(titles()).toEqual(['Sonarr has gone silent', 'Sonarr is sending again']);
+    });
+
+    it('still posts errors when the mute keeps them', () => {
+      const { seen, pass, titles } = setup();
+      seen();
+      mute(true);
+      pass(5);
+      expect(titles()).toEqual(['Sonarr has gone silent']);
+    });
+  });
+
+  it('tries a failed message about a return again', () => {
+    const { seen, pass, post, titles } = setup();
+    seen();
+    pass(5);
+    post.mockImplementationOnce(() => {
+      throw new Error('disk full');
+    });
+    expect(() => seen()).toThrow('disk full');
+    seen();
+    expect(titles().slice(1)).toEqual(['Sonarr is sending again', 'Sonarr is sending again']);
+  });
+
+  it('keeps the heartbeats when a source is saved without a change to them', () => {
+    const { seen } = setup();
+    seen('nas');
+    hub.db.updateSource(SOURCE_ID, { name: 'New', enabled: true, heartbeatMinutes: 5 });
+    expect(hub.db.listHeartbeats()).toHaveLength(2);
+    hub.db.updateSource(SOURCE_ID, { onlyChanges: false });
+    expect(hub.db.listHeartbeats()).toEqual([]);
+  });
+
+  it('leaves out keys of a message that was read before the source changed', () => {
+    const { time } = setup();
+    const before = hub.db.getSource(SOURCE_ID)!;
+    hub.db.updateSource(SOURCE_ID, { onlyChanges: false });
+    hub.heartbeats.seen(before, ['nas'], new Date(time.now).toISOString());
+    expect(hub.db.listHeartbeats().map(({ key }) => key)).toEqual(['']);
+    hub.db.updateSource(SOURCE_ID, { heartbeatMinutes: 0 });
+    hub.heartbeats.seen(before, ['nas'], new Date(time.now).toISOString());
+    expect(hub.db.listHeartbeats()).toEqual([]);
+  });
+
   it('does not repeat an alert after a restart', () => {
     const { seen, pass, restart, titles } = setup();
     seen();
@@ -140,9 +261,13 @@ describe('heartbeats', () => {
   });
 
   it('limits the number of keys and shows them as plain text', () => {
-    const { seen, pass, post } = setup();
+    const { seen, pass, post, log } = setup();
     seen('`@everyone\n[x](https://example.com)', ...Array.from({ length: 500 }, (_, i) => `key-${i}`));
-    expect(hub.db.listHeartbeats().length).toBeLessThanOrEqual(202);
+    expect(hub.db.listHeartbeats()).toHaveLength(201);
+    expect(log.warn).toHaveBeenCalledWith(
+      { sourceId: SOURCE_ID, limit: 200 },
+      expect.stringContaining('more checks'),
+    );
     for (let i = 0; i < 6; i++) {
       pass(1);
       seen();
@@ -172,6 +297,10 @@ describe('heartbeats', () => {
     const since = '2026-01-01T00:00:00.000Z';
     hub.db.saveHeartbeat({ sourceId: SOURCE_ID, key: '', lastSeen: since, lateSince: since });
     const silent = async () => (await api('GET', '/api/dashboard')).json<DashboardInfo>().sources[0]!.silent;
+    expect(await silent()).toEqual({ since, keys: [] });
+    // One that stopped earlier does not hide that all of it is silent.
+    const earlier = '2025-12-31T00:00:00.000Z';
+    hub.db.saveHeartbeat({ sourceId: SOURCE_ID, key: 'k', lastSeen: earlier, lateSince: earlier });
     expect(await silent()).toEqual({ since, keys: [] });
     await api('PATCH', url, { enabled: false });
     expect(await silent()).toBeUndefined();

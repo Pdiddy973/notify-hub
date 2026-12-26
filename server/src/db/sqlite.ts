@@ -296,9 +296,12 @@ export function createSqliteDatabase({ orm }: SqliteHandle, secrets: SecretBox):
         orm.select({ id: schema.sources.id }).from(schema.sources).where(eq(schema.sources.id, id)).get();
       if (Object.keys(changes).length === 0) return exists() !== undefined;
       const { config, ...rest } = changes;
-      if (
-        ['type', 'enabled', 'onlyChanges', 'heartbeatMinutes'].some((field) => Object.hasOwn(changes, field))
-      ) {
+      const before = orm.select().from(schema.sources).where(eq(schema.sources.id, id)).get();
+      const changed = (['type', 'enabled', 'onlyChanges', 'heartbeatMinutes'] as const).some(
+        // No heartbeat and one of 0 are the same.
+        (field) => changes[field] !== undefined && (changes[field] ?? 0) !== (before?.[field] ?? 0),
+      );
+      if (changed) {
         orm.delete(schema.heartbeats).where(eq(schema.heartbeats.sourceId, id)).run();
       }
       return (

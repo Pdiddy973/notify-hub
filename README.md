@@ -131,7 +131,8 @@ Turning a source off discards its webhooks; deleting it also deletes its own rul
 For services that send on a schedule, such as health checks or a nightly backup, set **Alert when nothing arrives for** on the source page. Pick a time longer than the schedule.
 
 - The alert channel gets one alert when the time is over, and another message when the source sends again. The dashboard marks the source as silent.
-- A source with **Only post when the status changes** turned on is watched per check, so one machine that is switched off is noticed while the others report. A check that stays silent for a week is taken as removed.
+- A source with **Only post when the status changes** turned on is watched per check, so one machine that is switched off is noticed while the others report. A check that stays silent for a week is taken as removed. At most 200 checks per source are watched; use a second source for more.
+- While the source is muted, nothing is posted. If it is still silent when the mute ends, the alert follows then.
 - The test button does not count, and neither does the time the hub itself was off.
 
 </details>

@@ -859,7 +859,8 @@ function SourcePanel({ id, onClose, onDeleted }: { id: string; onClose: () => vo
         <p className="text-xs text-muted">
           For services that send on a schedule; pick a time longer than the schedule. The alert goes to the
           alert channel.
-          {data.onlyChanges && ' Each check is watched on its own, so one silent machine is noticed.'}
+          {data.onlyChanges &&
+            ' Each check is watched on its own, up to 200 of them, so one silent machine is noticed.'}
         </p>
       </div>
 

@@ -55,12 +55,13 @@ export interface SourceListing {
   previousTokenExpiresAt?: string;
 }
 
-// When a source last sent something; an empty key is the source as a whole.
+// When a source last sent something, moved later by the time the hub was down; an empty key is
+// the source as a whole.
 export interface Heartbeat {
   sourceId: string;
   key: string;
   lastSeen: string;
-  // Set while it is reported as silent.
+  // The value of lastSeen when it was reported as silent; kept until its return is posted.
   lateSince?: string;
 }
 
@@ -238,7 +239,7 @@ export interface Database {
   saveSource(source: NewSource): void;
   // False when the id is taken.
   createSource(source: NewSource): boolean;
-  // Setting the type, heartbeat, onlyChanges, or enabled starts the heartbeats again.
+  // Changing the type, heartbeat, onlyChanges, or enabled starts the heartbeats again.
   updateSource(
     id: string,
     // Null returns a status setting to the adapter's default.
