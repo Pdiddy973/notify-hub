@@ -17,6 +17,8 @@
 }
 
 html {
+  /* Kept up to date by the page header. */
+  --header-height: 3.5rem;
   color-scheme: dark;
 }
 

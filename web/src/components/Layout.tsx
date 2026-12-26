@@ -124,12 +124,24 @@ function Layout() {
     link?.scrollIntoView({ block: 'nearest', inline: 'center' });
   }, [pathname]);
 
+  // Sticky panels start below the header, whose height changes with the menu row and the bars in it.
+  const header = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const element = header.current;
+    if (!element) return;
+    const observer = new ResizeObserver(() =>
+      document.documentElement.style.setProperty('--header-height', `${element.offsetHeight}px`),
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
   const navClass = ({ isActive }: { isActive: boolean }) =>
     `rounded px-3 py-1.5 text-sm ${isActive ? 'bg-raised text-white' : 'text-muted hover:text-ink'}`;
 
   return (
     <div className="flex min-h-screen flex-col">
-      <header className="sticky top-0 z-10 border-b border-line bg-surface">
+      <header ref={header} className="sticky top-0 z-10 border-b border-line bg-surface">
         <div className="flex w-full flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2 sm:px-6 xl:flex-nowrap">
           <span className="shrink-0 font-semibold text-white">Notify Hub</span>
           <nav

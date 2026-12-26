@@ -27,7 +27,7 @@ export function SideNavLayout({
     <div className="grid items-start gap-4 lg:grid-cols-[12rem_minmax(0,1fr)] lg:gap-6">
       <nav
         aria-label={label}
-        className="flex min-w-0 gap-1 overflow-x-auto lg:sticky lg:top-18 lg:max-h-[calc(100dvh-6rem)] lg:flex-col lg:overflow-y-auto"
+        className="flex min-w-0 gap-1 overflow-x-auto lg:sticky lg:top-[calc(var(--header-height)+1rem)] lg:max-h-[calc(100dvh-var(--header-height)-2rem)] lg:flex-col lg:overflow-y-auto"
       >
         {items.map((item) => (
           <NavLink key={item.to} to={item.to} className={linkClass}>
