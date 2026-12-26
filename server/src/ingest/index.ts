@@ -1,4 +1,5 @@
 import type { SettingsStore } from '../core/settings.js';
+import { TEST_USER_AGENT } from '../core/states.js';
 import type { Database, DiscardReason, Source } from '../db/index.js';
 import { maskTokenShaped, REDACTED, tokenHint, tokensMatch, type Redactor } from '../security/index.js';
 import {
@@ -145,8 +146,8 @@ export function createIngest({
       return waitMs;
     },
 
-    accept(source, { headers, body, contentType }) {
-      const kept = { ...headers };
+    accept(source, { headers: received, body, contentType }) {
+      const kept = { ...received };
       delete kept['x-hub-token'];
       // A proxy can repeat the webhook URL in a header, and a sender can put it in the body.
       const tokens = [source.token, source.previousToken].filter(
@@ -155,10 +156,13 @@ export function createIngest({
       const withoutTokens = (text: string) =>
         tokens.reduce<string>((masked, token) => masked.replaceAll(token!, REDACTED), text);
       for (const [name, value] of Object.entries(kept)) kept[name] = withoutTokens(value);
+      const headers = redact.headers(kept);
+      // Test messages are recognized by this header, whatever terms the admin added.
+      if (kept['user-agent'] === TEST_USER_AGENT) headers['user-agent'] = TEST_USER_AGENT;
       const stored = db.insertMessage({
         sourceId: source.id,
         receivedAt: now().toISOString(),
-        headers: redact.headers(kept),
+        headers,
         rawPayload: withoutTokens(redact.body(body, contentType)),
         rawContentType: contentType,
         status: 'received',

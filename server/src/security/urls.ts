@@ -14,7 +14,8 @@ const CLOSING = new Set(")]}'`.,;:!?*|\\");
 
 function decodeName(name: string): string {
   try {
-    return decodeURIComponent(name);
+    // A query writes a space as +.
+    return decodeURIComponent(name.replaceAll('+', ' '));
   } catch {
     return name;
   }

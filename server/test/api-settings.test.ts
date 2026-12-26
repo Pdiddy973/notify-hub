@@ -39,6 +39,43 @@ describe('settings API', () => {
     expect(after).toContain('Hi');
   });
 
+  it('keeps the states of two machines apart when their name is masked', async () => {
+    hub.db.saveSource({
+      id: 'vms',
+      name: 'VMs',
+      type: 'health-check',
+      token: 'vms-token-0123456789',
+      enabled: true,
+      config: {},
+    });
+    hub.db.replaceRoutes('vms', [{ channelId: 'channel-1' }]);
+    await api('PUT', '/api/settings', { redactTerms: ['host'] });
+    const report = (host: string) =>
+      postHook(
+        hub,
+        { host, check: 'disk', status: 'fail' },
+        { token: 'vms-token-0123456789', sourceId: 'vms' },
+      );
+    for (const host of ['vm-a', 'vm-b', 'vm-a']) await report(host);
+    await vi.waitFor(() =>
+      expect(
+        hub.db
+          .listMessages({ source: 'vms', limit: 5 })
+          .map(({ status }) => status)
+          .sort(),
+      ).toEqual(['delivered', 'delivered', 'unchanged']),
+    );
+    expect(JSON.stringify(hub.send.mock.calls)).not.toContain('vm-a');
+  });
+
+  it('still knows a test message when a term matches its header', async () => {
+    await api('PUT', '/api/settings', { redactTerms: ['user agent'] });
+    expect((await api('POST', `/api/sources/${SOURCE_ID}/test`, {})).statusCode).toBeLessThan(300);
+    const [stored] = hub.db.listMessages({ source: SOURCE_ID, limit: 1 });
+    expect(stored!.headers['user-agent']).toBe('notify-hub test button');
+    await postHook(hub, { event: 'a', severity: 'info', title: 'Hi' });
+  });
+
   it('refuses a term that would mask nearly everything', async () => {
     for (const term of ['', '--', 'e', 'a_b', 'x'.repeat(61), 'a<b>c']) {
       expect((await api('PUT', '/api/settings', { redactTerms: [term] })).statusCode, term).toBe(400);

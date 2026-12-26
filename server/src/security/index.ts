@@ -2,6 +2,7 @@ import {
   createCipheriv,
   createDecipheriv,
   createHash,
+  createHmac,
   hkdfSync,
   randomBytes,
   timingSafeEqual,
@@ -95,20 +96,31 @@ export interface Redactor {
   // True when a field with this name is masked.
   isSecret(name: string): boolean;
   headers(headers: Record<string, string>): Record<string, string>;
-  // Masks matching fields in JSON, form, and multipart bodies, and drops uploaded files. In
-  // every body, URLs lose their login and the values of matching query parameters. A multipart
+  // Masks matching fields in JSON, form, and multipart bodies, and drops uploaded files. A
+  // value next to a matching name, as in {"name": ..., "value": ...}, is masked too. In every
+  // body and header, URLs lose their login and the values of matching query parameters. A multipart
   // body that cannot be read is not kept.
   body(raw: string, contentType: string): string;
 }
 
-// Masks the built-in terms and the ones extraTerms returns at that moment.
-export function createLiveRedactor(extraTerms: () => string[]): Redactor {
+// Gives a masked value a short code that is the same for the same value, so an adapter can still
+// tell two machines apart. Without APP_SECRET the code cannot be checked against guesses.
+export function createMaskCode(appSecret: string): (value: string) => string {
+  const key = Buffer.from(hkdfSync('sha256', appSecret, '', 'notify-hub masked values', 32));
+  return (value) => createHmac('sha256', key).update(value).digest('hex').slice(0, 8);
+}
+
+// Masks the built-in terms, and the ones extraTerms returns at that moment with a code.
+export function createLiveRedactor(
+  extraTerms: () => string[],
+  maskCode: (value: string) => string,
+): Redactor {
   let current = { key: '[]', redactor: createRedactor() };
   const redactor = () => {
     const extra = extraTerms();
     const key = JSON.stringify(extra);
     if (key !== current.key) {
-      current = { key, redactor: createRedactor([...defaultRedactTerms, ...extra]) };
+      current = { key, redactor: createRedactor(defaultRedactTerms, { terms: extra, maskCode }) };
     }
     return current.redactor;
   };
@@ -119,12 +131,36 @@ export function createLiveRedactor(extraTerms: () => string[]): Redactor {
   };
 }
 
-export function createRedactor(terms: string[] = defaultRedactTerms): Redactor {
-  const normalize = (name: string) => name.toLowerCase().replace(/[-_. ]/g, '');
-  const secretTerms = terms.map(normalize);
-  const isSecret = (name: string) => {
-    const normalized = normalize(name);
-    return secretTerms.some((term) => normalized.includes(term));
+// A list entry such as {"name": "Token", "value": "..."} holds a field by its name.
+const PAIR_NAMES = new Set(['name', 'key']);
+
+export function createRedactor(
+  terms: string[] = defaultRedactTerms,
+  // Terms whose masked values get a code.
+  extra?: { terms: string[]; maskCode: (value: string) => string },
+): Redactor {
+  // NFKC makes accented letters equal however they are written.
+  const normalize = (name: string) =>
+    name
+      .normalize('NFKC')
+      .toLowerCase()
+      .replace(/[-_. ]/g, '');
+  const matcher = (words: string[]) => {
+    const normalizedTerms = words.map(normalize);
+    return (name: string) => {
+      const normalized = normalize(name);
+      return normalizedTerms.some((term) => normalized.includes(term));
+    };
+  };
+  const isBuiltIn = matcher(terms);
+  const isExtra = matcher(extra?.terms ?? []);
+  const isSecret = (name: string) => isBuiltIn(name) || isExtra(name);
+  // What a value is stored as when its name is masked; undefined when it is not.
+  const maskFor = (name: string, value: unknown): string | undefined => {
+    if (isBuiltIn(name)) return REDACTED;
+    if (!extra || !isExtra(name)) return undefined;
+    const text = typeof value === 'string' ? value : JSON.stringify(value);
+    return `${REDACTED.slice(0, -1)} ${extra.maskCode(text)}]`;
   };
 
   const redactText = (text: string) => maskUrls(text, isSecret, REDACTED);
@@ -133,8 +169,15 @@ export function createRedactor(terms: string[] = defaultRedactTerms): Redactor {
     if (typeof value === 'string') return redactText(value);
     if (Array.isArray(value)) return value.map(redactValue);
     if (value && typeof value === 'object') {
+      const entries = Object.entries(value);
+      const pairName = entries.find(
+        ([key, inner]) => PAIR_NAMES.has(key.toLowerCase()) && typeof inner === 'string' && isSecret(inner),
+      )?.[1] as string | undefined;
       return Object.fromEntries(
-        Object.entries(value).map(([key, inner]) => [key, isSecret(key) ? REDACTED : redactValue(inner)]),
+        entries.map(([key, inner]) => {
+          const name = pairName !== undefined && key.toLowerCase() === 'value' ? pairName : key;
+          return [key, maskFor(name, inner) ?? redactValue(inner)];
+        }),
       );
     }
     return value;
@@ -142,7 +185,8 @@ export function createRedactor(terms: string[] = defaultRedactTerms): Redactor {
 
   // A form value; one that holds a JSON object or list is masked inside.
   const redactField = (name: string, value: string): string => {
-    if (isSecret(name)) return REDACTED;
+    const masked = maskFor(name, value);
+    if (masked !== undefined) return masked;
     if (!/^\s*[{[]/.test(value)) return redactText(value);
     try {
       return JSON.stringify(redactValue(JSON.parse(value)));
@@ -155,7 +199,7 @@ export function createRedactor(terms: string[] = defaultRedactTerms): Redactor {
     isSecret,
     headers(headers) {
       return Object.fromEntries(
-        Object.entries(headers).map(([key, value]) => [key, isSecret(key) ? REDACTED : value]),
+        Object.entries(headers).map(([key, value]) => [key, maskFor(key, value) ?? redactText(value)]),
       );
     },
     body(raw, contentType) {

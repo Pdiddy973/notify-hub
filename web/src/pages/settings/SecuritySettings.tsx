@@ -125,15 +125,22 @@ function SecurityForm({ settings }: { settings: SettingsInfo }) {
       trustedProxies: settings.trustedProxies.join('\n'),
       redactTerms: settings.redactTerms.join('\n'),
     },
-    submit: (values) =>
+    // Only the edited list is sent, so the other one keeps a change made in another window.
+    submit: (_values, { trustedProxies, redactTerms }) =>
       api<SettingsInfo>('/settings', {
         method: 'PUT',
         body: {
-          trustedProxies: values.trustedProxies.split(/[\s,]+/).filter(Boolean),
-          redactTerms: values.redactTerms
-            .split(/[\n,]+/)
-            .map((term) => term.trim())
-            .filter(Boolean),
+          ...(trustedProxies === undefined
+            ? {}
+            : { trustedProxies: trustedProxies.split(/[\s,]+/).filter(Boolean) }),
+          ...(redactTerms === undefined
+            ? {}
+            : {
+                redactTerms: redactTerms
+                  .split(/[\n,]+/)
+                  .map((term) => term.trim())
+                  .filter(Boolean),
+              }),
         },
       }),
     onSaved: (data) => queryClient.setQueryData(keys.settings, data),
@@ -163,7 +170,7 @@ function SecurityForm({ settings }: { settings: SettingsInfo }) {
       >
         <TextAreaRow
           label="More fields to mask"
-          hint="Words in the names of other fields, one per line. Adapters get the masked value too, so a field you mask here also disappears from the Discord message. Messages already in the log stay as they are."
+          hint="Words in the names of other fields, one per line. Adapters get the masked value too, so the Discord message shows [redacted] with a short code instead. The code is the same for the same value, so two machines can still be told apart. Messages already in the log stay as they are."
           rows={4}
           value={form.values.redactTerms}
           onChange={form.set('redactTerms')}

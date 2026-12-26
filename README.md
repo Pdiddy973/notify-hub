@@ -624,7 +624,7 @@ The hub holds your bot token and source tokens, so every admin action needs a lo
 | Web UI | HTTPS with a self-signed certificate; plain HTTP only redirects, apart from webhooks and `/health` |
 | Reverse proxies | Forwarded headers are believed only from addresses listed under Trusted proxies, and only one hop deep |
 | Secrets at rest | AES-256-GCM with a key from `APP_SECRET`; the bot token is never shown again after saving |
-| Stored payloads | Headers and fields named like authorization, cookie, password, secret, token, or API key are masked before storage, and so are logins (`user:pass@`) and query parameters with such names in URLs anywhere in the body; uploaded files are not stored. Add other field names under Settings, Security |
+| Stored payloads | Headers and fields named like authorization, cookie, password, secret, token, or API key are masked before storage, and so are logins (`user:pass@`) and query parameters with such names in URLs anywhere in the body; uploaded files are not stored. Add other field names under Settings, Security; their values are replaced by a short code that is the same for the same value |
 | Service | Runs as the unprivileged `notifyhub` user with systemd hardening |
 | Backups and updates | Backups leave out login sessions and are served with `no-store`; updates download only from this repository's releases, over https from GitHub hosts, and must match the release checksum |
 

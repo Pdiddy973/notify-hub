@@ -12,6 +12,7 @@ const baseUrlSchema = z
 // must have 3 other characters; a shorter one would mask nearly everything.
 const redactTermSchema = z
   .string()
+  .normalize('NFKC')
   .trim()
   .max(60)
   .regex(/^[\p{L}\p{N} _.-]*$/u, 'Use only letters, numbers, spaces, dashes, underscores, and dots')

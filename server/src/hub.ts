@@ -31,7 +31,7 @@ import {
   createSpikeWatcher,
 } from './ingest/index.js';
 import { createQueue, createWorker, type Worker } from './queue/index.js';
-import { createLiveRedactor, createSecretBox } from './security/index.js';
+import { createLiveRedactor, createMaskCode, createSecretBox } from './security/index.js';
 import type { TlsFiles } from './security/tls.js';
 import { buildServer } from './server.js';
 import { createUpdateManager, type UpdateManager, type UpdateManagerDeps } from './updates/index.js';
@@ -153,7 +153,7 @@ export function createHub(deps: HubDeps): Hub {
     ...(deps.retryDelaysMs ? { retryDelaysMs: deps.retryDelaysMs } : {}),
   });
   const pipeline = createPipeline({ db, adapters, queue, settings });
-  const redact = createLiveRedactor(() => settings.hub().redactTerms);
+  const redact = createLiveRedactor(() => settings.hub().redactTerms, createMaskCode(appSecret));
   const alerts = createHubAlerts({ db, queue, settings, redact });
   // Blocks are saved, so a restart does not lift them.
   const blocker = createAddressBlocker({
