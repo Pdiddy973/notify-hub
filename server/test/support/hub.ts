@@ -92,6 +92,7 @@ export function createTestHub({
   let isReady = ready;
   let sent = 0;
   const channelProblem = vi.fn<(channelId: string) => string | undefined>(() => undefined);
+  const guildState = vi.fn<DiscordConnection['guildState']>(() => 'available');
   const send = vi.fn<DiscordSender['send']>(async () => ({ messageId: `discord-${++sent}` }));
   const connect = vi.fn(({ api, guildId }: ConnectOptions): DiscordConnection => ({
     sender: { send },
@@ -102,6 +103,7 @@ export function createTestHub({
       await api.saveChannels(guildId, [{ id: CHANNEL_ID, name: 'alerts', type: 'GuildText' }]);
       return 1;
     },
+    guildState,
     channelProblem,
     destroy: async () => {},
   }));
@@ -173,6 +175,7 @@ export function createTestHub({
     sqlite,
     send,
     connect,
+    guildState,
     channelProblem,
     restartRequests,
     logs,

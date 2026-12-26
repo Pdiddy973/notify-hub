@@ -39,6 +39,13 @@ describe('channel access', () => {
     expect(connection.channelProblem('gone')).toBe('deleted or hidden from the bot');
   });
 
+  it('tells a server the bot was removed from apart from one that is not known yet', () => {
+    expect(connect().guildState()).toBe('missing');
+    expect(connect({ available: false, members: { me: {} } }).guildState()).toBe('unknown');
+    expect(connect({ available: true, members: { me: null } }).guildState()).toBe('unknown');
+    expect(connect({ available: true, members: { me: {} } }).guildState()).toBe('available');
+  });
+
   it('says nothing while Discord has not sent the server', () => {
     expect(connect().channelProblem('any')).toBeUndefined();
     expect(

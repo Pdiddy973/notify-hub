@@ -213,6 +213,13 @@ export function createHub(deps: HubDeps): Hub {
     isHealthy: () => db.ping() && (connection?.isReady() ?? true),
   });
 
+  // Goes past the queue while the bot is connected, for alerts that must not wait in it.
+  const postAlertNow = async (alert: Parameters<typeof alerts.post>[0]) => {
+    if (!connection?.isReady()) postAlert(alert);
+    else if (!(await alerts.postNow(alert, connection.sender))) {
+      app.log.info({ event: alert.event }, 'No alert channel is set; not posted');
+    }
+  };
   const postAlert = (alert: Parameters<typeof alerts.post>[0], channelId?: string | null) => {
     if (!alerts.post(alert, channelId)) {
       app.log.info({ event: alert.event }, 'No alert channel is set; not posted');
@@ -409,9 +416,10 @@ export function createHub(deps: HubDeps): Hub {
       adapters,
       discordConfigured: () => discord.status().configured,
       connection: () => connection,
+      onDatabaseOk: () => alerts.remember(),
     }),
     db,
-    post: (alert) => postAlert(alert),
+    post: (alert, direct) => (direct ? postAlertNow(alert) : postAlert(alert)),
     log: maintenanceLog,
     ...deps.healthOptions,
   });

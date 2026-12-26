@@ -595,7 +595,7 @@ No new lines while the page fails means the requests are not reaching the hub: c
 Every minute the hub checks its database, the Discord connection, the bot's access to every channel you use, the delivery queue, message processing, and the adapter files. The dashboard shows each check, with **Check now**, and a red bar on every page names what is failing.
 
 - A check that fails twice in a row is posted to the alert channel, set under Settings, Discord. Another message follows when it works again.
-- A lost Discord connection can only be posted once it is back.
+- A lost Discord connection can only be posted once it is back. Alerts about the database and the delivery queue are sent past both, so they still arrive.
 
 </details>
 

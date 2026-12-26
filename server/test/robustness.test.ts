@@ -39,6 +39,27 @@ describe('adapter loading limits', () => {
     await working.close();
   });
 
+  it('answers a ping while requests wait in line', async () => {
+    const folder = createAdapterFolder();
+    folder.write(
+      'busy.js',
+      adapterSource({
+        id: 'busy',
+        normalize: 'const end = Date.now() + 100; while (Date.now() < end) {} return [];',
+      }),
+    );
+    const loader = await folder.open();
+    let finished = 0;
+    const requests = Array.from({ length: 5 }, () =>
+      loader.normalize('busy', input({})).then(() => finished++),
+    );
+    await loader.ping();
+    expect(finished).toBeLessThan(3);
+    await Promise.all(requests);
+    await loader.ping();
+    await folder.close();
+  });
+
   it('loads an adapter again when it is lost in a worker restart, and shows the error', async () => {
     const folder = createAdapterFolder();
     // Loads now, then hangs on every load once the deadline has passed.

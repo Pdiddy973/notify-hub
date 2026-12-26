@@ -385,15 +385,17 @@ The hub tests itself every minute. The alert channel gets an error when somethin
 | --- | --- | --- |
 | Database | Write and read a test row | SQLite locked, disk full, or file damaged |
 | Discord connection | The bot is connected | Bot offline, token revoked, or a Discord outage |
-| Channel access | The bot can view, send, and embed links in every channel that a rule or setting uses, from what Discord last told it | A channel was deleted or permissions changed |
+| Channel access | The bot is in the server, and can view, send, and embed links in every channel that a rule or setting uses, from what Discord last told it | A channel was deleted or permissions changed |
 | Delivery queue | The first delivery in line changes within 5 minutes while the bot is connected | Worker stuck |
-| Message processing | The first received webhook is processed within 5 minutes, and the adapter worker answers | Pipeline or adapter worker stuck |
+| Message processing | The first received webhook is processed within 5 minutes, the adapters load within 2 minutes, and the adapter worker answers | Pipeline or adapter worker stuck |
 | Adapter files | Every adapter file loads and passes its samples | A broken or edited adapter file |
 
 **Rules**
 
 - A check must fail twice, at least 30 seconds apart, before alerting, so a single blip stays quiet. A changed reason is posted again.
 - Failures are kept in `health_events`, so a restart does not repeat an alert.
+- A restart or a reconnect is not a recovery: a stuck failure ends only when the item first in line has changed.
+- Alerts about the database and the delivery queue go straight to Discord, not through either. An alert that could not be posted is tried again on the next run.
 - A lost Discord connection cannot be posted while it lasts; the UI shows a red banner, and the recovery is posted with the downtime.
 - If the whole hub is down, nothing inside it can announce that. An Uptime Kuma HTTP monitor on `/health` does, through its own path. `/health` also answers not ok while the bot is offline, so no second alert path is needed.
 - `/health` returns only ok or not ok without a login; the dashboard shows each check.

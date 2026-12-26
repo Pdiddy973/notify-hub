@@ -23,7 +23,7 @@ describe('self-check monitor', () => {
   const setup = (check: Partial<HealthCheck> = {}, timeoutMs?: number) => {
     const db = createSqliteDatabase(sqlite, createSecretBox(APP_SECRET));
     const run = vi.fn<() => HealthOutcome | Promise<HealthOutcome>>(() => ({ ok: true }));
-    const post = vi.fn<(alert: AdapterMessage) => void>();
+    const post = vi.fn<(alert: AdapterMessage, direct: boolean) => void | Promise<void>>();
     const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
     const monitor = createHealthMonitor({
       checks: [{ name: 'queue', label: 'Delivery queue', severity: 'error', run, ...check }],
@@ -142,6 +142,55 @@ describe('self-check monitor', () => {
     expect(log.error).toHaveBeenCalled();
     expect(post).toHaveBeenCalledOnce();
     expect(await tick({ ok: true })).toMatchObject({ status: 'ok' });
+  });
+
+  it('keeps a known failure while it is too early to call it over', async () => {
+    const { db, post, tick } = setup();
+    expect(await tick({ ok: true, waiting: true })).toMatchObject({ status: 'ok' });
+    await tick(failure('stuck'));
+    await tick(failure('stuck'));
+    expect(await tick({ ok: true, waiting: true })).toMatchObject({ status: 'failing', detail: 'stuck' });
+    expect(db.listOpenHealthEvents()).toHaveLength(1);
+    expect(post).toHaveBeenCalledOnce();
+    expect(await tick({ ok: true })).toMatchObject({ status: 'ok' });
+  });
+
+  it('posts a failed alert again on the next run', async () => {
+    const { post, tick } = setup({ direct: true });
+    post.mockRejectedValueOnce(new Error('offline'));
+    await tick(failure('stuck'));
+    await tick(failure('stuck'));
+    await tick(failure('stuck'));
+    await tick(failure('stuck'));
+    expect(post.mock.calls.map(([{ event }, direct]) => [event, direct])).toEqual([
+      ['check-failed', true],
+      ['check-failed', true],
+    ]);
+  });
+
+  it('saves the end of a failure later when the database refuses it', async () => {
+    const { db, post, tick } = setup();
+    await tick(failure('stuck'));
+    await tick(failure('stuck'));
+    vi.spyOn(db, 'updateHealthEvent').mockImplementationOnce(() => {
+      throw new Error('disk full');
+    });
+    await tick({ ok: true });
+    expect(db.listOpenHealthEvents()).toHaveLength(1);
+    await tick({ ok: true });
+    expect(db.listOpenHealthEvents()).toHaveLength(0);
+    expect(post).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not wait for a running check when it closes', async () => {
+    const { run, post, monitor } = setup();
+    run.mockReturnValue(new Promise(() => {}));
+    const running = monitor.run();
+    const started = performance.now();
+    await monitor.close();
+    expect((await running).checks[0]).toMatchObject({ status: 'pending' });
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(post).not.toHaveBeenCalled();
   });
 
   it('removes only failures that ended before the given time', () => {

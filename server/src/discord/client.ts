@@ -21,6 +21,9 @@ export interface DiscordConnection {
   guildName(): string | undefined;
   // Saves the guild's text channels through the API and returns how many there are.
   syncChannels(): Promise<number>;
+  // Whether the bot is in the server, from what Discord last told it; unknown before that and
+  // during a Discord outage.
+  guildState(): 'available' | 'missing' | 'unknown';
   // Why the bot cannot post in a channel, from what Discord last told it; undefined when it can.
   channelProblem(channelId: string): string | undefined;
   destroy(): Promise<void>;
@@ -122,6 +125,11 @@ export function connectDiscord({
     botUser: () => client.user?.username,
     guildName: () => client.guilds.cache.get(guildId)?.name,
     syncChannels,
+    guildState() {
+      const guild = client.guilds.cache.get(guildId);
+      if (!guild) return client.isReady() ? 'missing' : 'unknown';
+      return guild.available && guild.members.me ? 'available' : 'unknown';
+    },
     channelProblem(channelId) {
       const guild = client.guilds.cache.get(guildId);
       const me = guild?.members.me;

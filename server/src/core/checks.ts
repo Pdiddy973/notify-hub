@@ -10,8 +10,12 @@ export interface HubCheckDeps {
   adapters: AdapterRegistry;
   discordConfigured(): boolean;
   connection(): DiscordConnection | undefined;
+  // Called each time the database is found to work.
+  onDatabaseOk?(): void;
   // Work that has not moved for this long is stuck.
   stuckMs?: number;
+  // Adapters that take longer than this to load count as failed.
+  loadMs?: number;
   now?: () => number;
 }
 
@@ -24,13 +28,28 @@ function list(names: string[]): string {
   return names.slice(0, LISTED).join(', ') + (more > 0 ? `, and ${more} more` : '');
 }
 
-// True once the same item has been first in line for stuckMs.
+// Watches the first item in line. It is stuck once it has been the same one for stuckMs, and
+// moving when it changed or nothing waits. Until then it is waiting, also right after the start,
+// when the item before it is not known.
 function createStuckWatch(stuckMs: number, now: () => number) {
   let first: { id: number; since: number } | undefined;
-  return (id: number | undefined): boolean => {
-    if (id === undefined) first = undefined;
-    else if (first?.id !== id) first = { id, since: now() };
-    return first !== undefined && now() - first.since >= stuckMs;
+  let started = false;
+  return {
+    see(id: number | undefined): 'moving' | 'waiting' | 'stuck' {
+      const moved = started && first?.id !== id;
+      started = true;
+      if (id === undefined) {
+        first = undefined;
+        return 'moving';
+      }
+      if (first?.id !== id) first = { id, since: now() };
+      if (moved) return 'moving';
+      return now() - first.since >= stuckMs ? 'stuck' : 'waiting';
+    },
+    // Time in which the item cannot move does not count.
+    pause() {
+      if (first) first.since = now();
+    },
   };
 }
 
@@ -41,30 +60,47 @@ export function createHubChecks({
   adapters,
   discordConfigured,
   connection,
+  onDatabaseOk,
   stuckMs = 5 * 60_000,
+  loadMs = 2 * 60_000,
   now = Date.now,
 }: HubCheckDeps): HealthCheck[] {
-  const queueStuck = createStuckWatch(stuckMs, now);
-  const processingStuck = createStuckWatch(stuckMs, now);
+  const queueWatch = createStuckWatch(stuckMs, now);
+  const processingWatch = createStuckWatch(stuckMs, now);
   const minutes = Math.round(stuckMs / 60_000);
-  let adaptersReady = false;
+  const startedAt = now();
+  let loading: 'loading' | 'loaded' | 'failed' = 'loading';
   void adapters.ready.then(
-    () => (adaptersReady = true),
-    () => {},
+    () => (loading = 'loaded'),
+    () => (loading = 'failed'),
   );
+  // Set while the adapters cannot be tested.
+  const notLoaded = (): HealthOutcome | undefined => {
+    if (loading === 'loaded') return undefined;
+    if (loading === 'failed') {
+      return { ok: false, detail: 'The adapters could not be loaded. The hub log shows why.' };
+    }
+    return now() - startedAt < loadMs
+      ? { skipped: 'The adapters are still loading' }
+      : { ok: false, detail: 'The adapters are taking too long to load. The hub log may show why.' };
+  };
 
   return [
     {
       name: 'database',
       label: 'Database',
       severity: 'error',
-      run: () =>
-        db.ping()
-          ? OK
-          : {
-              ok: false,
-              detail: 'The database does not take writes. Check the free disk space and the hub log.',
-            },
+      direct: true,
+      run() {
+        if (db.ping()) {
+          onDatabaseOk?.();
+          return OK;
+        }
+        return {
+          ok: false,
+          detail: 'The database does not take writes. Check the free disk space and the hub log.',
+        };
+      },
     },
     {
       name: 'discord',
@@ -83,6 +119,11 @@ export function createHubChecks({
       run() {
         const bot = connection();
         if (!bot?.isReady()) return { skipped: 'The bot is not connected' };
+        const server = bot.guildState();
+        if (server === 'unknown') return { skipped: 'Discord has not sent the server yet' };
+        if (server === 'missing') {
+          return { ok: false, detail: 'The bot is not in the Discord server any more. Invite it again.' };
+        }
         const { alertChannelId, fallbackChannelId } = settings.hub();
         const used = new Set([
           ...db.listRoutes().flatMap((route) => (route.enabled && route.channelId ? [route.channelId] : [])),
@@ -102,14 +143,16 @@ export function createHubChecks({
       name: 'queue',
       label: 'Delivery queue',
       severity: 'error',
+      direct: true,
       run() {
         if (!connection()?.isReady()) {
-          queueStuck(undefined);
+          queueWatch.pause();
           return { skipped: 'The bot is not connected' };
         }
-        return queueStuck(db.oldestQueuedDelivery(new Date(now()).toISOString())?.id)
+        const progress = queueWatch.see(db.oldestQueuedDelivery(new Date(now()).toISOString())?.id);
+        return progress === 'stuck'
           ? { ok: false, detail: `A waiting message has not been sent for over ${minutes} minutes.` }
-          : OK;
+          : { ok: true, waiting: progress === 'waiting' };
       },
     },
     {
@@ -117,20 +160,21 @@ export function createHubChecks({
       label: 'Message processing',
       severity: 'error',
       async run() {
-        if (!adaptersReady) return { skipped: 'The adapters are still loading' };
-        if (processingStuck(db.listMessageIds('received')[0])) {
+        const problem = notLoaded();
+        if (problem) return problem;
+        const progress = processingWatch.see(db.listMessageIds('received')[0]);
+        if (progress === 'stuck') {
           return {
             ok: false,
             detail: `A received webhook has not been processed for over ${minutes} minutes.`,
           };
         }
-        // Any answer shows that the adapter worker runs.
-        await adapters.normalize('standard', {
-          body: { event: 'self-check', severity: 'debug', title: 'Self-check' },
-          headers: {},
-          config: {},
-        });
-        return OK;
+        try {
+          await adapters.ping();
+        } catch {
+          return { ok: false, detail: 'The adapter worker does not answer. The hub log shows why.' };
+        }
+        return { ok: true, waiting: progress === 'waiting' };
       },
     },
     {
@@ -138,7 +182,8 @@ export function createHubChecks({
       label: 'Adapter files',
       severity: 'warning',
       run() {
-        if (!adaptersReady) return { skipped: 'The adapters are still loading' };
+        const problem = notLoaded();
+        if (problem) return problem;
         const { adapters: loaded, failed } = adapters.list();
         const broken = [
           ...loaded.filter(({ status }) => status !== 'ok').map(({ file }) => file),

@@ -2,7 +2,9 @@ import type { AdapterMessage, HealthCheckInfo, HealthCheckName, HealthInfo } fro
 import type { Database } from '../db/index.js';
 import { formatDuration } from './states.js';
 
-export type HealthOutcome = { ok: true } | { ok: false; detail: string } | { skipped: string };
+export type HealthOutcome =
+  // waiting: nothing is wrong yet, but it is too early to call a known failure over.
+  { ok: true; waiting?: boolean } | { ok: false; detail: string } | { skipped: string };
 
 export interface HealthCheck {
   name: HealthCheckName;
@@ -10,6 +12,8 @@ export interface HealthCheck {
   severity: 'error' | 'warning';
   // True when a failure cannot be posted to Discord; only the recovery is.
   silent?: boolean;
+  // True when the database or the queue may be what is broken, so the alert must not need them.
+  direct?: boolean;
   run(): Promise<HealthOutcome> | HealthOutcome;
 }
 
@@ -35,7 +39,7 @@ interface CheckState {
   checkedAt?: string;
   firstFailedAt?: string;
   // The failure being reported; without an id when it could not be saved.
-  failure?: { id?: number; startedAt: string; detail: string };
+  failure?: { id?: number; startedAt: string; detail: string; unposted?: boolean };
 }
 
 // Runs the hub's checks on a timer, records failures, and posts an alert when a check starts
@@ -52,7 +56,8 @@ export function createHealthMonitor({
 }: HealthMonitorOptions & {
   checks: HealthCheck[];
   db: Pick<Database, 'listOpenHealthEvents' | 'insertHealthEvent' | 'updateHealthEvent'>;
-  post(alert: AdapterMessage): void;
+  // direct: send it without the queue. Rejects when the alert was not posted.
+  post(alert: AdapterMessage, direct: boolean): Promise<void> | void;
   log: Record<'info' | 'warn' | 'error', (details: object, message: string) => void>;
   now?: () => Date;
 }): HealthMonitor {
@@ -83,11 +88,37 @@ export function createHealthMonitor({
     }
   };
 
+  // Posts without holding up the checks; a failed alert is posted again on the next run.
+  function send(alert: AdapterMessage, direct = false, onFail?: () => void) {
+    void (async () => post(alert, direct))().catch((err: unknown) => {
+      log.error({ err }, 'Posting a self-check alert failed');
+      onFail?.();
+    });
+  }
+
+  // Ended failures whose end could not be saved yet, by id.
+  const unsaved = new Map<number, string>();
+  function saveEnded() {
+    for (const [id, resolvedAt] of unsaved) {
+      attempt('Saving a self-check', () => {
+        db.updateHealthEvent(id, { resolvedAt });
+        unsaved.delete(id);
+      });
+    }
+  }
+
+  let closing = false;
+  let signalClose = () => {};
+  const closed = new Promise<HealthOutcome>((resolve) => {
+    signalClose = () => resolve({ skipped: 'The hub is stopping' });
+  });
+
   async function outcomeOf(check: HealthCheck): Promise<HealthOutcome> {
     let timer: NodeJS.Timeout | undefined;
     try {
       return await Promise.race([
         (async () => check.run())(),
+        closed,
         new Promise<HealthOutcome>((resolve) => {
           timer = setTimeout(
             () => resolve({ ok: false, detail: `The check did not finish in ${timeoutMs / 1000} s` }),
@@ -104,29 +135,32 @@ export function createHealthMonitor({
 
   function failed(check: HealthCheck, state: CheckState, detail: string, at: string) {
     state.detail = detail;
-    const alert = (startedAt: string) => {
+    const alert = (failure: NonNullable<CheckState['failure']>) => {
       log.warn({ check: check.name, detail }, 'Self-check failing');
       if (check.silent) return;
-      attempt('Posting a self-check alert', () =>
-        post({
+      const since = Math.floor(Date.parse(failure.startedAt) / 1000);
+      delete failure.unposted;
+      send(
+        {
           event: 'check-failed',
           severity: check.severity,
           title: `Self-check failed: ${check.label}`,
           body: detail,
-          fields: [
-            { name: 'Since', value: `<t:${Math.floor(Date.parse(startedAt) / 1000)}:f>`, inline: true },
-          ],
-        }),
+          fields: [{ name: 'Since', value: `<t:${since}:f>`, inline: true }],
+        },
+        check.direct,
+        () => (failure.unposted = true),
       );
     };
 
     const { failure } = state;
     if (failure) {
-      if (failure.detail === detail) return;
-      failure.detail = detail;
-      const { id } = failure;
-      if (id !== undefined) attempt('Saving a self-check', () => db.updateHealthEvent(id, { detail }));
-      alert(failure.startedAt);
+      if (failure.detail !== detail) {
+        failure.detail = detail;
+        const { id } = failure;
+        if (id !== undefined) attempt('Saving a self-check', () => db.updateHealthEvent(id, { detail }));
+      } else if (!failure.unposted) return;
+      alert(failure);
       return;
     }
     state.firstFailedAt ??= at;
@@ -140,7 +174,7 @@ export function createHealthMonitor({
     );
     state.status = 'failing';
     state.failure = { ...(id === undefined ? {} : { id }), startedAt, detail };
-    alert(startedAt);
+    alert(state.failure);
   }
 
   function passed(check: HealthCheck, state: CheckState, at: string) {
@@ -152,22 +186,21 @@ export function createHealthMonitor({
     if (!failure) return;
     const { id, startedAt } = failure;
     if (id !== undefined) {
-      attempt('Saving a self-check', () => db.updateHealthEvent(id, { resolvedAt: at }));
+      unsaved.set(id, at);
+      saveEnded();
     }
     const lasted = formatDuration(Date.parse(at) - Date.parse(startedAt));
     log.info({ check: check.name, lasted }, 'Self-check works again');
-    attempt('Posting a self-check alert', () =>
-      post({
-        event: 'check-recovered',
-        severity: 'success',
-        title: `Working again: ${check.label}`,
-        body: `${failure.detail}\n\nThis lasted ${lasted}.`,
-      }),
-    );
+    send({
+      event: 'check-recovered',
+      severity: 'success',
+      title: `Working again: ${check.label}`,
+      body: `${failure.detail}\n\nThis lasted ${lasted}.`,
+    });
   }
 
-  let closing = false;
   async function runAll() {
+    saveEnded();
     for (const check of checks) {
       const outcome = await outcomeOf(check);
       if (closing) return;
@@ -180,8 +213,9 @@ export function createHealthMonitor({
         state.status = 'skipped';
         state.detail = outcome.skipped;
         delete state.firstFailedAt;
-      } else if (outcome.ok) passed(check, state, at);
-      else failed(check, state, outcome.detail, at);
+      } else if (outcome.ok) {
+        if (!outcome.waiting || !state.failure) passed(check, state, at);
+      } else failed(check, state, outcome.detail, at);
     }
   }
 
@@ -222,6 +256,8 @@ export function createHealthMonitor({
     async close() {
       closing = true;
       clearInterval(timer);
+      // Ends the check that is running, so it does not hold up the stop.
+      signalClose();
       await current?.catch(() => {});
     },
   };
