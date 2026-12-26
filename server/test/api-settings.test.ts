@@ -29,7 +29,7 @@ describe('settings API', () => {
       alertChannelId: null,
       messageRetentionDays: 30,
       bodyLimitKb: 1024,
-      sourceLimitPerMinute: 600,
+      sourceLimitPerMinute: 300,
       version: '0.0.0',
       activeBodyLimitKb: 4,
       webhookPort: null,
@@ -44,6 +44,10 @@ describe('settings API', () => {
     expect((await api('PUT', '/api/settings', { alertChannelId: null })).json().alertChannelId).toBeNull();
     expect((await api('PUT', '/api/settings', { fallbackChannelId: 'general' })).statusCode).toBe(400);
     expect((await api('PUT', '/api/settings', { bodyLimitKb: 1 })).statusCode).toBe(400);
+    // An empty field must not turn the limit off.
+    const empty = await api('PUT', '/api/settings', { sourceLimitPerMinute: null });
+    expect(empty.statusCode).toBe(400);
+    expect(empty.body).toContain('0 is no limit');
   });
 
   it('accepts only an http(s) webhook base URL without a trailing slash', async () => {

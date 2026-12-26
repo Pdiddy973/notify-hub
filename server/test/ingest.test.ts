@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { REDACTED } from '../src/security/index.js';
 import {
   adminClient,
@@ -122,6 +122,28 @@ describe('ingest', () => {
     // The sender is not blocked: a raised limit lets it through at once.
     await api('PUT', '/api/settings', { sourceLimitPerMinute: 0 });
     expect((await postHook(hub, message)).statusCode).toBe(202);
+  });
+
+  it('sends the alert about a limit ahead of the queue of the same channel', async () => {
+    hub = createTestHub();
+    // The webhooks never finish sending, so the queue of the channel stands still.
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    hub.send.mockImplementation(async (_channel, embed) => {
+      if (embed.title?.includes(message.title)) await held;
+      return { messageId: 'sent' };
+    });
+    const api = await adminClient(hub);
+    await api('PUT', '/api/settings', { sourceLimitPerMinute: 2, alertChannelId: '300000000000000001' });
+    hub.db.replaceRoutes(SOURCE_ID, [{ channelId: '300000000000000001' }]);
+    for (let i = 0; i < 2; i++) await postHook(hub, message);
+    await vi.waitFor(() => expect(hub.db.queueDepth()).toBe(2));
+    await postHook(hub, message);
+    const titles = () => hub.send.mock.calls.map(([, embed]) => embed.title).join();
+    await vi.waitFor(() => expect(titles()).toContain('Sonarr sends too many messages'));
+    expect(hub.db.queueDepth()).toBeGreaterThanOrEqual(2);
+    release();
+    await vi.waitFor(() => expect(hub.send).toHaveBeenCalledTimes(3));
   });
 
   it('stores bodies of any content type as text', async () => {

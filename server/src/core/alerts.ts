@@ -1,7 +1,7 @@
 import { HUB_SOURCE_ID, renderEmbed, type AdapterMessage, type StandardMessage } from '@notify-hub/shared';
 import type { Database } from '../db/index.js';
 import { isRetryable, type DiscordSender } from '../discord/index.js';
-import type { DiscardSender } from '../ingest/index.js';
+import { SUSTAINED_MINUTES, type DiscardSender } from '../ingest/index.js';
 import type { Queue } from '../queue/index.js';
 import type { Redactor } from '../security/index.js';
 import type { SettingsStore } from './settings.js';
@@ -129,8 +129,8 @@ export function sourceLimitAlert(sourceName: string, limit: number): AdapterMess
     severity: 'warning',
     title: `${sourceName} sends too many messages`,
     body:
-      `The hub accepts ${limit} webhooks per minute from one source and refuses the rest. Check the service ` +
-      'for a loop, or raise the limit in Settings, General.',
+      `The hub accepts ${limit} webhooks per minute and ${limit * SUSTAINED_MINUTES} per hour from one source ` +
+      'and refuses the rest. Check the service for a loop, or raise the limit in Settings, General.',
   };
 }
 

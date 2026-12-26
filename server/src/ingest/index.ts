@@ -16,6 +16,7 @@ export {
   createSpikeWatcher,
   GUARD_WINDOW_MS,
   plainAddress,
+  SUSTAINED_MINUTES,
   rangeProblem,
   type AddressBlocker,
   type DiscardSender,

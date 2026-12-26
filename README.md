@@ -134,7 +134,7 @@ Turning a source off discards its webhooks; deleting it also deletes its own rul
 - The **Discarded** page lists rejected requests by sender and reason, without the body or the token. An address with more than 20 bad requests in 10 minutes is blocked for 15 minutes; list hosts that run several services under Never block.
 - When discards reach 50 in 10 minutes, an alert goes to the alert channel set in Settings.
 - These numbers are settings on the Discarded page.
-- A source may send 600 webhooks per minute. More are refused with 429 and listed as `too many messages`, and the alert channel gets one alert, so a service in a loop cannot flood a channel. Change **Webhooks per source** under Settings, General; 0 is no limit.
+- A source may send 300 webhooks per minute, and ten times that per hour, which is about as fast as Discord takes messages for one channel. More are refused with 429, are not stored, and are listed as `too many messages`. The alert channel gets one alert, so check the service for a loop. Change **Webhooks per source** under Settings, General; 0 is no limit.
 
 </details>
 

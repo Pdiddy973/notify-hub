@@ -174,7 +174,10 @@ export function createHub(deps: HubDeps): Hub {
   const limiter = createSourceLimiter({
     onLimit(sourceId, limit) {
       app.log.warn({ sourceId, limit }, 'A source is over its limit of webhooks per minute');
-      postAlert(sourceLimitAlert(db.getSource(sourceId)?.name ?? sourceId, limit));
+      // The queue may be full of this source's messages.
+      postAlertNow(sourceLimitAlert(db.getSource(sourceId)?.name ?? sourceId, limit)).catch((err: unknown) =>
+        app.log.error({ err, sourceId }, 'Posting an alert failed'),
+      );
     },
   });
 

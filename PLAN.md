@@ -372,7 +372,7 @@ No message is silently lost: every request is stored first, delivery is retried,
 | Bot offline | Messages wait in the queue and send when the bot reconnects; status shown on the dashboard |
 | Unrouted messages | Go to a configurable fallback channel, or are logged as unrouted if none is set |
 | Adapter errors | Raw payload is kept; a plain-text fallback embed is sent so nothing is lost |
-| Loop protection | A source may send 600 webhooks per minute (a setting; 0 is no limit). More are answered 429 before the body is read, counted in the discarded log, and reported once to the alert channel |
+| Loop protection | A source may send 300 webhooks per minute (a setting; 0 is no limit) and ten times that per hour, close to what Discord takes per channel. More are answered 429 before the body is read, counted in the discarded log, and reported once to the alert channel |
 | Retention | Hourly job deletes messages and deliveries older than the retention setting, in batches, keeping messages with a delivery still queued or sending; default 30 days |
 | Database care | WAL mode, scheduled backups with `VACUUM INTO`, and compaction of the live database after backups (section 18.2) |
 | Monitoring | `/health` endpoint, plus the self-checks and alerts below |
