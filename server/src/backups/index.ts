@@ -33,8 +33,6 @@ export interface BackupManager {
   // Takes a pre-restore backup, writes the marker, and asks for a restart.
   startRestore(name: string): Promise<RestoreStarted>;
   nextRuns(): string[];
-  // The zone the schedule uses.
-  timezone(): string;
   // Rebuilds the schedule after the settings changed.
   settingsChanged(): void;
   // The operation holding the maintenance lock, or "restart" once a restart was asked for.
@@ -207,14 +205,23 @@ export function createBackupManager(deps: BackupManagerDeps): BackupManager {
             startedAt: new Date().toISOString(),
             preRestoreBackup: preRestore.name,
           };
-          db.insertHistory({
+          const { id } = db.insertHistory({
             action: 'restore',
             status: 'running',
             version,
             trigger: 'manual',
             backup: name,
           });
-          markers.write(markerFiles.restorePending, pending);
+          try {
+            markers.write(markerFiles.restorePending, pending);
+          } catch (err) {
+            db.updateHistory(id, {
+              status: 'failed',
+              finishedAt: new Date().toISOString(),
+              error: err instanceof Error ? err.message : String(err),
+            });
+            throw err;
+          }
           restarting = true;
           log.info({ backup: name, preRestoreBackup: preRestore.name }, 'Restore requested; restarting');
           deps.restart('restore');
@@ -224,7 +231,6 @@ export function createBackupManager(deps: BackupManagerDeps): BackupManager {
       );
     },
     nextRuns: () => job.nextRuns(3).map((date) => date.toISOString()),
-    timezone,
     settingsChanged: () => job.refresh(),
     busy: () => (restarting ? 'restart' : lock.current()),
     close: () => job.stop(),

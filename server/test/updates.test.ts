@@ -256,6 +256,36 @@ describe('updates', () => {
     expect((await status()).progress).toBeUndefined();
   });
 
+  it('records a switch that fails as one failed update', async () => {
+    await start({
+      updateOptions: {
+        switchCurrent: () => {
+          throw new Error('read-only folder');
+        },
+      },
+    });
+    await call('POST', '/api/updates/check');
+    expect((await call('POST', '/api/updates/apply', { version: '0.1.0', backup: true })).statusCode).toBe(
+      500,
+    );
+    const history = hub.db.listHistory({ action: 'update' });
+    expect(history).toMatchObject([{ status: 'failed', error: 'read-only folder' }]);
+    expect(existsSync(join(dataDir, markerFiles.updatePending))).toBe(false);
+  });
+
+  it('restarts into the new release when its alert cannot be saved', async () => {
+    await start();
+    await call('PUT', '/api/settings', { alertChannelId: CHANNEL_ID });
+    await call('POST', '/api/updates/check');
+    hub.sqlite.sqlite.exec(
+      "CREATE TRIGGER full BEFORE INSERT ON messages BEGIN SELECT RAISE(ABORT, 'disk is full'); END",
+    );
+    const applied = await call('POST', '/api/updates/apply', { version: '0.1.0', backup: true });
+    expect(applied.statusCode, applied.body).toBe(202);
+    expect(hub.restartRequests).toHaveBeenCalledOnce();
+    expect(hub.db.listHistory({ action: 'update' })).toMatchObject([{ status: 'running' }]);
+  });
+
   it('needs room for the backup, database changes, and a rollback', async () => {
     let free = 0;
     await start({ updateOptions: { freeBytes: () => free } });

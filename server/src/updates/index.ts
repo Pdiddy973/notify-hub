@@ -218,7 +218,7 @@ export function createUpdateManager(deps: UpdateManagerDeps): UpdateManager {
       schema,
       node: process.versions.node,
       settings: settings.updates(),
-      serverTimezone: timezone(),
+      serverTimezone: serverTimezone(),
       nextRuns: job.nextRuns(3).map((date) => date.toISOString()),
       ...(state.lastCheckedAt ? { lastCheckedAt: state.lastCheckedAt } : {}),
       ...(state.checkError ? { checkError: state.checkError } : {}),
@@ -334,6 +334,7 @@ export function createUpdateManager(deps: UpdateManagerDeps): UpdateManager {
       rmSync(partial, { recursive: true, force: true });
     };
     cleanUp();
+    let historyId: number | undefined;
     try {
       mkdirSync(download, { recursive: true });
       mkdirSync(partial, { recursive: true });
@@ -365,7 +366,7 @@ export function createUpdateManager(deps: UpdateManagerDeps): UpdateManager {
         backup = (await backups!.service.createLocked('pre-update', `Before updating to ${info.version}`))
           .name;
       }
-      db.insertHistory({
+      historyId = db.insertHistory({
         action: 'update',
         status: 'running',
         version,
@@ -373,7 +374,7 @@ export function createUpdateManager(deps: UpdateManagerDeps): UpdateManager {
         fromVersion: version,
         toVersion: info.version,
         ...(backup ? { backup } : {}),
-      });
+      }).id;
       const pending: UpdatePending = {
         from: version,
         to: info.version,
@@ -407,16 +408,22 @@ export function createUpdateManager(deps: UpdateManagerDeps): UpdateManager {
       setProgress(undefined);
       log.error({ err: describeError(err), version: info.version }, 'Update failed');
       if (!(err instanceof UpdateProblem && err.statusCode === 409)) {
-        db.insertHistory({
-          action: 'update',
-          status: 'failed',
-          version,
-          trigger,
-          fromVersion: version,
-          toVersion: info.version,
-          finishedAt: finished(),
-          error: describeError(err),
-        });
+        const outcome = { status: 'failed', finishedAt: finished(), error: describeError(err) } as const;
+        try {
+          if (historyId !== undefined) db.updateHistory(historyId, outcome);
+          else {
+            db.insertHistory({
+              action: 'update',
+              version,
+              trigger,
+              fromVersion: version,
+              toVersion: info.version,
+              ...outcome,
+            });
+          }
+        } catch (saveErr) {
+          log.error({ err: describeError(saveErr) }, 'Saving a failed update failed');
+        }
       }
       throw err;
     }
@@ -628,11 +635,13 @@ export function createUpdateManager(deps: UpdateManagerDeps): UpdateManager {
       const refreshed = refreshLauncherFile(layout.appDir, layout.releaseDir);
       if (refreshed === undefined || refreshed <= deps.launcherVersion) return;
       log.info({ launcher: refreshed }, 'Launcher refreshed; restarting once the queue is empty');
-      void waitForEmptyQueue().then(() => {
-        if (closed || restarting) return;
-        restarting = true;
-        deps.restart('launcher refreshed');
-      });
+      waitForEmptyQueue()
+        .then(() => {
+          if (closed || restarting) return;
+          restarting = true;
+          deps.restart('launcher refreshed');
+        })
+        .catch((err: unknown) => log.error({ err: describeError(err) }, 'Waiting for the queue failed'));
     } catch (err) {
       log.error({ err: describeError(err) }, 'Refreshing the launcher failed');
     }
@@ -695,7 +704,9 @@ export function createUpdateManager(deps: UpdateManagerDeps): UpdateManager {
   if (deps.checkIntervalMs !== null) {
     const interval = deps.checkIntervalMs ?? 6 * HOUR_MS;
     const tick = () => {
-      void check().finally(() => later(interval, tick));
+      check()
+        .catch((err: unknown) => log.error({ err: describeError(err) }, 'The update check failed'))
+        .finally(() => later(interval, tick));
     };
     later(60_000, tick);
   }
@@ -726,7 +737,7 @@ export function createUpdateManager(deps: UpdateManagerDeps): UpdateManager {
             'pre-restore',
             `Before rolling back to ${target.version}`,
           );
-          db.insertHistory({
+          const { id } = db.insertHistory({
             action: 'rollback',
             status: 'running',
             version,
@@ -736,14 +747,19 @@ export function createUpdateManager(deps: UpdateManagerDeps): UpdateManager {
             backup: target.backup,
           });
           // The launcher rolls back on the next start: the marker already counts two starts.
-          markers.write(markerFiles.updatePending, {
-            from: target.version,
-            to: version,
-            backup: target.backup,
-            attempts: 2,
-            startedAt: new Date().toISOString(),
-            trigger: 'rollback',
-          } satisfies UpdatePending);
+          try {
+            markers.write(markerFiles.updatePending, {
+              from: target.version,
+              to: version,
+              backup: target.backup,
+              attempts: 2,
+              startedAt: new Date().toISOString(),
+              trigger: 'rollback',
+            } satisfies UpdatePending);
+          } catch (err) {
+            db.updateHistory(id, { status: 'failed', finishedAt: finished(), error: describeError(err) });
+            throw err;
+          }
           restarting = true;
           status.emit('updates.restarting', { from: version, to: target.version });
           log.info(
