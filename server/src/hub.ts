@@ -5,6 +5,7 @@ import { createBotApi, registerAdminApi, type DiscordControl } from './api/index
 import { createBackupManager, type BackupManager } from './backups/index.js';
 import { createHubAlerts, sourceLimitAlert, spikeAlert } from './core/alerts.js';
 import { createHubChecks } from './core/checks.js';
+import { createHeartbeats, type Heartbeats } from './core/heartbeats.js';
 import { createHealthMonitor, type HealthMonitor, type HealthMonitorOptions } from './core/health.js';
 import { createPipeline, createSettingsStore } from './core/index.js';
 import { createMessageEvents, createStatusEvents, observeDatabase } from './core/events.js';
@@ -119,6 +120,7 @@ export interface Hub {
   // Settles once the adapters have loaded.
   ready: Promise<void>;
   health: HealthMonitor;
+  heartbeats: Heartbeats;
   // Present when the hub has a data folder.
   backups?: BackupManager;
   updates?: UpdateManager;
@@ -152,7 +154,20 @@ export function createHub(deps: HubDeps): Hub {
     onEnqueue: () => worker?.wake(),
     ...(deps.retryDelaysMs ? { retryDelaysMs: deps.retryDelaysMs } : {}),
   });
-  const pipeline = createPipeline({ db, adapters, queue, settings });
+  const pipeline = createPipeline({
+    db,
+    adapters,
+    queue,
+    settings,
+    onSeen(source, keys, receivedAt) {
+      // A failed heartbeat must not stop the message.
+      try {
+        heartbeats.seen(source, keys, receivedAt);
+      } catch (err) {
+        app.log.error({ err, sourceId: source.id }, 'Saving a heartbeat failed');
+      }
+    },
+  });
   const redact = createLiveRedactor(() => settings.hub().redactTerms, createMaskCode(appSecret));
   const alerts = createHubAlerts({ db, queue, settings, redact });
   // Blocks are saved, so a restart does not lift them.
@@ -421,6 +436,7 @@ export function createHub(deps: HubDeps): Hub {
     verifyToken: (token) => rest.verifyToken(token),
   };
 
+  const heartbeats = createHeartbeats({ db, post: (alert) => postAlert(alert), log: maintenanceLog });
   const health = createHealthMonitor({
     checks: createHubChecks({
       db,
@@ -495,11 +511,13 @@ export function createHub(deps: HubDeps): Hub {
     db,
     ready: adapters.ready,
     health,
+    heartbeats,
     ...(backups ? { backups } : {}),
     ...(updates ? { updates } : {}),
     async close() {
       closing = true;
       clearInterval(pruneTimer);
+      heartbeats.close();
       backups?.close();
       updates?.close();
       clearTimeout(slowLoad);

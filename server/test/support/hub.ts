@@ -163,6 +163,9 @@ export function createTestHub({
     get ready() {
       return hub.ready;
     },
+    get heartbeats() {
+      return hub.heartbeats;
+    },
     get health() {
       return hub.health;
     },

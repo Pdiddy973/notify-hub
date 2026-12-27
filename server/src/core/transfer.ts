@@ -128,6 +128,7 @@ interface SourceStep {
   // Absent keeps the hub's value.
   onlyChanges?: boolean;
   remindMinutes?: number;
+  heartbeatMinutes?: number;
   minSeverity?: MinSeverity;
   style?: SourceStyle;
   config: Record<string, unknown>;
@@ -191,7 +192,7 @@ export function exportSettings({ db, settings, adapterOptions }: TransferDeps): 
   const sources = db
     .listSources()
     .filter((source) => source.id !== HUB_SOURCE_ID)
-    .map(({ id, name, type, enabled, onlyChanges, remindMinutes, minSeverity }) => {
+    .map(({ id, name, type, enabled, onlyChanges, remindMinutes, heartbeatMinutes, minSeverity }) => {
       const source = db.getSource(id);
       const config = maskOptions(source?.config ?? {}, adapterOptions(type));
       return {
@@ -201,6 +202,7 @@ export function exportSettings({ db, settings, adapterOptions }: TransferDeps): 
         enabled,
         ...(onlyChanges === undefined ? {} : { onlyChanges }),
         ...(remindMinutes === undefined ? {} : { remindMinutes }),
+        ...(heartbeatMinutes === undefined ? {} : { heartbeatMinutes }),
         minSeverity: minSeverity ?? DEFAULT_MIN_SEVERITY,
         style: source?.style ?? {},
         ...(Object.keys(config).length ? { config } : {}),
@@ -294,7 +296,7 @@ function styleChanges(before: SourceStyle = {}, after: SourceStyle = {}): Import
 
 // Posting settings of a source.
 const DEFAULT_MIN_SEVERITY: MinSeverity = 'debug';
-const postingFields = ['onlyChanges', 'remindMinutes', 'minSeverity'] as const;
+const postingFields = ['onlyChanges', 'remindMinutes', 'heartbeatMinutes', 'minSeverity'] as const;
 
 const ruleFields = [
   'name',
@@ -412,6 +414,7 @@ export function planImport(file: ExportFile, { db, settings, adapterOptions }: T
       enabled: source.enabled,
       ...(source.onlyChanges === undefined ? {} : { onlyChanges: source.onlyChanges }),
       ...(source.remindMinutes === undefined ? {} : { remindMinutes: source.remindMinutes }),
+      ...(source.heartbeatMinutes === undefined ? {} : { heartbeatMinutes: source.heartbeatMinutes }),
       ...(source.minSeverity === undefined ? {} : { minSeverity: source.minSeverity }),
       ...(source.style === undefined ? {} : { style: source.style }),
       config,

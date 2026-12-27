@@ -126,6 +126,18 @@ Turning a source off discards its webhooks; deleting it also deletes its own rul
 </details>
 
 <details>
+<summary>Heartbeat: notice a source that goes silent</summary>
+
+For services that send on a schedule, such as health checks or a nightly backup, set **Alert when nothing arrives for** on the source page. Pick a time longer than the schedule.
+
+- The alert channel gets one alert when the time is over, and another message when the source sends again. The dashboard marks the source as silent.
+- A source with **Only post when the status changes** turned on is watched per check, so one machine that is switched off is noticed while the others report. A check that stays silent for a week is taken as removed. At most 200 checks per source are watched; use a second source for more.
+- While the source is muted, nothing is posted. If it is still silent when the mute ends, the alert follows then.
+- The test button does not count, and neither does the time the hub itself was off.
+
+</details>
+
+<details>
 <summary>Tokens and the Discarded log</summary>
 
 - The token goes in the URL, or in an `X-Hub-Token` header with the URL `/hook/<source-id>`.
@@ -274,7 +286,7 @@ Any other script can post the same JSON:
 | `value`, `unit` | No | A number and its unit |
 | `details` | No | An object of extra names and values, shown as fields |
 
-`check_disk` also reports a disk that is not mounted. A machine that is switched off sends nothing, so the hub does not notice it yet.
+`check_disk` also reports a disk that is not mounted. To notice a machine that is switched off, turn on the [heartbeat](#sources) of the source.
 
 </details>
 
@@ -705,7 +717,6 @@ The admin API under `/api` serves the web UI and needs a login. Its routes are i
 
 Planned next, with designs in [PLAN.md](PLAN.md) and [TODO.md](TODO.md):
 
-- Heartbeats: an alert when a source goes silent
 - Grouping: bursts merged into one message
 
 ## License

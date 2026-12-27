@@ -4,7 +4,13 @@ import { backupSettingsSchema } from './backups.js';
 import { discardedSettingsSchema } from './discarded.js';
 import { createRouteSchema, routeConditionsSchema } from './routing.js';
 import { hubSettingsSchema } from './settings.js';
-import { HUB_SOURCE_ID, minSeveritySchema, remindMinutesSchema, sourceNameSchema } from './sources.js';
+import {
+  heartbeatMinutesSchema,
+  HUB_SOURCE_ID,
+  minSeveritySchema,
+  remindMinutesSchema,
+  sourceNameSchema,
+} from './sources.js';
 import { sourceStyleSchema } from './style.js';
 import { updateSettingsSchema } from './updates.js';
 
@@ -35,6 +41,7 @@ export const exportSourceSchema = z.strictObject({
   // Left out while the source uses the adapter's default.
   onlyChanges: z.boolean().optional(),
   remindMinutes: remindMinutesSchema.optional(),
+  heartbeatMinutes: heartbeatMinutesSchema.optional(),
   minSeverity: minSeveritySchema.optional(),
   // Replaces the whole style; left out keeps the hub's.
   style: sourceStyleSchema.optional(),

@@ -57,6 +57,13 @@
       "when": 1798045972955,
       "tag": "0007_source_min_severity",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1798229977269,
+      "tag": "0008_heartbeats",
+      "breakpoints": true
     }
   ]
 }

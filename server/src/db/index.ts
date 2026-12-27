@@ -28,6 +28,8 @@ export interface Source {
   onlyChanges?: boolean;
   // Repeats a warning or error that lasts this long; absent or 0 never repeats.
   remindMinutes?: number;
+  // Alerts when nothing arrives for this long; absent or 0 is off.
+  heartbeatMinutes?: number;
   // Absent posts every severity.
   minSeverity?: MinSeverity;
   // Absent uses the standard look.
@@ -48,8 +50,19 @@ export interface SourceListing {
   createdAt: string;
   onlyChanges?: boolean;
   remindMinutes?: number;
+  heartbeatMinutes?: number;
   minSeverity?: MinSeverity;
   previousTokenExpiresAt?: string;
+}
+
+// When a source last sent something, moved later by the time the hub was down; an empty key is
+// the source as a whole.
+export interface Heartbeat {
+  sourceId: string;
+  key: string;
+  lastSeen: string;
+  // The value of lastSeen when it was reported as silent; kept until its return is posted.
+  lateSince?: string;
 }
 
 // The last known state of one message key.
@@ -226,10 +239,13 @@ export interface Database {
   saveSource(source: NewSource): void;
   // False when the id is taken.
   createSource(source: NewSource): boolean;
+  // Changing the type, heartbeat, onlyChanges, or enabled starts the heartbeats again.
   updateSource(
     id: string,
     // Null returns a status setting to the adapter's default.
-    changes: Partial<Pick<Source, 'type' | 'name' | 'enabled' | 'config' | 'minSeverity' | 'style'>> & {
+    changes: Partial<
+      Pick<Source, 'type' | 'name' | 'enabled' | 'config' | 'minSeverity' | 'style' | 'heartbeatMinutes'>
+    > & {
       onlyChanges?: boolean | null;
       remindMinutes?: number | null;
     },
@@ -251,6 +267,11 @@ export interface Database {
   clearStates(sourceId: string): void;
   // Removes states without a message since the given time.
   pruneStates(before: string): number;
+
+  // Of one source, or of all.
+  listHeartbeats(sourceId?: string): Heartbeat[];
+  saveHeartbeat(heartbeat: Heartbeat): void;
+  deleteHeartbeat(sourceId: string, key: string): void;
 
   // Time of the newest message per source.
   lastMessageTimes(): Map<string, string>;

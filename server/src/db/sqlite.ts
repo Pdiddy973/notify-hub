@@ -253,6 +253,7 @@ export function createSqliteDatabase({ orm }: SqliteHandle, secrets: SecretBox):
         config: openConfig(row.config),
         ...(row.onlyChanges === null ? {} : { onlyChanges: row.onlyChanges }),
         ...(row.remindMinutes === null ? {} : { remindMinutes: row.remindMinutes }),
+        ...(row.heartbeatMinutes === null ? {} : { heartbeatMinutes: row.heartbeatMinutes }),
         ...(row.minSeverity === null ? {} : { minSeverity: row.minSeverity }),
         ...readStyle(row.style),
         ...(row.previousToken && row.previousTokenExpiresAt
@@ -295,6 +296,14 @@ export function createSqliteDatabase({ orm }: SqliteHandle, secrets: SecretBox):
         orm.select({ id: schema.sources.id }).from(schema.sources).where(eq(schema.sources.id, id)).get();
       if (Object.keys(changes).length === 0) return exists() !== undefined;
       const { config, ...rest } = changes;
+      const before = orm.select().from(schema.sources).where(eq(schema.sources.id, id)).get();
+      const changed = (['type', 'enabled', 'onlyChanges', 'heartbeatMinutes'] as const).some(
+        // No heartbeat and one of 0 are the same.
+        (field) => changes[field] !== undefined && (changes[field] ?? 0) !== (before?.[field] ?? 0),
+      );
+      if (changed) {
+        orm.delete(schema.heartbeats).where(eq(schema.heartbeats.sourceId, id)).run();
+      }
       return (
         orm
           .update(schema.sources)
@@ -336,6 +345,7 @@ export function createSqliteDatabase({ orm }: SqliteHandle, secrets: SecretBox):
           createdAt: schema.sources.createdAt,
           onlyChanges: schema.sources.onlyChanges,
           remindMinutes: schema.sources.remindMinutes,
+          heartbeatMinutes: schema.sources.heartbeatMinutes,
           minSeverity: schema.sources.minSeverity,
           previousTokenExpiresAt: schema.sources.previousTokenExpiresAt,
         })
@@ -409,6 +419,33 @@ export function createSqliteDatabase({ orm }: SqliteHandle, secrets: SecretBox):
 
     pruneStates(before) {
       return orm.delete(schema.states).where(lt(schema.states.updatedAt, before)).run().changes;
+    },
+
+    listHeartbeats(sourceId) {
+      return orm
+        .select()
+        .from(schema.heartbeats)
+        .where(sourceId === undefined ? undefined : eq(schema.heartbeats.sourceId, sourceId))
+        .all()
+        .map(({ lateSince, ...row }) => ({ ...row, ...(lateSince ? { lateSince } : {}) }));
+    },
+
+    saveHeartbeat({ sourceId, key, lastSeen, lateSince = null }) {
+      orm
+        .insert(schema.heartbeats)
+        .values({ sourceId, key, lastSeen, lateSince })
+        .onConflictDoUpdate({
+          target: [schema.heartbeats.sourceId, schema.heartbeats.key],
+          set: { lastSeen, lateSince },
+        })
+        .run();
+    },
+
+    deleteHeartbeat(sourceId, key) {
+      orm
+        .delete(schema.heartbeats)
+        .where(and(eq(schema.heartbeats.sourceId, sourceId), eq(schema.heartbeats.key, key)))
+        .run();
     },
 
     lastMessageTimes() {

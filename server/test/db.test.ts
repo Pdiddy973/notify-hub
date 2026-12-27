@@ -31,6 +31,7 @@ describe('sqlite database', () => {
       'discard_counts',
       'discarded',
       'health_events',
+      'heartbeats',
       'messages',
       'mutes',
       'posted_states',
