@@ -1,6 +1,7 @@
 import type { SessionInfo } from '@notify-hub/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Link, Navigate, NavLink, Outlet } from 'react-router';
+import { useEffect, useRef } from 'react';
+import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router';
 import { api } from '../lib/api';
 import { keys, useDashboard, useDiscordStatus, useHealth, useSession } from '../lib/queries';
 import { Button, Spinner } from './ui';
@@ -115,15 +116,38 @@ function Layout() {
     },
   });
 
+  // Brings the current page's link into view where the menu is wider than the screen.
+  const nav = useRef<HTMLElement>(null);
+  const { pathname } = useLocation();
+  useEffect(() => {
+    const link = nav.current?.querySelector<HTMLElement>('[aria-current="page"]');
+    link?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }, [pathname]);
+
+  // Sticky panels start below the header, whose height changes with the menu row and the bars in it.
+  const header = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const element = header.current;
+    if (!element) return;
+    const observer = new ResizeObserver(() =>
+      document.documentElement.style.setProperty('--header-height', `${element.offsetHeight}px`),
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
   const navClass = ({ isActive }: { isActive: boolean }) =>
     `rounded px-3 py-1.5 text-sm ${isActive ? 'bg-raised text-white' : 'text-muted hover:text-ink'}`;
 
   return (
     <div className="flex min-h-screen flex-col">
-      <header className="sticky top-0 z-10 border-b border-line bg-surface">
-        <div className="flex w-full items-center gap-4 px-4 py-2 sm:px-6">
+      <header ref={header} className="sticky top-0 z-10 border-b border-line bg-surface">
+        <div className="flex w-full flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2 sm:px-6 xl:flex-nowrap">
           <span className="shrink-0 font-semibold text-white">Notify Hub</span>
-          <nav className="-mx-1 flex min-w-0 gap-1 overflow-x-auto px-1">
+          <nav
+            ref={nav}
+            className="order-last -mx-1 flex w-full min-w-0 gap-1 overflow-x-auto px-1 xl:order-none xl:w-auto"
+          >
             {pages.map((page) => (
               <NavLink key={page.to} to={page.to} className={navClass}>
                 <span className="whitespace-nowrap">

@@ -8,7 +8,7 @@ Finish version 1 before adding features. The details of these tasks are in `PLAN
 
 1. **Release what is on `main`.** v0.5.3 lacks the security and reliability fixes of PR #30. Installing it with Update now and a backup is also one of the Phase 8 checks.
 2. **Phase 8 checks on the LXC:** restore a backup, a scheduled pre-release, and a broken release that rolls back.
-3. **Captured fixtures, the phone check, and README screenshots** (Phases 5 and 7), in any order.
+3. **Captured fixtures and README screenshots** (Phases 5 and 7), in any order.
 
 ## How to use
 

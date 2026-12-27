@@ -252,7 +252,7 @@ export function LogPage() {
 
       {selected && (
         <aside className="fixed inset-0 z-20 bg-surface lg:static lg:inset-auto lg:z-auto lg:w-[45%] lg:shrink-0 lg:rounded-lg lg:border lg:border-line">
-          <div className="h-full lg:sticky lg:top-16 lg:max-h-[calc(100vh-5rem)]">
+          <div className="h-full lg:sticky lg:top-[calc(var(--header-height)+0.75rem)] lg:max-h-[calc(100dvh-var(--header-height)-1.5rem)]">
             <MessageDetail key={selected} id={selected} onClose={() => update({ message: null })} />
           </div>
         </aside>

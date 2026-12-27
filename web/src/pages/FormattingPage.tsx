@@ -424,7 +424,7 @@ function StyleEditor({ sourceId, info }: { sourceId: string; info: SourceStyleIn
         </Section>
       </Card>
 
-      <div className="order-1 min-w-0 space-y-3 xl:sticky xl:top-18 xl:order-2">
+      <div className="order-1 min-w-0 space-y-3 xl:sticky xl:top-[calc(var(--header-height)+1rem)] xl:order-2">
         <Card className="space-y-3 p-4">
           <h2 className="font-semibold text-white">Preview</h2>
           {!scope && examples.length > 0 && (
