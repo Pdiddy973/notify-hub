@@ -20,7 +20,16 @@ import {
 import { api, errorMessage } from '../../lib/api';
 import { formatBytes, formatFull, formatTime } from '../../lib/format';
 import { keys, useBackups } from '../../lib/queries';
-import { Group, Groups, Loading, NumberRow, SettingsForm, ToggleRow, useSettingsForm } from './parts';
+import {
+  Group,
+  Groups,
+  Loading,
+  numberIn,
+  NumberRow,
+  SettingsForm,
+  ToggleRow,
+  useSettingsForm,
+} from './parts';
 import { ScheduleRows } from './ScheduleRows';
 import { TransferGroup } from './TransferGroup';
 
@@ -53,12 +62,12 @@ function BackupForm({ data }: { data: BackupList }) {
           scheduleEnabled: values.scheduleEnabled,
           schedule: values.schedule.trim(),
           timezone: values.timezone.trim() || null,
-          keepScheduled: Number(values.keepScheduled),
-          keepPreUpdate: Number(values.keepPreUpdate),
-          keepManual: Number(values.keepManual),
+          keepScheduled: numberIn(values.keepScheduled),
+          keepPreUpdate: numberIn(values.keepPreUpdate),
+          keepManual: numberIn(values.keepManual),
           compactAfterBackup: values.compactAfterBackup,
-          compactThresholdPercent: Number(values.compactThresholdPercent),
-        } satisfies BackupSettings,
+          compactThresholdPercent: numberIn(values.compactThresholdPercent),
+        } satisfies Record<keyof BackupSettings, unknown>,
       }),
     onSaved: (settings) => {
       queryClient.setQueryData<BackupList>(keys.backups, (list) => list && { ...list, settings });

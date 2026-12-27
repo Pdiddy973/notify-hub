@@ -71,6 +71,14 @@ describe('mergeRow', () => {
     ]);
   });
 
+  it('keeps a loaded row that matched the search by its payload', () => {
+    const filters = { q: 'only in the payload' };
+    const merged = mergeRow(pages([2, 1]), row(2, { status: 'delivered' }), filters);
+    expect(ids(merged)).toEqual([[2, 1]]);
+    expect(merged?.pages[0]?.messages[0]?.status).toBe('delivered');
+    expect(ids(mergeRow(pages([2, 1]), row(3), filters))).toEqual([[2, 1]]);
+  });
+
   it('does not insert an older unknown row above newer ones', () => {
     expect(ids(mergeRow(pages([5, 4]), row(3), {}))).toEqual([[5, 4]]);
   });

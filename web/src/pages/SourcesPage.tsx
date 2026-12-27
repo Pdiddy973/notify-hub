@@ -690,7 +690,7 @@ function SourcePanel({ id, onClose, onDeleted }: { id: string; onClose: () => vo
   });
 
   if (source.isPending) return <Spinner />;
-  if (source.isError) return <ErrorBox>{errorMessage(source.error)}</ErrorBox>;
+  if (!source.data) return <ErrorBox>{errorMessage(source.error)}</ErrorBox>;
   const data = source.data;
   const editedName = name ?? data.name;
   const updateErrors = fieldErrors(update.error);
@@ -716,6 +716,7 @@ function SourcePanel({ id, onClose, onDeleted }: { id: string; onClose: () => vo
       </div>
 
       {actionError && <ErrorBox>{errorMessage(actionError)}</ErrorBox>}
+      {source.isError && <ErrorBox>Not up to date: {errorMessage(source.error)}</ErrorBox>}
       {data.adapterProblem && (
         <Notice>
           {data.adapterProblem}{' '}

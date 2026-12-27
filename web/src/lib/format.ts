@@ -21,13 +21,35 @@ export function formatFull(iso: string): string {
   return fullFormat.format(new Date(iso));
 }
 
-// Pretty-prints JSON text; other text is returned unchanged.
+// Strings, brackets, and other values of JSON text.
+const JSON_TOKEN = /"[^"\\]*(?:\\.[^"\\]*)*"|[{}[\]:,]|[^\s{}[\]:,"]+/g;
+
+// Pretty-prints JSON text; other text is returned unchanged. Only white space changes, since
+// writing parsed values again rounds large numbers and drops repeated keys.
 export function prettyBody(raw: string): string {
   try {
-    return JSON.stringify(JSON.parse(raw), null, 2);
+    JSON.parse(raw);
   } catch {
     return raw;
   }
+  const lines: string[] = [];
+  let line = '';
+  let depth = 0;
+  let before = '';
+  const breakLine = () => {
+    lines.push(line);
+    line = '  '.repeat(depth);
+  };
+  for (const [token] of raw.matchAll(JSON_TOKEN)) {
+    const closes = token === '}' || token === ']';
+    if (closes) depth--;
+    const afterOpen = before === '{' || before === '[';
+    if (before === ',' || afterOpen !== closes) breakLine();
+    line += token === ':' ? ': ' : token;
+    if (token === '{' || token === '[') depth++;
+    before = token;
+  }
+  return [...lines, line].join('\n');
 }
 
 export function colorHex(color: number | undefined): string {

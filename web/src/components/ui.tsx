@@ -343,6 +343,12 @@ export function ConfirmDialog({
         e.preventDefault();
         if (!busy) onCancel();
       }}
+      // A browser closes the dialog on a second Escape, whatever onCancel does.
+      onClose={() => {
+        if (!open) return;
+        if (busy) ref.current?.showModal();
+        else onCancel();
+      }}
       className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-lg border border-line bg-surface p-0 text-ink backdrop:bg-black/60"
     >
       {open && (

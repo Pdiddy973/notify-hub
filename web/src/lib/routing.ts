@@ -1,5 +1,20 @@
 import type { RouteInfo, SourceRoutesRequest } from '@notify-hub/shared';
 
+// Lists event names for a text field; one with a comma or a quote is put in quotes.
+export const writeEvents = (events: string[]): string =>
+  events
+    .map((event) =>
+      /[",]/.test(event) || event !== event.trim() ? `"${event.replaceAll('"', '""')}"` : event,
+    )
+    .join(', ');
+
+// Reads the names back from the text field.
+export function readEvents(text: string): string[] {
+  return [...text.matchAll(/\s*(?:"((?:[^"]|"")*)"\s*(?=,|$)|([^,]*))(?:,|$)/g)]
+    .map(([, quoted, plain]) => quoted?.replaceAll('""', '"') ?? plain?.trim() ?? '')
+    .filter((event) => event.trim() !== '');
+}
+
 // Most event names one rule may hold.
 const MAX_EVENTS = 50;
 

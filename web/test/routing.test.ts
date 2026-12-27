@@ -1,6 +1,14 @@
 import type { RouteInfo } from '@notify-hub/shared';
 import { describe, expect, it } from 'vitest';
-import { followsPlan, planRules, readPlan, turnOn, type Target } from '../src/lib/routing.js';
+import {
+  followsPlan,
+  planRules,
+  readEvents,
+  readPlan,
+  turnOn,
+  writeEvents,
+  type Target,
+} from '../src/lib/routing.js';
 
 let nextId = 1;
 const rule = (changes: Partial<RouteInfo> = {}): RouteInfo => {
@@ -157,6 +165,22 @@ describe('routing by source', () => {
       expect(saved[0]).toMatchObject({ id: grab.id, channelId: 'A' });
       expect(saved[1]).not.toHaveProperty('id');
     });
+  });
+
+  it('reads event names back as they were written, also with commas and quotes', () => {
+    for (const names of [
+      ['a'],
+      ['a', 'b c'],
+      ['done, with warnings', 'b'],
+      ['say "hi"', 'x'],
+      [' a ', '"'],
+    ]) {
+      expect(readEvents(writeEvents(names))).toEqual(names);
+    }
+    expect(writeEvents(['a', 'b'])).toBe('a, b');
+    expect(readEvents(' a ,, b,')).toEqual(['a', 'b']);
+    expect(readEvents('a "b" c, "d')).toEqual(['a "b" c', '"d']);
+    expect(readEvents('')).toEqual([]);
   });
 
   it('turns a rule by event back on as a choice, unless one is in the way', () => {

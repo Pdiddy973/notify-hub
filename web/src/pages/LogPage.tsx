@@ -6,7 +6,7 @@ import {
   type MessageSummary,
 } from '@notify-hub/shared';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { MessageDetail } from '../components/MessageDetail';
 import { Button, ErrorBox, SeverityDot, Spinner, StatusBadge } from '../components/ui';
@@ -31,14 +31,27 @@ function StreamIndicator({ state }: { state: StreamState }) {
 
 function Filters({ filters, onChange }: { filters: LogFilters; onChange: (next: LogFilters) => void }) {
   const sources = useSources();
-  const [search, setSearch] = useState(filters.q ?? '');
+  const query = filters.q ?? '';
+  const [search, setSearch] = useState(query);
+  // The search last taken from or written to the URL.
+  const applied = useRef(query);
+
+  // The menu and the Back button change the URL as well.
+  useEffect(() => {
+    if (query === applied.current) return;
+    applied.current = query;
+    setSearch(query);
+  }, [query]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      if ((filters.q ?? '') !== search.trim()) onChange({ ...filters, q: search.trim() || undefined });
+      const text = search.trim();
+      if (query === text) return;
+      applied.current = text;
+      onChange({ ...filters, q: text || undefined });
     }, 300);
     return () => clearTimeout(timer);
-  }, [search, filters, onChange]);
+  }, [search, query, filters, onChange]);
 
   const set = (key: keyof LogFilters) => (event: { target: { value: string } }) =>
     onChange({ ...filters, [key]: event.target.value || undefined });
@@ -151,7 +164,19 @@ export function LogPage() {
     getNextPageParam: (last) => last.nextBefore,
   });
 
+  // Rows streamed while the log loads, since the answer replaces the rows on the page.
+  const streamed = useRef<MessageSummary[]>([]);
+  const { isFetching } = log;
+  useEffect(() => {
+    if (isFetching || streamed.current.length === 0) return;
+    const rows = streamed.current.splice(0);
+    queryClient.setQueryData<LogPages>([...keys.messages, filters], (data) =>
+      rows.reduce<LogPages | undefined>((merged, row) => mergeRow(merged, row, filters), data),
+    );
+  }, [isFetching, filters, queryClient]);
+
   const stream = useMessageStream((row) => {
+    if (queryClient.isFetching({ queryKey, exact: true })) streamed.current.push(row);
     const before = queryClient.getQueryData<LogPages>(queryKey);
     const known =
       before?.pages.some((page) => page.messages.some((message) => message.id === row.id)) ?? false;
@@ -163,7 +188,10 @@ export function LogPage() {
     if (row.id === selected) void queryClient.invalidateQueries({ queryKey: keys.message(row.id) });
   });
   // Rows that arrived while the tab was hidden were not streamed.
-  useStreamResume(() => void queryClient.invalidateQueries({ queryKey: keys.messages }));
+  useStreamResume(() => {
+    void queryClient.invalidateQueries({ queryKey: keys.messages });
+    if (selected) void queryClient.invalidateQueries({ queryKey: keys.message(selected) });
+  });
 
   const sendTest = useMutation({
     mutationFn: () => api(`/sources/${TEST_SOURCE_ID}/test`, { method: 'POST' }),
