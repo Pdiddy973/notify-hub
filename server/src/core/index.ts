@@ -62,7 +62,8 @@ export async function readStored(
 export interface Pipeline {
   // Normalizes a stored message, routes it, and queues one delivery per routed result.
   // Rejects only when the adapter worker shuts down; the message then stays received.
-  process(messageId: number): Promise<void>;
+  // resend: it is sent as a late copy, so it neither changes tracked states nor counts as seen.
+  process(messageId: number, options?: { resend?: boolean }): Promise<void>;
   // Routes an already normalized message again, replacing its deliveries; false when it
   // has nothing to route.
   reroute(messageId: number): boolean;
@@ -79,7 +80,7 @@ export interface PipelineDeps {
 
 export function createPipeline({ db, adapters, queue, settings, onSeen }: PipelineDeps): Pipeline {
   return {
-    async process(messageId) {
+    async process(messageId, { resend = false } = {}) {
       await adapters.ready;
       const stored = db.getMessage(messageId);
       if (!stored) return;
@@ -106,7 +107,7 @@ export function createPipeline({ db, adapters, queue, settings, onSeen }: Pipeli
         messages = [fallbackMessage(source, stored, text)];
       }
 
-      if (!isTest) {
+      if (!isTest && !resend) {
         const keys = onlyChanges ? messages.flatMap(({ key }) => (key ? [key] : [])) : [];
         onSeen?.(source, keys, stored.receivedAt);
       }
@@ -116,7 +117,8 @@ export function createPipeline({ db, adapters, queue, settings, onSeen }: Pipeli
         return;
       }
       // One transaction, so a message processed again after a crash is still seen as news.
-      db.transaction(() => routeStored(source, messageId, messages, onlyChanges ? 'track' : 'all', isTest));
+      const mode = resend && !isTest ? 'resend' : onlyChanges ? 'track' : 'all';
+      db.transaction(() => routeStored(source, messageId, messages, mode, isTest));
     },
 
     reroute(messageId) {

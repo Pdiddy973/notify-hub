@@ -1,5 +1,7 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bundleAdapter } from '../src/adapters/build.js';
 import { createAdapterHost } from '../src/adapters/host.js';
 import type { AdapterRegistry } from '../src/adapters/index.js';
@@ -9,7 +11,7 @@ import { startStallWatch } from '../src/core/diagnostics.js';
 import { createBot, createDiscordRest } from '../src/discord/index.js';
 import { createRedactor } from '../src/security/index.js';
 import { adapterSource, createAdapterFolder, input } from './support/adapters.js';
-import { adminClient, BOT_TOKEN, createTestHub, GUILD_ID, type TestHub } from './support/hub.js';
+import { adminClient, BOT_TOKEN, createTestHub, GUILD_ID, postHook, type TestHub } from './support/hub.js';
 
 const embed = { title: 'Hi', color: 0, timestamp: '2026-01-01T00:00:00.000Z' } as never;
 
@@ -85,6 +87,53 @@ describe('adapter loading limits', () => {
     );
     await folder.close();
   }, 15_000);
+});
+
+describe('a broken disk or database', () => {
+  let hub: TestHub | undefined;
+  const escaped: unknown[] = [];
+  const note = (err: unknown) => void escaped.push(err);
+  let others: NodeJS.UnhandledRejectionListener[] = [];
+  beforeEach(() => {
+    escaped.length = 0;
+    others = process.listeners('unhandledRejection');
+    process.removeAllListeners('unhandledRejection');
+    process.on('unhandledRejection', note);
+  });
+  afterEach(async () => {
+    process.off('unhandledRejection', note);
+    for (const other of others) process.on('unhandledRejection', other);
+    await hub?.close();
+    hub = undefined;
+  });
+
+  it('logs a failed message that cannot be saved, and keeps running', async () => {
+    hub = createTestHub({ captureLogs: true });
+    await hub.ready;
+    const { sqlite } = hub.sqlite;
+    sqlite.exec(
+      "CREATE TRIGGER full BEFORE UPDATE ON messages BEGIN SELECT RAISE(ABORT, 'disk is full'); END",
+    );
+    expect((await postHook(hub, { event: 'a', severity: 'info', title: 'Hi' })).statusCode).toBe(202);
+    await vi.waitFor(() => expect(hub!.logs.join('')).toContain('Saving a failed message failed'));
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(escaped).toEqual([]);
+    expect(hub.db.getMessage(1)!.status).toBe('received');
+    sqlite.exec('DROP TRIGGER full');
+    await hub.restart();
+    await vi.waitFor(() => expect(hub!.db.getMessage(1)!.status).toBe('delivered'));
+  });
+
+  it('starts with the built-in adapters when the adapters folder cannot be made', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'notify-hub-'));
+    writeFileSync(join(dir, 'file'), '');
+    hub = createTestHub({ adaptersDir: join(dir, 'file', 'adapters'), captureLogs: true });
+    await hub.ready;
+    expect((await postHook(hub, { event: 'a', severity: 'info', title: 'Hi' })).statusCode).toBe(202);
+    await vi.waitFor(() => expect(hub!.db.getMessage(1)!.status).toBe('delivered'));
+    expect(hub.logs.join('')).toContain('Preparing the adapters folder failed');
+    rmSync(dir, { recursive: true });
+  });
 });
 
 describe('Discord restarts', () => {

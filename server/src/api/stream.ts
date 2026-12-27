@@ -38,17 +38,30 @@ export function openMessageStream(
   const pending = new Set<number>();
   let timer: NodeJS.Timeout | undefined;
 
-  const send = (text: string) => {
-    if (isLoggedIn()) return out.write(text);
-    stop();
-    out.end();
+  // The session and the rows come from the database; when it fails, the stream waits for the next try.
+  const attempt = (run: () => void) => {
+    try {
+      run();
+    } catch (err) {
+      request.log.error({ err }, 'Sending a live update failed');
+    }
   };
+
+  const send = (text: string) =>
+    attempt(() => {
+      if (isLoggedIn()) {
+        out.write(text);
+        return;
+      }
+      stop();
+      out.end();
+    });
 
   const flush = () => {
     timer = undefined;
-    const messages = db.getMessageRows([...pending]);
+    // Kept when reading fails, so the rows are sent with the next change.
+    const summaries = summarizeMessages(db, db.getMessageRows([...pending]));
     pending.clear();
-    const summaries = summarizeMessages(db, messages);
     if (summaries.length === 0) return;
     send(
       summaries
@@ -59,7 +72,7 @@ export function openMessageStream(
 
   const stopListening = events.onChange((messageId) => {
     pending.add(messageId);
-    timer ??= setTimeout(flush, batchMs);
+    timer ??= setTimeout(() => attempt(flush), batchMs);
   });
   const stopStatus = status?.onEvent((event, data) => {
     send(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);

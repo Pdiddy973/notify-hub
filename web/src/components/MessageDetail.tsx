@@ -49,6 +49,7 @@ export function MessageDetail({ id, onClose }: { id: number; onClose: () => void
   // Failed deliveries are queued again; unsent messages are routed again with the current rules.
   const canResend =
     hasFailed ||
+    (status === 'failed' && !query.data?.normalized) ||
     ((status === 'unrouted' || status === 'muted' || status === 'dropped' || status === 'unchanged') &&
       Boolean(query.data?.normalized?.length));
 

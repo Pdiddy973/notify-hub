@@ -20,7 +20,7 @@ import type { FastifyInstance } from 'fastify';
 import type { AdapterRegistry } from '../adapters/index.js';
 import type { MessageEvents, StatusEvents } from '../core/events.js';
 import type { HealthMonitor } from '../core/health.js';
-import type { Pipeline } from '../core/index.js';
+import { describeError, type Pipeline } from '../core/index.js';
 import type { SettingsStore } from '../core/settings.js';
 import { settingKeys, type Database } from '../db/index.js';
 import { botTokenProblem, DiscordTokenRejected } from '../discord/index.js';
@@ -334,6 +334,18 @@ export function registerAdminApi(app: FastifyInstance, deps: AdminApiDeps) {
         if (requeued > 0) return { requeued, rerouted: false };
         if (['unrouted', 'muted', 'dropped', 'unchanged'].includes(message.status) && pipeline.reroute(id)) {
           return { requeued: 0, rerouted: true };
+        }
+        // Processing failed before the message was routed, so all of it runs again.
+        if (message.status === 'failed' && !message.normalized) {
+          db.updateMessage(id, { status: 'received', error: null });
+          try {
+            await pipeline.process(id, { resend: true });
+          } catch (err) {
+            db.updateMessage(id, { status: 'failed', error: describeError(err) });
+          }
+          const after = db.getMessage(id);
+          if (after?.status !== 'failed') return { requeued: 0, rerouted: true };
+          throw new ApiProblem(409, `It could not be processed: ${after.error ?? 'see the hub log'}`);
         }
         throw new ApiProblem(409, 'Nothing to resend: no delivery failed and the message was already routed');
       });

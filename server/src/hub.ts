@@ -138,10 +138,10 @@ export function createHub(deps: HubDeps): Hub {
     db,
     ...(deps.adaptersDir ? { userDir: deps.adaptersDir } : {}),
     ...(deps.adapterHost ? { host: deps.adapterHost } : {}),
-    // Log lines come after start, once the server and its logger exist.
+    // The server and its logger are made later in this function, so each line waits until it is done.
     log: {
-      info: (details, message) => app.log.info(details, message),
-      warn: (details, message) => app.log.warn(details, message),
+      info: (details, message) => queueMicrotask(() => app.log.info(details, message)),
+      warn: (details, message) => queueMicrotask(() => app.log.warn(details, message)),
     },
   });
   // Read once; a changed setting applies after a restart.
@@ -202,10 +202,15 @@ export function createHub(deps: HubDeps): Hub {
     pipeline.process(messageId).catch((err: unknown) => {
       if (closing || err instanceof AdapterHostClosed) return;
       app.log.error({ err, messageId }, 'Message processing failed');
-      db.updateMessage(messageId, {
-        status: 'failed',
-        error: err instanceof Error ? err.message : String(err),
-      });
+      try {
+        db.updateMessage(messageId, {
+          status: 'failed',
+          error: err instanceof Error ? err.message : String(err),
+        });
+      } catch (saveErr) {
+        // It stays received and is processed on the next start.
+        app.log.error({ err: saveErr, messageId }, 'Saving a failed message failed');
+      }
     });
   };
   const ingest = createIngest({
