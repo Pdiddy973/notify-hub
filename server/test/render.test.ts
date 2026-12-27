@@ -62,6 +62,13 @@ describe('renderEmbed', () => {
     expect(embed.fields?.[0]).toEqual({ name: 'f0', value: '\u200b', inline: true });
   });
 
+  it('fills a title, name, or value that is only white space, and leaves out such a body', () => {
+    const embed = render({ title: ' ', body: '\n', fields: [{ name: '\t', value: '\n' }] });
+    expect(embed.title).toBe('\u200b');
+    expect(embed.description).toBeUndefined();
+    expect(embed.fields).toEqual([{ name: '\u200b', value: '\u200b' }]);
+  });
+
   it('keeps the whole embed within 6000 characters by dropping fields, then shortening the body', () => {
     const fields = Array.from({ length: 10 }, (_, i) => ({ name: `f${i}`, value: 'v'.repeat(1000) }));
     const withFields = render({ body: 'b'.repeat(2000), fields });

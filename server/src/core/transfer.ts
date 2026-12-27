@@ -201,11 +201,12 @@ export function exportSettings({ db, settings, adapterOptions }: TransferDeps): 
         type,
         enabled,
         ...(onlyChanges === undefined ? {} : { onlyChanges }),
-        ...(remindMinutes === undefined ? {} : { remindMinutes }),
-        ...(heartbeatMinutes === undefined ? {} : { heartbeatMinutes }),
-        minSeverity: minSeverity ?? DEFAULT_MIN_SEVERITY,
+        // Written also when not set, so importing the file turns them off again.
+        remindMinutes: remindMinutes ?? postingDefaults.remindMinutes,
+        heartbeatMinutes: heartbeatMinutes ?? postingDefaults.heartbeatMinutes,
+        minSeverity: minSeverity ?? postingDefaults.minSeverity,
         style: source?.style ?? {},
-        ...(Object.keys(config).length ? { config } : {}),
+        config,
       };
     });
   const hub: ExportSettings['hub'] = { ...settings.hub() };
@@ -295,8 +296,14 @@ function styleChanges(before: SourceStyle = {}, after: SourceStyle = {}): Import
 }
 
 // Posting settings of a source.
-const DEFAULT_MIN_SEVERITY: MinSeverity = 'debug';
 const postingFields = ['onlyChanges', 'remindMinutes', 'heartbeatMinutes', 'minSeverity'] as const;
+// What a source without a setting does; onlyChanges depends on its adapter.
+const postingDefaults: {
+  onlyChanges?: boolean;
+  remindMinutes: number;
+  heartbeatMinutes: number;
+  minSeverity: MinSeverity;
+} = { remindMinutes: 0, heartbeatMinutes: 0, minSeverity: 'debug' };
 
 const ruleFields = [
   'name',
@@ -431,11 +438,7 @@ export function planImport(file: ExportFile, { db, settings, adapterOptions }: T
           { field: 'type', after: source.type },
           { field: 'enabled', after: show(source.enabled) },
           ...postingFields
-            .filter(
-              (field) =>
-                source[field] !== undefined &&
-                !(field === 'minSeverity' && source[field] === DEFAULT_MIN_SEVERITY),
-            )
+            .filter((field) => source[field] !== undefined && source[field] !== postingDefaults[field])
             .map((field) => ({ field, after: show(source[field]) })),
           ...styleChanges({}, source.style).map(({ field, after }) => ({ field, after })),
           ...(Object.keys(config).length ? [{ field: 'config', after: masked(config) }] : []),
@@ -449,7 +452,7 @@ export function planImport(file: ExportFile, { db, settings, adapterOptions }: T
         }
       }
       for (const field of postingFields) {
-        const old = field === 'minSeverity' ? (before[field] ?? DEFAULT_MIN_SEVERITY) : before[field];
+        const old = before[field] ?? postingDefaults[field];
         if (source[field] === undefined || source[field] === old) continue;
         fields.push({
           field,

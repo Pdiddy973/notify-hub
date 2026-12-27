@@ -79,6 +79,8 @@ describe('settings export and import', () => {
         name: 'Sonarr',
         type: 'standard',
         enabled: true,
+        remindMinutes: 0,
+        heartbeatMinutes: 0,
         minSeverity: 'debug',
         style: {},
         config: { appUrl: '[redacted]', apiKey: '[redacted]' },
@@ -86,6 +88,16 @@ describe('settings export and import', () => {
     ]);
     expect(file.rules[0]).toMatchObject({ sourceId: SOURCE_ID, channelId: CHANNEL_ID });
     expect(file.channels).toEqual([{ id: CHANNEL_ID, name: 'alerts' }]);
+  });
+
+  it('turns off again what was set after the export', async () => {
+    const before = await exported();
+    hub.db.updateSource(SOURCE_ID, { heartbeatMinutes: 60, remindMinutes: 30, config: { flag: true } });
+    const [change] = (await preview(before)).json<ImportPreview>().changes;
+    expect(change!.fields.map(({ field }) => field)).toEqual(['remindMinutes', 'heartbeatMinutes', 'config']);
+    expect((await importFile(before)).statusCode).toBe(200);
+    expect(hub.db.getSource(SOURCE_ID)).toMatchObject({ heartbeatMinutes: 0, remindMinutes: 0, config: {} });
+    expect(await exported()).toBe(before);
   });
 
   it('hides every option that may be secret', async () => {
