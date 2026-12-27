@@ -320,22 +320,31 @@ export function createAdapterLoader({
     if (!existsSync(target) && existsSync(templateFile)) copyFileSync(templateFile, target);
   };
 
+  // Problems with the user's folder or the database must not stop adapters from loading.
+  const attempt = (what: string, run: () => void) => {
+    try {
+      run();
+    } catch (err) {
+      log?.warn({ err }, `${what} failed`);
+    }
+  };
+
   let reloading: Promise<void> = Promise.resolve();
   const reload = () => {
     reloading = reloading.then(async () => {
       if (closed || !userDir) return;
       await loadFolder(userDir, 'file');
-      persist();
+      attempt('Saving the state of the adapters', persist);
       onChange?.();
     });
     return reloading;
   };
 
   const ready = (async () => {
-    ensureTemplate();
+    attempt('Preparing the adapters folder', ensureTemplate);
     await loadFolder(builtinDir, 'built-in');
     if (userDir) await loadFolder(userDir, 'file');
-    if (!closed) persist();
+    if (!closed) attempt('Saving the state of the adapters', persist);
   })();
   reloading = ready;
 

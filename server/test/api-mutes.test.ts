@@ -150,4 +150,27 @@ describe('resend', () => {
     expect((await api('POST', '/api/messages/99/resend')).statusCode).toBe(404);
     expect((await api('POST', '/api/messages/abc/resend')).statusCode).toBe(400);
   });
+
+  it('processes a message again that failed before it was routed', async () => {
+    const failed = (sourceId: string) =>
+      hub.db.insertMessage({
+        sourceId,
+        receivedAt: new Date().toISOString(),
+        headers: {},
+        rawPayload: '{"event":"test","severity":"info","title":"Late"}',
+        rawContentType: 'application/json',
+        status: 'failed',
+        error: 'database is locked',
+      }).id;
+    const id = failed(SOURCE_ID);
+    expect((await api('POST', `/api/messages/${id}/resend`)).json()).toEqual({ requeued: 0, rerouted: true });
+    await vi.waitFor(() => expect(hub.db.getMessage(id)!.status).toBe('delivered'));
+    expect(hub.db.getMessage(id)!.error).toBeUndefined();
+
+    const gone = failed('gone');
+    const refused = await api('POST', `/api/messages/${gone}/resend`);
+    expect(refused.statusCode).toBe(409);
+    expect(refused.body).toContain('Source gone not found');
+    expect(hub.db.getMessage(gone)!.status).toBe('failed');
+  });
 });

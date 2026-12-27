@@ -220,7 +220,10 @@ export interface AdapterState {
   lastError?: string;
 }
 
-export type MessageChanges = Partial<Pick<StoredMessage, 'status' | 'normalized' | 'error'>>;
+// A null error clears it.
+export type MessageChanges = Partial<Pick<StoredMessage, 'status' | 'normalized'>> & {
+  error?: string | null;
+};
 
 // Storage used by the backend modules; the bot never receives it.
 export interface Database {
