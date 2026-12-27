@@ -220,14 +220,15 @@ export function useSettingsForm<T extends Values, R>({
   onSaved,
 }: {
   saved: T;
-  submit: (values: T) => Promise<R>;
+  // edits holds only the fields that were changed.
+  submit: (values: T, edits: Partial<T>) => Promise<R>;
   // Puts the result in the query cache.
   onSaved: (result: R) => void;
 }): SettingsFormState<T> {
   const [edits, setEdits] = useState<Partial<T>>({});
   const values = { ...saved, ...edits };
   const mutation = useMutation({
-    mutationFn: () => submit(values),
+    mutationFn: () => submit(values, edits),
     onSuccess: (result) => {
       onSaved(result);
       setEdits({});

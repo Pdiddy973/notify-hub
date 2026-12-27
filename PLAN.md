@@ -346,7 +346,7 @@ The hub holds your bot token and routing, so it is LAN-first, authenticates ever
 | LAN web UI | HTTPS with HTTP/2 and a self-signed certificate the hub makes on first start; plain HTTP serves only webhooks and health and redirects the rest; no HSTS, which would make the certificate warning impossible to pass |
 | Reverse proxies | A Trusted proxies setting (addresses or ranges of at most /24 or /64, empty by default); only from those, and one hop deep, the hub reads `X-Forwarded-For`, `-Proto`, and `-Host` for the client address, HTTPS, and the same-origin check. A forwarded client that is not an IP is refused. Failed logins count per client (IPv6 per /64) and per proxy (20 in 10 minutes) |
 | Secrets at rest | Bot token and any API keys encrypted with AES-256-GCM using a key from `APP_SECRET` in the environment |
-| Payload redaction | A fixed list of header and field names (such as authorization, apikey, token, password) masked before storage; making it configurable is not built; in URLs inside a body, the login and query parameters with such names are masked too |
+| Payload redaction | Headers and fields whose name contains a term from a built-in list (such as authorization, apikey, token, password) or from the Masked fields setting are masked before storage; built-in terms cannot be removed; a value masked by the setting gets a short keyed code, the same for the same value, so states of two machines stay apart; the value of a name and value pair is masked by its name; in URLs inside a body or header, the login and query parameters with such names are masked too |
 | Request limits | Body size cap and a limit of webhooks per source per minute; a request timeout is not built |
 | Discord token | Bot gets only the permissions it needs: view channel, send messages, embed links |
 | Backups | Export file never contains secrets; an encrypted export is a possible later addition |
@@ -632,7 +632,7 @@ Done when: a brand-new service can be added by dropping in one adapter file, wit
 - [x] Self-checks with alerts and recovery messages (section 11)
 - [x] An Uptime Kuma monitor on `/health`, set up by hand in Uptime Kuma
 - [x] A cap on messages per source, against loops
-- [ ] Configurable payload redaction list
+- [x] Configurable payload redaction list
 - [ ] Check the pages on a phone and fix what does not fit
 - [ ] README screenshots without personal details, and a final read-through so the setup steps are still accurate
 

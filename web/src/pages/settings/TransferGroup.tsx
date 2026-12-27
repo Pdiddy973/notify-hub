@@ -26,6 +26,7 @@ const fieldLabel: Record<string, string> = {
   bodyLimitKb: 'Largest webhook (KB)',
   sourceLimitPerMinute: 'Webhooks per source',
   trustedProxies: 'Trusted proxies',
+  redactTerms: 'Fields to mask',
   sourceId: 'Source',
   channelId: 'Channel',
   config: 'Options',

@@ -8,6 +8,16 @@ const baseUrlSchema = z
   .max(200)
   .refine((url) => !url.endsWith('/') && !/[?#]/.test(url), 'Leave out a trailing slash, query, or #');
 
+// A word in the names of fields to mask. Dashes, underscores, and dots do not count, so a term
+// must have 3 other characters; a shorter one would mask nearly everything.
+const redactTermSchema = z
+  .string()
+  .normalize('NFKC')
+  .trim()
+  .max(60)
+  .regex(/^[\p{L}\p{N} _.-]*$/u, 'Use only letters, numbers, spaces, dashes, underscores, and dots')
+  .refine((term) => term.replace(/[-_. ]/g, '').length >= 3, 'Use at least 3 letters or numbers');
+
 export const hubSettingsSchema = z.object({
   // Start of the webhook URLs shown on the Sources page; null uses the browser's address.
   webhookBaseUrl: baseUrlSchema.nullable(),
@@ -22,6 +32,8 @@ export const hubSettingsSchema = z.object({
   sourceLimitPerMinute: z.number('Enter a number; 0 is no limit').int().min(0).max(100_000),
   // Reverse proxies whose X-Forwarded-For, -Proto, and -Host headers the hub believes.
   trustedProxies: z.array(addressRangeSchema).max(20),
+  // Masked in stored payloads in addition to the built-in terms.
+  redactTerms: z.array(redactTermSchema).max(50),
 });
 export type HubSettings = z.infer<typeof hubSettingsSchema>;
 
@@ -33,6 +45,7 @@ export const defaultHubSettings: HubSettings = {
   bodyLimitKb: 1024,
   sourceLimitPerMinute: 300,
   trustedProxies: [],
+  redactTerms: [],
 };
 
 export const updateHubSettingsSchema = hubSettingsSchema.partial();

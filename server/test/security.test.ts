@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  createLiveRedactor,
+  createMaskCode,
   createRedactor,
   createSecretBox,
   generateSetupCode,
@@ -71,6 +73,44 @@ describe('redactor', () => {
     expect(
       redact.headers({ authorization: 'Bearer x', 'x-api-key': 'k', 'content-type': 'application/json' }),
     ).toEqual({ authorization: REDACTED, 'x-api-key': REDACTED, 'content-type': 'application/json' });
+  });
+
+  it('gives values masked by an added term a code that tells them apart', () => {
+    const live = (secret: string) => createLiveRedactor(() => ['host', 'prénom'], createMaskCode(secret));
+    const mask = (value: unknown, secret = 'a') =>
+      JSON.parse(live(secret).body(JSON.stringify(value), 'application/json'));
+    const { host } = mask({ host: 'vm-a' });
+    expect(host).toMatch(/^\[redacted [0-9a-f]{8}\]$/);
+    expect(mask({ host: 'vm-a' }).host).toBe(host);
+    expect(mask({ host: 'vm-b' }).host).not.toBe(host);
+    expect(mask({ host: 'vm-a' }, 'b').host).not.toBe(host);
+    // Secrets get no code, also when an added term matches them too.
+    expect(mask({ hostToken: 'vm-a' }).hostToken).toBe(REDACTED);
+    // The same letter as one character or as two.
+    expect(Object.values(mask({ ['pre\u0301nom']: 'x' }))[0]).toMatch(/^\[redacted /);
+  });
+
+  it('masks the value of a name and value pair by its name', () => {
+    const raw = JSON.stringify({
+      fields: [
+        { name: 'API key', value: 'K1' },
+        { Name: 'Target', Value: 'kept' },
+        { key: 'token', value: { a: 'K2' } },
+      ],
+    });
+    expect(JSON.parse(redact.body(raw, 'application/json'))).toEqual({
+      fields: [
+        { name: 'API key', value: REDACTED },
+        { Name: 'Target', Value: 'kept' },
+        { key: 'token', value: REDACTED },
+      ],
+    });
+  });
+
+  it('masks secrets in URLs inside headers', () => {
+    expect(redact.headers({ referer: 'https://user:pass@example.com/?apikey=K&page=2' })).toEqual({
+      referer: `https://${REDACTED}@example.com/?apikey=${REDACTED}&page=2`,
+    });
   });
 
   it('masks nested JSON fields', () => {

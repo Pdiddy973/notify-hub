@@ -78,7 +78,7 @@ The hub holds the bot token, source tokens, and the admin login, so every change
 
 **Open items**
 
-- Web UI: consider the `__Host-` cookie prefix; send HSTS only where the certificate is publicly trusted, never with the LAN self-signed one; make the redaction list configurable.
+- Web UI: consider the `__Host-` cookie prefix; send HSTS only where the certificate is publicly trusted, never with the LAN self-signed one.
 - Service: test further systemd hardening on the LXC (PrivateDevices, ProtectKernelTunables, ProtectKernelModules, ProtectControlGroups, RestrictNamespaces, an empty CapabilityBoundingSet).
 
 **Backups and updates (done in Phase 8)**

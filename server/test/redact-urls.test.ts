@@ -67,6 +67,7 @@ describe('secrets in URLs, by spelling', () => {
     ['a login without a password', 'https://key1@example.com/1', 'https://[redacted]@example.com/1'],
     ['another scheme', 'postgres://u:p@db:5432/x', 'postgres://[redacted]@db:5432/x'],
     ['a parameter in upper case', 'http://h/?X-Api-Key=abc', 'http://h/?X-Api-Key=[redacted]'],
+    ['a parameter name with a space', 'http://h/?api+key=abc', 'http://h/?api+key=[redacted]'],
     ['an encoded parameter name', 'http://h/?api%5Fkey=abc', 'http://h/?api%5Fkey=[redacted]'],
     ['a value with = and ?', 'http://h/?token=ab?c==&x=1', 'http://h/?token=[redacted]&x=1'],
     [
