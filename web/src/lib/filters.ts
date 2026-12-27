@@ -29,12 +29,16 @@ export function messagesQuery(filters: LogFilters, before?: number): string {
   return query ? `?${query}` : '';
 }
 
+// The filters other than the text search.
+const matchesChoices = (row: MessageSummary, { source, status, severity }: LogFilters) =>
+  (!source || row.sourceId === source) &&
+  (!status || row.status === status) &&
+  (!severity || row.severity === severity);
+
 // Client-side check for rows arriving on the live stream. The server's text search
 // also looks inside raw payloads, so text matches here are a subset.
 export function matchesFilters(row: MessageSummary, filters: LogFilters): boolean {
-  if (filters.source && row.sourceId !== filters.source) return false;
-  if (filters.status && row.status !== filters.status) return false;
-  if (filters.severity && row.severity !== filters.severity) return false;
+  if (!matchesChoices(row, filters)) return false;
   if (filters.q) {
     const text = [row.title, row.event, row.sourceName].join(' ').toLowerCase();
     if (!text.includes(filters.q.toLowerCase())) return false;
@@ -55,19 +59,20 @@ export function mergeRow(
   filters: LogFilters,
 ): LogPages | undefined {
   if (!data) return data;
-  const matches = matchesFilters(row, filters);
+  // The server found the loaded rows, maybe by their payload, which is not in the row.
+  const stays = matchesChoices(row, filters);
   let found = false;
   const pages = data.pages.map((page) => {
     if (!page.messages.some((message) => message.id === row.id)) return page;
     found = true;
     return {
       ...page,
-      messages: matches
+      messages: stays
         ? page.messages.map((message) => (message.id === row.id ? row : message))
         : page.messages.filter((message) => message.id !== row.id),
     };
   });
-  if (found || !matches || pages.length === 0) return { ...data, pages };
+  if (found || !matchesFilters(row, filters) || pages.length === 0) return { ...data, pages };
   const newest = pages[0]!.messages[0]?.id ?? 0;
   if (row.id < newest) return { ...data, pages };
   const [first, ...rest] = pages;

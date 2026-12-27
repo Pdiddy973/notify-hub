@@ -15,6 +15,7 @@ import {
 import { api, ApiRequestError, errorMessage } from '../lib/api';
 import { formatFull, formatTime } from '../lib/format';
 import { keys, useDashboard, useDiscarded, useDiscardedSettings } from '../lib/queries';
+import { numberIn } from './settings/parts';
 
 const PAGE_SIZE = 50;
 const reasons: DiscardReason[] = [
@@ -52,7 +53,8 @@ function SettingsCard() {
   }, [settings.data, draft]);
 
   const save = useMutation({
-    mutationFn: (body: DiscardedSettings) =>
+    // Null for an empty number, which the server refuses.
+    mutationFn: (body: Record<keyof DiscardedSettings, number | null | string[]>) =>
       api<DiscardedSettings>('/discarded/settings', { method: 'PUT', body }),
     onSuccess: (data) => {
       queryClient.setQueryData(keys.discardedSettings, data);
@@ -69,11 +71,11 @@ function SettingsCard() {
   const submit = (event: FormEvent) => {
     event.preventDefault();
     save.mutate({
-      retentionDays: Number(draft.retentionDays),
-      maxRows: Number(draft.maxRows),
-      blockThreshold: Number(draft.blockThreshold),
-      blockMinutes: Number(draft.blockMinutes),
-      spikeThreshold: Number(draft.spikeThreshold),
+      retentionDays: numberIn(draft.retentionDays),
+      maxRows: numberIn(draft.maxRows),
+      blockThreshold: numberIn(draft.blockThreshold),
+      blockMinutes: numberIn(draft.blockMinutes),
+      spikeThreshold: numberIn(draft.spikeThreshold),
       exemptRanges: draft.exemptRanges
         .split(/[\s,]+/)
         .map((range) => range.trim())
@@ -207,6 +209,12 @@ export function DiscardedPage() {
   const set = (key: keyof Filters) => (e: { target: { value: string } }) =>
     setFilters((f) => ({ ...f, [key]: e.target.value }));
   const data = page.data;
+  // The list can shrink below the page being shown, which would then look empty.
+  const total = data?.total;
+  useEffect(() => {
+    if (total === undefined) return;
+    setOffset((from) => (from < total ? from : Math.max(Math.ceil(total / PAGE_SIZE) - 1, 0) * PAGE_SIZE));
+  }, [total]);
 
   return (
     <div className="flex flex-col gap-4">

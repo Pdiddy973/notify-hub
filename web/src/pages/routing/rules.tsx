@@ -20,6 +20,7 @@ import {
 import { api, ApiRequestError } from '../../lib/api';
 import { knownEvents, knownFields } from '../../lib/layout';
 import { keys, useChannels, useSourceStyle } from '../../lib/queries';
+import { readEvents, writeEvents } from '../../lib/routing';
 
 export const fieldErrors = (error: unknown) => (error instanceof ApiRequestError ? error.fieldErrors() : {});
 
@@ -66,7 +67,7 @@ const emptyDraft: Draft = {
 const draftOf = (rule: RouteInfo): Draft => ({
   name: rule.name,
   sourceId: rule.sourceId ?? '',
-  events: rule.conditions.events?.join(', ') ?? '',
+  events: writeEvents(rule.conditions.events ?? []),
   severities: rule.conditions.severities ?? [],
   text: rule.conditions.text ?? '',
   fieldName: rule.conditions.field?.name ?? '',
@@ -79,10 +80,7 @@ const draftOf = (rule: RouteInfo): Draft => ({
 });
 
 const requestOf = (draft: Draft): CreateRouteRequest => {
-  const events = draft.events
-    .split(',')
-    .map((event) => event.trim())
-    .filter(Boolean);
+  const events = readEvents(draft.events);
   const send = draft.action === 'send';
   return {
     name: draft.name.trim(),
@@ -214,11 +212,11 @@ export function RuleForm({
         onChange={(e) => set('events', e.target.value)}
         placeholder="download, grab"
         list={`${listId}-events`}
-        hint="Comma-separated; empty matches every event."
+        hint="Comma-separated, with quotes around a name that has a comma; empty matches every event."
       />
       <datalist id={`${listId}-events`}>
         {seen.events.map((event) => (
-          <option key={event} value={event} />
+          <option key={event} value={writeEvents([event])} />
         ))}
       </datalist>
       <div className="grid grid-cols-2 gap-2">

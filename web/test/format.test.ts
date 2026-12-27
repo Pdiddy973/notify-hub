@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isHexColor, slugify, toHexColor } from '../src/lib/format';
+import { isHexColor, prettyBody, slugify, toHexColor } from '../src/lib/format';
 
 describe('slugify', () => {
   it('suggests a source id from a name', () => {
@@ -12,6 +12,30 @@ describe('slugify', () => {
   it('stays within 48 characters without a trailing dash', () => {
     const id = slugify(`${'a'.repeat(47)} b`);
     expect(id).toBe('a'.repeat(47));
+  });
+});
+
+describe('prettyBody', () => {
+  it('lays JSON out as JSON.stringify does', () => {
+    for (const value of [
+      { a: 1, b: [1, 'x, y: {z}', { c: null }], d: {}, e: [], f: 'say \\"hi\\" \\\\', g: [[], [{}]] },
+      [],
+      {},
+      'text',
+      5,
+      [true, false, -1.5e3],
+    ]) {
+      const text = JSON.stringify(value, null, 2);
+      expect(prettyBody(JSON.stringify(value))).toBe(text);
+      expect(prettyBody(text)).toBe(text);
+    }
+  });
+
+  it('keeps large numbers and repeated keys, and text that is not JSON', () => {
+    expect(prettyBody('{"id":123456789012345678,"a":1.0,"a":2}')).toBe(
+      '{\n  "id": 123456789012345678,\n  "a": 1.0,\n  "a": 2\n}',
+    );
+    expect(prettyBody('{not json')).toBe('{not json');
   });
 });
 

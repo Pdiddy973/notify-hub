@@ -10,7 +10,8 @@ import { Group, SelectRow, SettingsForm, useSettingsForm, WithSettings } from '.
 function ConnectionGroup() {
   const queryClient = useQueryClient();
   const { data: status } = useDiscordStatus();
-  const channels = useChannels();
+  // Another server starts without channels until the bot has synced them.
+  const channels = useChannels({ pollUntilFound: status?.configured ?? false });
   const [editing, setEditing] = useState(false);
   const sync = useMutation({
     mutationFn: () => api('/discord/sync-channels', { method: 'POST' }),

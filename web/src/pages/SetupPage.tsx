@@ -135,6 +135,8 @@ export function DiscordStep({ onSaved }: { onSaved: () => void }) {
     mutationFn: () => api<DiscordStatus>('/discord', { method: 'PUT', body: { botToken, guildId } }),
     onSuccess: (status) => {
       queryClient.setQueryData(keys.discord, status);
+      // The channels of the server before are not in this one.
+      void queryClient.resetQueries({ queryKey: keys.channels });
       onSaved();
     },
   });
@@ -229,25 +231,27 @@ function ChannelStep({ onBack }: { onBack: () => void }) {
   const channels = useChannels({ pollUntilFound: true });
   const hookBase = useHookBase();
   const [channelId, setChannelId] = useState('');
-  const finish = useMutation({
+  const link = useMutation({
     // Keeps the token-bearing response out of the mutation cache.
     gcTime: 0,
-    mutationFn: async (id: string) => {
-      const { sourceId } = await api<SetupFinishResult>('/setup/finish', {
-        method: 'POST',
-        body: { channelId: id },
-      });
-      return api<SourceUrl>(`/sources/${sourceId}/url`, { method: 'POST' });
+    mutationFn: (sourceId: string) => api<SourceUrl>(`/sources/${sourceId}/url`, { method: 'POST' }),
+  });
+  // Apart from the URL, since setup can finish only once and the URL can be asked for again.
+  const finish = useMutation({
+    mutationFn: (id: string) =>
+      api<SetupFinishResult>('/setup/finish', { method: 'POST', body: { channelId: id } }),
+    onSuccess: ({ sourceId }) => {
+      queryClient.setQueryData<SessionInfo>(keys.session, (info) => info && { ...info, setupComplete: true });
+      link.mutate(sourceId);
     },
-    onSuccess: () =>
-      queryClient.setQueryData<SessionInfo>(keys.session, (info) => info && { ...info, setupComplete: true }),
   });
   const list = channels.data ?? [];
   const selected = channelId || list[0]?.id || '';
 
   if (finish.data) {
     // Waits for the settings, which say whether webhooks use another port than this page.
-    const url = hookBase.ready ? `${hookBase.base}${finish.data.hookPath}` : undefined;
+    const { sourceId } = finish.data;
+    const url = hookBase.ready && link.data ? `${hookBase.base}${link.data.hookPath}` : undefined;
     return (
       <div className="space-y-4 text-sm">
         <p>
@@ -255,7 +259,18 @@ function ChannelStep({ onBack }: { onBack: () => void }) {
         </p>
         <div className="space-y-1">
           <div className="text-xs text-muted">Its webhook URL</div>
-          {url ? <code className="block rounded bg-page p-2 text-xs break-all">{url}</code> : <Spinner />}
+          {url ? (
+            <code className="block rounded bg-page p-2 text-xs break-all">{url}</code>
+          ) : link.error ? (
+            <>
+              <ErrorBox>{link.error.message}</ErrorBox>
+              <Button variant="secondary" onClick={() => link.mutate(sourceId)}>
+                Try again
+              </Button>
+            </>
+          ) : (
+            <Spinner />
+          )}
         </div>
         <Link to="/log" className="inline-block rounded bg-accent px-4 py-2 font-medium text-white">
           Open the live log
