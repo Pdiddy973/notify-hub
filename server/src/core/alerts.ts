@@ -10,9 +10,13 @@ export interface HubAlerts {
   // Queues the alert for the given channel, or the alert channel; false when neither is set.
   post(alert: AdapterMessage, channelId?: string | null): boolean;
   // Sends the alert to the alert channel right away, past the queue. Without a working database
-  // it is sent but not logged. False when no channel is set; rejects when it was neither sent
-  // nor queued.
-  postNow(alert: AdapterMessage, sender: DiscordSender): Promise<boolean>;
+  // it is sent but not logged. False when no channel is set. When sending fails in a way that can
+  // pass, the alert is queued, or with callerRetries the call rejects.
+  postNow(
+    alert: AdapterMessage,
+    sender: DiscordSender,
+    options?: { callerRetries?: boolean },
+  ): Promise<boolean>;
   // Notes the alert channel, for when the database cannot be read.
   remember(): void;
 }
@@ -70,7 +74,7 @@ export function createHubAlerts({
       return true;
     },
 
-    async postNow(alert, sender) {
+    async postNow(alert, sender, { callerRetries = false } = {}) {
       const channelId = alertChannel();
       if (!channelId) return false;
       const { embed, store } = prepare(alert);
@@ -98,7 +102,10 @@ export function createHubAlerts({
         ({ messageId: discordId } = await sender.send(channelId, embed));
       } catch (error) {
         if (deliveryId === undefined) throw error;
-        queue.fail(deliveryId, error instanceof Error ? error.message : String(error), isRetryable(error));
+        const retryable = isRetryable(error);
+        const text = error instanceof Error ? error.message : String(error);
+        queue.fail(deliveryId, text, retryable && !callerRetries);
+        if (retryable && callerRetries) throw error;
         return true;
       }
       try {

@@ -56,8 +56,11 @@ export function createSettingsStore(db: Database): SettingsStore {
   const store: SettingsStore = {
     hub: () => readGroup(db, keys.hub, hubSettingsSchema, defaultHubSettings),
     updateHub(changes) {
-      const next = { ...store.hub(), ...changes };
+      const before = store.hub();
+      const next = { ...before, ...changes };
       db.setSetting(keys.hub, JSON.stringify(next));
+      // Masking another field changes the message keys made from it, so the old ones never return.
+      if (JSON.stringify(next.redactTerms) !== JSON.stringify(before.redactTerms)) db.deleteHeartbeatKeys();
       return next;
     },
     discarded: () => readGroup(db, keys.discarded, discardedSettingsSchema, defaultDiscardedSettings),

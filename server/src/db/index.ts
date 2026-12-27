@@ -272,6 +272,8 @@ export interface Database {
   listHeartbeats(sourceId?: string): Heartbeat[];
   saveHeartbeat(heartbeat: Heartbeat): void;
   deleteHeartbeat(sourceId: string, key: string): void;
+  // Forgets the message keys of every source; when each source last sent something stays.
+  deleteHeartbeatKeys(): void;
 
   // Time of the newest message per source.
   lastMessageTimes(): Map<string, string>;

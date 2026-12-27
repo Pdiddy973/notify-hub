@@ -277,6 +277,53 @@ describe('heartbeats', () => {
     expect(body).toMatch(/- and \d+ more$/);
   });
 
+  it('keeps the downtime when a message from before it is processed late', () => {
+    const { time, seen, pass, restart, post } = setup(15);
+    seen();
+    const stored = time.now;
+    time.now += 20 * MINUTE;
+    restart();
+    const started = time.now;
+    time.now = stored;
+    seen();
+    time.now = started;
+    pass(14);
+    expect(post).not.toHaveBeenCalled();
+    pass(1);
+    expect(post).toHaveBeenCalledOnce();
+  });
+
+  it('gives every key time to return after an outage hidden by a mute', () => {
+    const { time, seen, pass, post, titles } = setup(60);
+    seen('nas', 'pve');
+    hub.db.insertMute({
+      scope: 'source',
+      target: SOURCE_ID,
+      until: new Date(time.now + 121 * MINUTE).toISOString(),
+      reason: '',
+      keepErrors: false,
+    });
+    pass(120);
+    seen('nas');
+    pass(5);
+    expect(post).not.toHaveBeenCalled();
+    for (let i = 0; i < 60; i++) {
+      pass(1);
+      seen('nas');
+    }
+    expect(titles()).toEqual(['Sonarr: one report has stopped']);
+  });
+
+  it('learns the keys again when the masked fields change', async () => {
+    const api = await adminClient(hub);
+    const { seen } = setup();
+    seen('nas|disk');
+    await api('PUT', '/api/settings', { sourceLimitPerMinute: 200 });
+    expect(hub.db.listHeartbeats().map(({ key }) => key)).toEqual(['', 'nas|disk']);
+    await api('PUT', '/api/settings', { redactTerms: ['host'] });
+    expect(hub.db.listHeartbeats().map(({ key }) => key)).toEqual(['']);
+  });
+
   it('is set on the source page, fed by webhooks, and shown on the dashboard', async () => {
     const api = await adminClient(hub);
     const url = `/api/sources/${SOURCE_ID}`;
