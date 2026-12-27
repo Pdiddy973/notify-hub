@@ -278,7 +278,7 @@ export interface Database {
   // Forgets the message keys of every source; when each source last sent something stays.
   deleteHeartbeatKeys(): void;
 
-  // Time of the newest message per source.
+  // Time of the newest message per existing source.
   lastMessageTimes(): Map<string, string>;
 
   // In priority order; with a source id, only the rules that apply to that source alone.

@@ -117,6 +117,8 @@ export function buildServer({
   if (serveUi) {
     app.register(fastifyStatic, {
       root: webRoot,
+      // The build writes .br and .gz copies next to each file that compresses well.
+      preCompressed: true,
       setHeaders(reply, path) {
         // Files in assets/ have content hashes in their names; everything else, such as
         // index.html and the icons, is checked again on each load.

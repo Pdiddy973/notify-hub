@@ -173,6 +173,12 @@ export function createSqliteDatabase({ orm }: SqliteHandle, secrets: SecretBox):
       }).filter(([, value]) => value !== undefined),
     );
 
+  // Answered from messages_source_idx with one seek.
+  const lastMessageTime = orm
+    .select({ last: max(schema.messages.receivedAt) })
+    .from(schema.messages)
+    .where(eq(schema.messages.sourceId, sql.placeholder('id')))
+    .prepare();
   const getRoute = (id: number) => orm.select().from(schema.routes).where(eq(schema.routes.id, id)).get();
 
   const nextPriority = () =>
@@ -453,11 +459,9 @@ export function createSqliteDatabase({ orm }: SqliteHandle, secrets: SecretBox):
     },
 
     lastMessageTimes() {
-      const rows = orm
-        .select({ sourceId: schema.messages.sourceId, last: max(schema.messages.receivedAt) })
-        .from(schema.messages)
-        .groupBy(schema.messages.sourceId)
-        .all();
+      // One index lookup per source, instead of grouping every message.
+      const sources = orm.select({ id: schema.sources.id }).from(schema.sources).all();
+      const rows = sources.map(({ id }) => ({ sourceId: id, last: lastMessageTime.get({ id })?.last }));
       return new Map(rows.flatMap((row) => (row.last ? [[row.sourceId, row.last] as const] : [])));
     },
 

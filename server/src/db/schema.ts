@@ -152,6 +152,8 @@ export const messages = sqliteTable(
   (table) => [
     index('messages_received_idx').on(table.receivedAt),
     index('messages_source_idx').on(table.sourceId, table.receivedAt),
+    // The log filtered by source, newest first.
+    index('messages_source_id_idx').on(table.sourceId, table.id),
     index('messages_status_idx').on(table.status),
   ],
 );

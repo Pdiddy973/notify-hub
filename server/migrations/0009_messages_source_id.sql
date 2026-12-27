@@ -1,0 +1,1 @@
+CREATE INDEX `messages_source_id_idx` ON `messages` (`source_id`,`id`);
