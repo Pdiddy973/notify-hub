@@ -47,10 +47,13 @@ function embedUrl(value: string | undefined): string | undefined {
   return url && new URL(url).hostname.includes('.') ? url : undefined;
 }
 
+// Discord trims text and refuses the whole message when a required one is then empty.
+const visible = (text: string) => (text.trim() ? text : BLANK);
+
 function renderField(field: MessageField): MessageField {
   return {
-    name: truncate(field.name || BLANK, embedLimits.fieldName),
-    value: truncate(field.value || BLANK, embedLimits.fieldValue),
+    name: truncate(visible(field.name), embedLimits.fieldName),
+    value: truncate(visible(field.value), embedLimits.fieldValue),
     ...(field.inline === undefined ? {} : { inline: field.inline }),
   };
 }
@@ -139,8 +142,8 @@ export function renderEmbed(
             ...(authorIcon ? { icon_url: authorIcon } : {}),
           },
         }),
-    title: truncate(fillTitle(layout.title, message, sourceName), embedLimits.title),
-    ...(message.body && layout.body !== false
+    title: truncate(visible(fillTitle(layout.title, message, sourceName)), embedLimits.title),
+    ...(message.body?.trim() && layout.body !== false
       ? { description: truncate(message.body, embedLimits.description) }
       : {}),
     ...(url ? { url } : {}),
