@@ -22,6 +22,8 @@ export interface NormalizeInput {
 }
 
 export type WorkerRequest =
+  // Answered without running an adapter.
+  | { type: 'ping' }
   // Evaluates and checks a file; the slot keeps its previous version when this fails.
   | { type: 'load'; slot: string; code: string; approved: string[]; runSamples: boolean }
   | { type: 'unload'; slot: string }
@@ -478,6 +480,8 @@ function load(code: string, filename: string): Omit<Slot, 'granted'> {
 
 async function handle(request: WorkerRequest): Promise<WorkerResult> {
   switch (request.type) {
+    case 'ping':
+      return { type: 'done' };
     case 'load': {
       const loaded = load(request.code, request.slot);
       const slot: Slot = { ...loaded, granted: grantedPermissions(loaded.meta, request.approved) };

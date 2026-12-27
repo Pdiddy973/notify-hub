@@ -155,6 +155,6 @@ describe('admin and shutdown logs', () => {
     const steps = parsed()
       .filter((line) => line.msg === 'Shutdown step done')
       .map((line) => line.step);
-    expect(steps).toEqual(['web server', 'discord', 'adapters']);
+    expect(steps).toEqual(['self-checks', 'web server', 'discord', 'adapters']);
   });
 });

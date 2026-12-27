@@ -19,6 +19,7 @@ import {
 import type { FastifyInstance } from 'fastify';
 import type { AdapterRegistry } from '../adapters/index.js';
 import type { MessageEvents, StatusEvents } from '../core/events.js';
+import type { HealthMonitor } from '../core/health.js';
 import type { Pipeline } from '../core/index.js';
 import type { SettingsStore } from '../core/settings.js';
 import { settingKeys, type Database } from '../db/index.js';
@@ -33,6 +34,7 @@ import { registerBackupRoutes } from './backups.js';
 import { createAuth, createLoginGuard } from './auth.js';
 import { registerDiscardedRoutes } from './discarded.js';
 import { ApiProblem, fieldProblem, parseWith } from './errors.js';
+import { registerHealthRoutes } from './health.js';
 import { messageDetail, summarizeMessages } from './messages.js';
 import { registerMuteRoutes } from './mutes.js';
 import { registerRoutingRoutes } from './routing.js';
@@ -67,6 +69,7 @@ export interface AdminApiDeps {
   queue: Queue;
   adapters: AdapterRegistry;
   discord: DiscordControl;
+  health: HealthMonitor;
   events: MessageEvents;
   settings: SettingsStore;
   blocker: AddressBlocker;
@@ -290,6 +293,7 @@ export function registerAdminApi(app: FastifyInstance, deps: AdminApiDeps) {
         ...(deps.backups ? { backups: deps.backups } : {}),
         ...(deps.updates ? { updates: deps.updates } : {}),
       });
+      registerHealthRoutes(api, { health: deps.health });
       registerDiscardedRoutes(api, { db, settings, blocker });
       registerSettingsRoutes(api, {
         db,

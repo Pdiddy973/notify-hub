@@ -44,6 +44,8 @@ export interface AdapterRegistry {
   // Runs the adapter in the worker; errors carry the file position when there is one.
   normalize(id: string, input: NormalizeInput): Promise<unknown[]>;
   runSamples(id: string): Promise<SampleResult[]>;
+  // Resolves when the worker answers; runs no adapter.
+  ping(): Promise<void>;
   // Asks the app a key option belongs to whether it takes the key.
   testConnection(id: string, option: string, config: Record<string, unknown>): Promise<ConnectionTest>;
   // Saves the approvals and applies them; only permissions the adapter asks for count.
@@ -409,6 +411,8 @@ export function createAdapterLoader({
         throw new Error(describe(asWorkerError(error), state.path, state.lookup), { cause: error });
       }
     },
+
+    ping: () => host.ping(),
 
     async runSamples(id) {
       const state = requireState(id);

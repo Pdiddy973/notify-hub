@@ -4,6 +4,8 @@ import { AdapterHostClosed, createAdapterLoader, type AdapterLoaderOptions } fro
 import { createBotApi, registerAdminApi, type DiscordControl } from './api/index.js';
 import { createBackupManager, type BackupManager } from './backups/index.js';
 import { createHubAlerts, spikeAlert } from './core/alerts.js';
+import { createHubChecks } from './core/checks.js';
+import { createHealthMonitor, type HealthMonitor, type HealthMonitorOptions } from './core/health.js';
 import { createPipeline, createSettingsStore } from './core/index.js';
 import { createMessageEvents, createStatusEvents, observeDatabase } from './core/events.js';
 import { createMaintenanceLock } from './core/maintenance.js';
@@ -75,6 +77,8 @@ export interface HubDeps {
   // Stops the hub so systemd starts it again; used by restore and updates. Exit code 1
   // counts as a failed start of a new release.
   restart?(reason: string, code?: number): void;
+  // Timing of the self-checks.
+  healthOptions?: HealthMonitorOptions;
   // Root of the running release; detected from the files when not given.
   layout?: ReleaseLayout;
   // Replaces parts of the update manager; tests use it.
@@ -113,6 +117,7 @@ export interface Hub {
   db: Database;
   // Settles once the adapters have loaded.
   ready: Promise<void>;
+  health: HealthMonitor;
   // Present when the hub has a data folder.
   backups?: BackupManager;
   updates?: UpdateManager;
@@ -208,6 +213,13 @@ export function createHub(deps: HubDeps): Hub {
     isHealthy: () => db.ping() && (connection?.isReady() ?? true),
   });
 
+  // Goes past the queue while the bot is connected, for alerts that must not wait in it.
+  const postAlertNow = async (alert: Parameters<typeof alerts.post>[0]) => {
+    if (!connection?.isReady()) postAlert(alert);
+    else if (!(await alerts.postNow(alert, connection.sender))) {
+      app.log.info({ event: alert.event }, 'No alert channel is set; not posted');
+    }
+  };
   const postAlert = (alert: Parameters<typeof alerts.post>[0], channelId?: string | null) => {
     if (!alerts.post(alert, channelId)) {
       app.log.info({ event: alert.event }, 'No alert channel is set; not posted');
@@ -316,6 +328,7 @@ export function createHub(deps: HubDeps): Hub {
       db.pruneMutes(now);
       db.pruneStates(new Date(Date.now() - settings.hub().messageRetentionDays * DAY_MS).toISOString());
       db.pruneAddressBlocks(now);
+      db.pruneHealthEvents(new Date(Date.now() - settings.hub().messageRetentionDays * DAY_MS).toISOString());
     } catch (err) {
       app.log.error({ err }, 'Pruning failed');
     }
@@ -396,7 +409,23 @@ export function createHub(deps: HubDeps): Hub {
     verifyToken: (token) => rest.verifyToken(token),
   };
 
+  const health = createHealthMonitor({
+    checks: createHubChecks({
+      db,
+      settings,
+      adapters,
+      discordConfigured: () => discord.status().configured,
+      connection: () => connection,
+      onDatabaseOk: () => alerts.remember(),
+    }),
+    db,
+    post: (alert, direct) => (direct ? postAlertNow(alert) : postAlert(alert)),
+    log: maintenanceLog,
+    ...deps.healthOptions,
+  });
+
   registerAdminApi(app, {
+    health,
     db,
     ingest,
     pipeline,
@@ -453,6 +482,7 @@ export function createHub(deps: HubDeps): Hub {
     app,
     db,
     ready: adapters.ready,
+    health,
     ...(backups ? { backups } : {}),
     ...(updates ? { updates } : {}),
     async close() {
@@ -461,6 +491,7 @@ export function createHub(deps: HubDeps): Hub {
       backups?.close();
       updates?.close();
       clearTimeout(slowLoad);
+      await step('self-checks', () => health.close());
       await step('web server', () => app.close());
       await step('discord', () => inDiscordTurn(stopDiscord));
       await step('adapters', () => adapters.close());

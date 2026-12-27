@@ -438,7 +438,7 @@ Setup, monitoring, and every setting live in the web UI, and the log updates liv
 
 | Page | What it does |
 | --- | --- |
-| Dashboard | Today's messages, failures, unrouted and discarded counts, queue depth, and each source's activity |
+| Dashboard | Today's messages, failures, unrouted and discarded counts, queue depth, the self-checks, and each source's activity |
 | Live log | Streaming list with filters; each message shows its raw payload, embed preview, deliveries, and errors, with Resend |
 | Sources | Add sources, copy URLs, send tests, rotate tokens |
 | Routing | A channel for each event of a source, all rules, the fallback channel, and the rule tester |
@@ -590,6 +590,16 @@ No new lines while the page fails means the requests are not reaching the hub: c
 </details>
 
 <details>
+<summary>Self-checks</summary>
+
+Every minute the hub checks its database, the Discord connection, the bot's access to every channel you use, the delivery queue, message processing, and the adapter files. The dashboard shows each check, with **Check now**, and a red bar on every page names what is failing.
+
+- A check that fails twice in a row is posted to the alert channel, set under Settings, Discord. Another message follows when it works again.
+- A lost Discord connection can only be posted once it is back. Alerts about the database and the delivery queue are sent past both, so they still arrive.
+
+</details>
+
+<details>
 <summary>The whole hub is down</summary>
 
 The hub cannot report its own outage. Add an Uptime Kuma HTTP monitor on `http://<lxc-ip>:8080/health`, which answers ok or not ok without a login.
@@ -694,7 +704,6 @@ The admin API under `/api` serves the web UI and needs a login. Its routes are i
 
 Planned next, with designs in [PLAN.md](PLAN.md) and [TODO.md](TODO.md):
 
-- Self-checks with alerts
 - Heartbeats: an alert when a source goes silent
 - Grouping: bursts merged into one message
 

@@ -8,6 +8,7 @@ import type {
   DiscardedQuery,
   DiscardedSettings,
   DiscordStatus,
+  HealthInfo,
   MuteInfo,
   RouteInfo,
   SessionInfo,
@@ -38,6 +39,7 @@ export const keys = {
   settings: ['settings'] as const,
   dashboard: ['dashboard'] as const,
   mutes: ['mutes'] as const,
+  health: ['health'] as const,
   backups: ['backups'] as const,
   updates: ['updates'] as const,
 };
@@ -142,6 +144,15 @@ export function useDashboard() {
       midnight.setHours(0, 0, 0, 0);
       return api<DashboardInfo>(`/dashboard?since=${encodeURIComponent(midnight.toISOString())}`);
     },
+    refetchInterval: 15_000,
+  });
+}
+
+// Results of the hub's self-checks.
+export function useHealth() {
+  return useQuery({
+    queryKey: keys.health,
+    queryFn: () => api<HealthInfo>('/health'),
     refetchInterval: 15_000,
   });
 }

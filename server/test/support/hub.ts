@@ -47,6 +47,7 @@ export interface TestHubOptions {
   tls?: HubDeps['tls'];
   webhookPort?: number;
   retryDelaysMs?: number[];
+  healthOptions?: HubDeps['healthOptions'];
 }
 
 // A full hub on an in-memory database, with one source and route and a fake Discord connection.
@@ -68,6 +69,7 @@ export function createTestHub({
   tls,
   webhookPort,
   retryDelaysMs,
+  healthOptions,
 }: TestHubOptions = {}) {
   const logs: string[] = [];
   const sqlite = openSqlite(dataDir ? join(dataDir, 'hub.db') : ':memory:');
@@ -89,6 +91,8 @@ export function createTestHub({
 
   let isReady = ready;
   let sent = 0;
+  const channelProblem = vi.fn<(channelId: string) => string | undefined>(() => undefined);
+  const guildState = vi.fn<DiscordConnection['guildState']>(() => 'available');
   const send = vi.fn<DiscordSender['send']>(async () => ({ messageId: `discord-${++sent}` }));
   const connect = vi.fn(({ api, guildId }: ConnectOptions): DiscordConnection => ({
     sender: { send },
@@ -99,6 +103,8 @@ export function createTestHub({
       await api.saveChannels(guildId, [{ id: CHANNEL_ID, name: 'alerts', type: 'GuildText' }]);
       return 1;
     },
+    guildState,
+    channelProblem,
     destroy: async () => {},
   }));
   const discordRest: DiscordRest = {
@@ -133,6 +139,7 @@ export function createTestHub({
       ...(tls ? { tls } : {}),
       ...(webhookPort ? { webhookPort } : {}),
       ...(retryDelaysMs ? { retryDelaysMs } : {}),
+      ...(healthOptions ? { healthOptions } : {}),
       updateOptions: {
         checkIntervalMs: null,
         fetch: async () => {
@@ -156,6 +163,9 @@ export function createTestHub({
     get ready() {
       return hub.ready;
     },
+    get health() {
+      return hub.health;
+    },
     get backups() {
       return hub.backups;
     },
@@ -165,6 +175,8 @@ export function createTestHub({
     sqlite,
     send,
     connect,
+    guildState,
+    channelProblem,
     restartRequests,
     logs,
     setReady(value: boolean) {

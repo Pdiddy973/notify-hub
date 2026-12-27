@@ -27,6 +27,8 @@ export interface AdapterHostOptions {
 export interface AdapterHost {
   // Requests run one at a time, in the order sent.
   request(request: WorkerRequest): Promise<WorkerResult>;
+  // Resolves when the worker next answers any request, so it does not wait behind a long line.
+  ping(): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -81,6 +83,8 @@ export function createAdapterHost({
   let nextId = 0;
   let closed = false;
   let chain: Promise<unknown> = Promise.resolve();
+  // Pings waiting for the next answer.
+  const pings = new Set<() => void>();
   // Loaded slots, replayed into a new worker after a restart.
   const loaded = new Map<string, Extract<WorkerRequest, { type: 'load' }>>();
 
@@ -103,6 +107,7 @@ export function createAdapterHost({
     });
     created.on('message', (reply: WorkerReply) => {
       if (!pending || reply.id !== pending.id) return;
+      for (const answer of [...pings]) answer();
       if (reply.ok) pending.resolve(reply.result);
       else pending.reject(Object.assign(new Error(reply.error.message), { stack: reply.error.stack }));
     });
@@ -169,12 +174,26 @@ export function createAdapterHost({
     return result;
   };
 
+  const enqueue = (request: WorkerRequest) => {
+    const job = chain.then(() => run(request));
+    chain = job.catch(() => {});
+    return job;
+  };
+
   return {
-    request(request) {
-      const job = chain.then(() => run(request));
-      chain = job.catch(() => {});
-      return job;
-    },
+    request: enqueue,
+    ping: () =>
+      new Promise<void>((resolve, reject) => {
+        const answered = () => {
+          pings.delete(answered);
+          resolve();
+        };
+        pings.add(answered);
+        enqueue({ type: 'ping' }).then(answered, (error: Error) => {
+          pings.delete(answered);
+          reject(error);
+        });
+      }),
     async close() {
       closed = true;
       pending?.reject(new AdapterHostClosed());

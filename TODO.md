@@ -8,10 +8,9 @@ Finish version 1 before adding features. The details of these tasks are in `PLAN
 
 1. **Release what is on `main`.** v0.5.3 lacks the security and reliability fixes of PR #30. Installing it with Update now and a backup is also one of the Phase 8 checks.
 2. **Phase 8 checks on the LXC:** restore a backup, a scheduled pre-release, and a broken release that rolls back.
-3. **Self-checks** (Phase 7), which heartbeats build on.
-4. **Heartbeats** (item 1 below).
-5. **A cap on messages per source, and the configurable redaction list** (Phase 7).
-6. **Captured fixtures, the phone check, and README screenshots** (Phases 5 and 7), in any order.
+3. **Heartbeats** (item 1 below).
+4. **A cap on messages per source, and the configurable redaction list** (Phase 7).
+5. **Captured fixtures, the phone check, and README screenshots** (Phases 5 and 7), in any order.
 
 ## How to use
 
@@ -40,7 +39,7 @@ Dependencies are noted per item; do those first.
 
 | # | Feature | Effort | Value | Depends on |
 | --- | --- | --- | --- | --- |
-| 1 | Heartbeat monitoring | Low | High | Self-checks (Phase 7) |
+| 1 | Heartbeat monitoring | Low | High | none |
 | 3 | Grouping and digests | Medium | High | none |
 | 5 | Deduplication | Medium | High | none; shares message editing with 3 |
 

@@ -1,5 +1,6 @@
 import { HUB_SOURCE_ID, renderEmbed, type AdapterMessage, type StandardMessage } from '@notify-hub/shared';
 import type { Database } from '../db/index.js';
+import { isRetryable, type DiscordSender } from '../discord/index.js';
 import type { DiscardSender } from '../ingest/index.js';
 import type { Queue } from '../queue/index.js';
 import type { Redactor } from '../security/index.js';
@@ -8,6 +9,12 @@ import type { SettingsStore } from './settings.js';
 export interface HubAlerts {
   // Queues the alert for the given channel, or the alert channel; false when neither is set.
   post(alert: AdapterMessage, channelId?: string | null): boolean;
+  // Sends the alert to the alert channel right away, past the queue. Without a working database
+  // it is sent but not logged. False when no channel is set; rejects when it was neither sent
+  // nor queued.
+  postNow(alert: AdapterMessage, sender: DiscordSender): Promise<boolean>;
+  // Notes the alert channel, for when the database cannot be read.
+  remember(): void;
 }
 
 export function createHubAlerts({
@@ -21,23 +28,84 @@ export function createHubAlerts({
   settings: SettingsStore;
   redact: Redactor;
 }): HubAlerts {
+  let known: string | null = null;
+  const alertChannel = () => {
+    try {
+      known = settings.hub().alertChannelId;
+    } catch {
+      // The database cannot be read; the last known channel is used.
+    }
+    return known;
+  };
+
+  function prepare(alert: AdapterMessage) {
+    const receivedAt = new Date().toISOString();
+    const message: StandardMessage = { ...alert, source: HUB_SOURCE_ID, timestamp: receivedAt };
+    return {
+      embed: renderEmbed(message, { sourceName: 'Notify Hub' }),
+      // Logs the alert and returns the id of its message.
+      store: () =>
+        db.insertMessage({
+          sourceId: HUB_SOURCE_ID,
+          receivedAt,
+          headers: {},
+          rawPayload: redact.body(JSON.stringify(alert), 'application/json'),
+          rawContentType: 'application/json',
+          status: 'normalized',
+          normalized: [message],
+        }).id,
+    };
+  }
+
   return {
+    remember: () => void alertChannel(),
+
     post(alert, channelId) {
-      const alertChannelId = channelId ?? settings.hub().alertChannelId;
+      const alertChannelId = channelId ?? alertChannel();
       if (!alertChannelId) return false;
-      const receivedAt = new Date().toISOString();
-      const message: StandardMessage = { ...alert, source: HUB_SOURCE_ID, timestamp: receivedAt };
-      const stored = db.insertMessage({
-        sourceId: HUB_SOURCE_ID,
-        receivedAt,
-        headers: {},
-        rawPayload: redact.body(JSON.stringify(alert), 'application/json'),
-        rawContentType: 'application/json',
-        status: 'normalized',
-        normalized: [message],
-      });
-      queue.enqueue(stored.id, alertChannelId, renderEmbed(message, { sourceName: 'Notify Hub' }));
-      db.updateMessage(stored.id, { status: 'queued' });
+      const { embed, store } = prepare(alert);
+      const messageId = store();
+      queue.enqueue(messageId, alertChannelId, embed);
+      db.updateMessage(messageId, { status: 'queued' });
+      return true;
+    },
+
+    async postNow(alert, sender) {
+      const channelId = alertChannel();
+      if (!channelId) return false;
+      const { embed, store } = prepare(alert);
+      let deliveryId: number | undefined;
+      try {
+        // Saved as sending, so the delivery worker leaves it alone.
+        deliveryId = db.transaction(() => {
+          const messageId = store();
+          const { id } = db.insertDelivery({
+            messageId,
+            channelId,
+            embed,
+            attempt: 1,
+            status: 'sending',
+            fallback: false,
+          });
+          db.updateMessage(messageId, { status: 'queued' });
+          return id;
+        });
+      } catch {
+        // The database may be what the alert is about.
+      }
+      let discordId: string;
+      try {
+        ({ messageId: discordId } = await sender.send(channelId, embed));
+      } catch (error) {
+        if (deliveryId === undefined) throw error;
+        queue.fail(deliveryId, error instanceof Error ? error.message : String(error), isRetryable(error));
+        return true;
+      }
+      try {
+        if (deliveryId !== undefined) queue.complete(deliveryId, discordId);
+      } catch {
+        // Discord has the alert, so it must not be posted again.
+      }
       return true;
     },
   };

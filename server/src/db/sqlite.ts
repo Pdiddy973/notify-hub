@@ -908,6 +908,36 @@ export function createSqliteDatabase({ orm }: SqliteHandle, secrets: SecretBox):
         .run();
     },
 
+    listOpenHealthEvents() {
+      return orm
+        .select()
+        .from(schema.healthEvents)
+        .where(isNull(schema.healthEvents.resolvedAt))
+        .orderBy(asc(schema.healthEvents.id))
+        .all()
+        .map(({ id, checkName, startedAt, detail }) => ({ id, checkName, startedAt, detail: detail ?? '' }));
+    },
+
+    insertHealthEvent(event) {
+      return orm
+        .insert(schema.healthEvents)
+        .values({ ...event, status: 'failing' })
+        .returning({ id: schema.healthEvents.id })
+        .get().id;
+    },
+
+    updateHealthEvent(id, changes) {
+      orm
+        .update(schema.healthEvents)
+        .set({ ...changes, ...(changes.resolvedAt ? { status: 'resolved' } : {}) })
+        .where(eq(schema.healthEvents.id, id))
+        .run();
+    },
+
+    pruneHealthEvents(before) {
+      return orm.delete(schema.healthEvents).where(lt(schema.healthEvents.resolvedAt, before)).run().changes;
+    },
+
     insertHistory({ action, version, startedAt, ...rest }) {
       const row = orm
         .insert(schema.updates)
