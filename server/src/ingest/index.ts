@@ -1,15 +1,22 @@
 import type { SettingsStore } from '../core/settings.js';
 import type { Database, DiscardReason, Source } from '../db/index.js';
 import { maskTokenShaped, REDACTED, tokenHint, tokensMatch, type Redactor } from '../security/index.js';
-import { createAddressMatcher, type AddressBlocker, type DiscardSender } from './guard.js';
+import {
+  createAddressMatcher,
+  type AddressBlocker,
+  type DiscardSender,
+  type SourceLimiter,
+} from './guard.js';
 
 export { registerIngestRoutes, sendNotFound } from './routes.js';
 export {
   createAddressBlocker,
   createAddressMatcher,
+  createSourceLimiter,
   createSpikeWatcher,
   GUARD_WINDOW_MS,
   plainAddress,
+  SUSTAINED_MINUTES,
   rangeProblem,
   type AddressBlocker,
   type DiscardSender,
@@ -39,6 +46,9 @@ export interface Ingest {
   blockedFor(clientAddress: string): number;
   // Checks the token; a rejected request is recorded in the discarded log and returns null.
   authorize(meta: IngestMeta): Source | null;
+  // Counts a webhook with a valid token. Returns 0 when it may be stored; otherwise it is
+  // recorded in the discarded log, and the result is the milliseconds until the next try.
+  overLimit(source: Source, meta: IngestMeta): number;
   // Stores the redacted request and returns the new message id.
   accept(source: Source, request: IngestBody): number;
 }
@@ -48,6 +58,7 @@ export interface IngestDeps {
   redact: Redactor;
   settings: SettingsStore;
   blocker: AddressBlocker;
+  limiter: SourceLimiter;
   // Receives the id of each stored message; the caller decides when processing runs.
   onStored(messageId: number): void;
   // Called after each discarded request.
@@ -67,6 +78,7 @@ export function createIngest({
   redact,
   settings,
   blocker,
+  limiter,
   onStored,
   onDiscard,
   now = () => new Date(),
@@ -79,6 +91,19 @@ export function createIngest({
     if (key !== exempt.key) exempt = { key, matches: createAddressMatcher(ranges) };
     return exempt.matches(address);
   };
+
+  const record = (sender: DiscardSender & { reason: DiscardReason }, meta: IngestMeta, hint?: string) =>
+    db.recordDiscard(
+      {
+        ...sender,
+        userAgent: clip(meta.userAgent, MAX_USER_AGENT),
+        method: meta.method,
+        contentType: clip(meta.contentType, MAX_CONTENT_TYPE),
+        contentLength: meta.contentLength,
+        tokenHint: hint,
+      },
+      { maxRows: settings.discarded().maxRows },
+    );
 
   return {
     // Settings are read only for addresses that have a block.
@@ -95,20 +120,10 @@ export function createIngest({
       const sender = {
         // In a misspelled URL the token can stand where the source id belongs.
         sourceTried: clip(source ? meta.sourceId : maskTokenShaped(meta.sourceId), MAX_SOURCE_TRIED)!,
-        reason: reason ?? 'unknown source',
+        reason: reason ?? ('unknown source' as const),
         clientAddress: meta.clientAddress,
       };
-      db.recordDiscard(
-        {
-          ...sender,
-          userAgent: clip(meta.userAgent, MAX_USER_AGENT),
-          method: meta.method,
-          contentType: clip(meta.contentType, MAX_CONTENT_TYPE),
-          contentLength: meta.contentLength,
-          tokenHint: meta.token ? tokenHint(meta.token) : undefined,
-        },
-        { maxRows: policy.maxRows },
-      );
+      record(sender, meta, meta.token ? tokenHint(meta.token) : undefined);
       blocker.recordBad(meta.clientAddress, {
         threshold: policy.blockThreshold,
         minutes: policy.blockMinutes,
@@ -116,6 +131,18 @@ export function createIngest({
       });
       onDiscard?.(sender);
       return null;
+    },
+
+    // The token is valid, so no hint of it is kept and the address is not counted for a block.
+    overLimit(source, meta) {
+      const waitMs = limiter.count(source.id, settings.hub().sourceLimitPerMinute);
+      if (waitMs > 0) {
+        record(
+          { sourceTried: source.id, reason: 'too many messages', clientAddress: meta.clientAddress },
+          meta,
+        );
+      }
+      return waitMs;
     },
 
     accept(source, { headers, body, contentType }) {

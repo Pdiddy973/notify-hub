@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { AdapterHostClosed, createAdapterLoader, type AdapterLoaderOptions } from './adapters/index.js';
 import { createBotApi, registerAdminApi, type DiscordControl } from './api/index.js';
 import { createBackupManager, type BackupManager } from './backups/index.js';
-import { createHubAlerts, spikeAlert } from './core/alerts.js';
+import { createHubAlerts, sourceLimitAlert, spikeAlert } from './core/alerts.js';
 import { createHubChecks } from './core/checks.js';
 import { createHealthMonitor, type HealthMonitor, type HealthMonitorOptions } from './core/health.js';
 import { createPipeline, createSettingsStore } from './core/index.js';
@@ -27,6 +27,7 @@ import {
   createAddressBlocker,
   createAddressMatcher,
   createIngest,
+  createSourceLimiter,
   createSpikeWatcher,
 } from './ingest/index.js';
 import { createQueue, createWorker, type Worker } from './queue/index.js';
@@ -170,6 +171,16 @@ export function createHub(deps: HubDeps): Hub {
     },
   });
 
+  const limiter = createSourceLimiter({
+    onLimit(sourceId, limit) {
+      app.log.warn({ sourceId, limit }, 'A source is over its limit of webhooks per minute');
+      // The queue may be full of this source's messages.
+      postAlertNow(sourceLimitAlert(db.getSource(sourceId)?.name ?? sourceId, limit)).catch((err: unknown) =>
+        app.log.error({ err, sourceId }, 'Posting an alert failed'),
+      );
+    },
+  });
+
   const processMessage = (messageId: number) => {
     // Left as received while closing; processed on the next start.
     if (closing) return;
@@ -187,6 +198,7 @@ export function createHub(deps: HubDeps): Hub {
     redact,
     settings,
     blocker,
+    limiter,
     onDiscard: (sender) => spikes.record(sender),
     // Processing runs after the 202 response is sent.
     onStored: (messageId) => setImmediate(processMessage, messageId),

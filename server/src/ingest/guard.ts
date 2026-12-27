@@ -4,6 +4,9 @@ import { BlockList, isIP } from 'node:net';
 // Bad requests and discard spikes are counted over this window.
 export const GUARD_WINDOW_MS = 10 * 60 * 1000;
 const MINUTE_MS = 60 * 1000;
+const HOUR_MS = 60 * MINUTE_MS;
+// A source may send this many minutes' worth of its limit per hour.
+export const SUSTAINED_MINUTES = 10;
 
 // Strips the IPv4-mapped prefix, so ::ffff:192.168.1.5 is treated as 192.168.1.5.
 export function plainAddress(address: string): string {
@@ -164,6 +167,66 @@ export function createAddressBlocker({
         if (time > now()) blocks.set(plainAddress(address), time);
       }
       trim(blocks);
+    },
+  };
+}
+
+export interface SourceLimiter {
+  // Counts one webhook; returns 0 when it fits the limit, else the milliseconds until the
+  // source may send again.
+  count(sourceId: string, limit: number): number;
+}
+
+// Limits the webhooks of each source per minute, and over a longer time to a slower pace that
+// Discord can keep up with: the first SUSTAINED_MINUTES' worth, then that much per hour, spread
+// evenly. A source that stops looping can send again at once.
+export function createSourceLimiter({
+  onLimit,
+  // Not the clock time, which can be set back.
+  now = () => performance.now(),
+}: {
+  // Called when a source goes over its limit, and not again until it has kept to it for a while.
+  onLimit(sourceId: string, limit: number): void;
+  now?: () => number;
+}): SourceLimiter {
+  const sources = new Map<
+    string,
+    // left: webhooks that still fit the longer limit, as of updated.
+    { limit: number; start: number; count: number; left: number; updated: number; lastOver: number }
+  >();
+  return {
+    count(sourceId, limit) {
+      if (limit <= 0) return 0;
+      const time = now();
+      const most = limit * SUSTAINED_MINUTES;
+      const perMs = most / HOUR_MS;
+      let entry = sources.get(sourceId);
+      if (entry?.limit !== limit) {
+        const lastOver = entry?.lastOver ?? -Infinity;
+        entry = { limit, start: time, count: 0, left: most, updated: time, lastOver };
+        sources.set(sourceId, entry);
+      }
+      entry.left = Math.min(most, entry.left + (time - entry.updated) * perMs);
+      entry.updated = time;
+      if (time - entry.start >= MINUTE_MS) {
+        entry.start = time;
+        entry.count = 0;
+      }
+      const waitMs =
+        entry.count >= limit
+          ? entry.start + MINUTE_MS - time
+          : entry.left < 1
+            ? Math.ceil((1 - entry.left) / perMs)
+            : 0;
+      if (waitMs === 0) {
+        entry.count++;
+        entry.left--;
+        return 0;
+      }
+      const isNew = time - entry.lastOver >= GUARD_WINDOW_MS;
+      entry.lastOver = time;
+      if (isNew) onLimit(sourceId, limit);
+      return waitMs;
     },
   };
 }

@@ -114,6 +114,9 @@ export function TextRow({
   );
 }
 
+// The number in a field; null when it is empty, which the server refuses instead of reading it as 0.
+export const numberIn = (value: string): number | null => (value.trim() === '' ? null : Number(value));
+
 export function NumberRow({
   label,
   hint,

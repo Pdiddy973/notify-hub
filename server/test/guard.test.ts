@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   createAddressBlocker,
   createAddressMatcher,
+  createSourceLimiter,
   createSpikeWatcher,
   plainAddress,
   rangeProblem,
@@ -116,5 +117,77 @@ describe('spike watcher', () => {
       { ...sender('new'), count: 6 },
       { ...sender('old'), count: 1 },
     ]);
+  });
+});
+
+describe('source limiter', () => {
+  it('counts each source per minute and says how long to wait', () => {
+    const time = clock();
+    const limiter = createSourceLimiter({ onLimit: vi.fn(), now: time.now });
+    expect(limiter.count('a', 2)).toBe(0);
+    time.advance(20_000);
+    expect(limiter.count('a', 2)).toBe(0);
+    expect(limiter.count('a', 2)).toBe(40_000);
+    expect(limiter.count('b', 2)).toBe(0);
+    time.advance(40_000);
+    expect(limiter.count('a', 2)).toBe(0);
+  });
+
+  it('reports a source once until it has kept to the limit for 10 minutes', () => {
+    const time = clock();
+    const onLimit = vi.fn();
+    const limiter = createSourceLimiter({ onLimit, now: time.now });
+    const flood = () => {
+      for (let i = 0; i < 3; i++) limiter.count('a', 1);
+    };
+    for (let i = 0; i < 15; i++) {
+      flood();
+      time.advance(MINUTE);
+    }
+    expect(onLimit).toHaveBeenCalledOnce();
+    expect(onLimit).toHaveBeenCalledWith('a', 1);
+    time.advance(10 * MINUTE);
+    flood();
+    expect(onLimit).toHaveBeenCalledTimes(2);
+  });
+
+  it('slows a source that keeps sending to ten times its limit per hour', () => {
+    const time = clock();
+    const limiter = createSourceLimiter({ onLimit: vi.fn(), now: time.now });
+    let accepted = 0;
+    // Just within the limit per minute, for two hours.
+    for (let second = 0; second < 2 * 60 * 60; second++) {
+      if (limiter.count('a', 60) === 0) accepted++;
+      time.advance(1000);
+    }
+    expect(accepted).toBeGreaterThan(1700);
+    expect(accepted).toBeLessThanOrEqual(1800);
+    // Room comes back within seconds, not after the hour.
+    expect(limiter.count('a', 60)).toBeLessThanOrEqual(6000);
+    time.advance(6000);
+    expect(limiter.count('a', 60)).toBe(0);
+  });
+
+  it('starts over when the limit changes', () => {
+    const limiter = createSourceLimiter({ onLimit: vi.fn(), now: clock().now });
+    expect(limiter.count('a', 1)).toBe(0);
+    expect(limiter.count('a', 1)).toBe(MINUTE);
+    expect(limiter.count('a', 2)).toBe(0);
+  });
+
+  it('does not depend on the clock time', () => {
+    const limiter = createSourceLimiter({ onLimit: vi.fn() });
+    limiter.count('a', 1);
+    vi.useFakeTimers({ toFake: ['Date'], now: 0 });
+    try {
+      expect(limiter.count('a', 1)).toBeLessThanOrEqual(MINUTE);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('has no limit at 0', () => {
+    const limiter = createSourceLimiter({ onLimit: vi.fn() });
+    for (let i = 0; i < 1000; i++) expect(limiter.count('a', 0)).toBe(0);
   });
 });

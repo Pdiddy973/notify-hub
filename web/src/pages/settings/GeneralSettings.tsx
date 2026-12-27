@@ -2,7 +2,7 @@ import type { SettingsInfo } from '@notify-hub/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 import { defaultHookBase, keys } from '../../lib/queries';
-import { Group, NumberRow, SettingsForm, TextRow, useSettingsForm, WithSettings } from './parts';
+import { Group, NumberRow, numberIn, SettingsForm, TextRow, useSettingsForm, WithSettings } from './parts';
 
 function GeneralForm({ settings }: { settings: SettingsInfo }) {
   const queryClient = useQueryClient();
@@ -10,6 +10,7 @@ function GeneralForm({ settings }: { settings: SettingsInfo }) {
     saved: {
       webhookBaseUrl: settings.webhookBaseUrl ?? '',
       bodyLimitKb: String(settings.bodyLimitKb),
+      sourceLimitPerMinute: String(settings.sourceLimitPerMinute),
       messageRetentionDays: String(settings.messageRetentionDays),
     },
     submit: (values) =>
@@ -17,8 +18,9 @@ function GeneralForm({ settings }: { settings: SettingsInfo }) {
         method: 'PUT',
         body: {
           webhookBaseUrl: values.webhookBaseUrl.trim().replace(/\/+$/, '') || null,
-          bodyLimitKb: Number(values.bodyLimitKb),
-          messageRetentionDays: Number(values.messageRetentionDays),
+          bodyLimitKb: numberIn(values.bodyLimitKb),
+          sourceLimitPerMinute: numberIn(values.sourceLimitPerMinute),
+          messageRetentionDays: numberIn(values.messageRetentionDays),
         },
       }),
     onSaved: (data) => queryClient.setQueryData(keys.settings, data),
@@ -44,6 +46,14 @@ function GeneralForm({ settings }: { settings: SettingsInfo }) {
           value={values.bodyLimitKb}
           onChange={set('bodyLimitKb')}
           error={errors.bodyLimitKb}
+        />
+        <NumberRow
+          label="Webhooks per source"
+          hint="More than this from one source, or ten times this in an hour, are refused and counted on the Discarded page, which stops a service in a loop. 0 is no limit."
+          unit="per minute"
+          value={values.sourceLimitPerMinute}
+          onChange={set('sourceLimitPerMinute')}
+          error={errors.sourceLimitPerMinute}
         />
       </Group>
       <Group title="Message history">

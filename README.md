@@ -133,7 +133,8 @@ Turning a source off discards its webhooks; deleting it also deletes its own rul
 - **Rotate token** makes a new token and keeps the old one working for 10 minutes, so you can update the service without losing messages.
 - The **Discarded** page lists rejected requests by sender and reason, without the body or the token. An address with more than 20 bad requests in 10 minutes is blocked for 15 minutes; list hosts that run several services under Never block.
 - When discards reach 50 in 10 minutes, an alert goes to the alert channel set in Settings.
-- All of these numbers are settings on the Discarded page.
+- These numbers are settings on the Discarded page.
+- A source may send 300 webhooks per minute, and ten times that per hour, which is about as fast as Discord takes messages for one channel. More are refused with 429, are not stored, and are listed as `too many messages`. The alert channel gets one alert, so check the service for a loop. Change **Webhooks per source** under Settings, General; 0 is no limit.
 
 </details>
 
@@ -446,7 +447,7 @@ Setup, monitoring, and every setting live in the web UI, and the log updates liv
 | Muted | Active mutes |
 | Discarded | Rejected requests, blocked addresses, and their settings |
 | Adapters | A list of adapters on the left; the chosen one's status, errors, network permissions, and samples on the right |
-| Settings, General | Webhook address, body size limit, and message retention |
+| Settings, General | Webhook address, body size limit, webhooks per source, and message retention |
 | Settings, Discord | Bot connection, alert and fallback channels |
 | Settings, Security | Admin password and trusted proxies |
 | Settings, Backups | Back up now, the backup schedule and keep counts, download, restore, delete, database compaction, and settings export and import |
@@ -690,7 +691,7 @@ Publish a release on GitHub's release page, with a new tag such as `v0.3.1` on `
 
 | Method and path | Purpose |
 | --- | --- |
-| `POST /hook/:sourceId/:token` | Receive a webhook: 202 stored, 404 wrong token or unknown source, 413 too large, 429 blocked |
+| `POST /hook/:sourceId/:token` | Receive a webhook: 202 stored, 404 wrong token or unknown source, 413 too large, 429 blocked or over the limit |
 | `POST /hook/:sourceId` | The same, with the token in `X-Hub-Token` |
 | `GET /health` | Ok or not ok, no login |
 
