@@ -164,6 +164,58 @@ describe('redactor', () => {
     expect(redact.body(repeated, 'text/plain')).toBe('{"auth":null}');
   });
 
+  it('masks JSON inside a text value, and leaves other text as written', () => {
+    const inner = '{"password": "hunter2", "list": [1, 2]}';
+    const { payload } = JSON.parse(redact.body(JSON.stringify({ payload: inner }), 'application/json'));
+    expect(JSON.parse(payload)).toEqual({ password: REDACTED, list: [1, 2] });
+    const hidden = '{"auth":{"password":"hunter2"},"auth":null}';
+    expect(redact.body(JSON.stringify({ hidden }), 'application/json')).not.toContain('hunter2');
+    const plain = JSON.stringify({ a: '[ 1,  2 ]', b: '{ "x": 1.0 }', c: '[ok] done' });
+    expect(redact.body(plain, 'application/json')).toBe(plain);
+  });
+
+  it.each([
+    ['an unescaped quote', '{"token": "s3cret", "m": "disk "sda" failed"}'],
+    ['an unescaped quote in the secret', '{"token": "ab"s3cret", "m": 1}'],
+    ['a missing bracket', '{"a": {"password": "s3cret"'],
+    ['a cut off value', '{"a": 1, "api_key": "s3cre'],
+    ['a number', '{"pin_token": 5353, "a": }'],
+    ['an object', '{"credentials": {"user": "s3cret", "x": ["s3cret"]}, "a": }'],
+    ['a trailing comma', '{"cookie":"s3cret",}'],
+    ['single quotes', "{'password': 's3cret', 'a': 1}"],
+    ['bare names', '{password: "s3cret", a: 1}'],
+    ['an escaped name', '{"\\u0074oken": "s3cret",}'],
+    ['a name and value pair', '{"name": "Token", "value": "s3cret",}'],
+    ['a URL', '{"url": "https://u:s3cret@example.com/?token=s3cret",}'],
+  ])('masks JSON that cannot be parsed: %s', (_, raw) => {
+    for (const type of ['application/json', 'text/plain', 'application/x-www-form-urlencoded']) {
+      const stored = redact.body(raw, type);
+      expect(stored, type).not.toMatch(/s3cre|5353/);
+      expect(decodeURIComponent(stored), type).toContain(REDACTED);
+    }
+  });
+
+  it('keeps JSON without secrets as it was sent, large numbers included', () => {
+    const raw = '{ "id": 123456789012345678, "size": 1.0 }';
+    for (const type of ['application/json', 'text/plain', 'application/x-www-form-urlencoded']) {
+      expect(redact.body(raw, type), type).toBe(raw);
+    }
+  });
+
+  it('keeps the fields around a masked one in broken JSON', () => {
+    expect(
+      redact.body('{"token": "s3cret", "name": "disk", "value": 9, "m": "a "b" c"}', 'application/json'),
+    ).toBe(`{"token": "${REDACTED}", "name": "disk", "value": 9, "m": "a "b" c"}`);
+  });
+
+  it('reads long broken JSON in even time', () => {
+    const started = performance.now();
+    for (const part of ['"', '{"a', '"name":', '"token" ', ', ', '"value":"', '{"token":{', "'"]) {
+      redact.body(`{${part.repeat(300_000 / part.length)}`, 'application/json');
+    }
+    expect(performance.now() - started).toBeLessThan(5000);
+  });
+
   it('leaves malformed JSON and plain text unchanged', () => {
     expect(redact.body('{not json', 'application/json')).toBe('{not json');
     expect(redact.body('token=abc', 'text/plain')).toBe('token=abc');

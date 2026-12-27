@@ -11,7 +11,7 @@ import { isIP } from 'node:net';
 import { isSilent } from '../core/heartbeats.js';
 import type { SettingsStore } from '../core/settings.js';
 import { settingKeys, type Database } from '../db/index.js';
-import { rangeProblem } from '../ingest/guard.js';
+import { createAddressMatcher, rangeProblem } from '../ingest/guard.js';
 import { hashPassword, verifyPassword } from '../security/password.js';
 import type { Auth, LoginGuard } from './auth.js';
 import { ApiProblem, fieldProblem, parseWith } from './errors.js';
@@ -34,10 +34,18 @@ const PROXY_PREFIX_MIN = { 4: 24, 6: 64 } as const;
 function proxyRangeProblem(range: string): string | null {
   const [address = '', prefix] = range.split('/');
   if (prefix === undefined) return null;
-  const family = isIP(address) === 4 ? 4 : 6;
-  return Number(prefix) < PROXY_PREFIX_MIN[family]
-    ? `${range} is too wide; list each proxy's address, or a range of at most /${PROXY_PREFIX_MIN[family]}`
+  const min = isIP(address) === 4 ? PROXY_PREFIX_MIN[4] : ipv6Minimum(address, range, Number(prefix));
+  return Number(prefix) < min
+    ? `${range} is too wide; list each proxy's address, or a range of at most /${min}`
     : null;
+}
+
+// Addresses such as ::ffff:10.0.0.1 stand for IPv4 ones, so a range that holds them all, or lies
+// among them, is held to the IPv4 limit.
+function ipv6Minimum(address: string, range: string, prefix: number): number {
+  const isMapped = /^\[::ffff:[0-9a-f]+:[0-9a-f]+\]$/.test(new URL(`http://[${address}]`).hostname);
+  const holdsIpv4 = prefix <= 96 && createAddressMatcher([range])('192.0.2.1');
+  return isMapped || holdsIpv4 ? 96 + PROXY_PREFIX_MIN[4] : PROXY_PREFIX_MIN[6];
 }
 
 export function checkTrustedProxies(ranges: string[] | undefined, prefix = '') {

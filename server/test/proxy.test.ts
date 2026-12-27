@@ -36,6 +36,12 @@ describe('trusted proxies', () => {
     expect(bad.json().issues).toEqual([
       { path: 'trustedProxies.0', message: '192.168.1.0/40 needs a prefix length from 0 to 32' },
     ]);
+    for (const wide of ['::ffff:0:0/96', '0:0:0:0:0:FFFF:0:0/96', '::/64', '::ffff:10.0.0.0/104']) {
+      const refused = await api('PUT', '/api/settings', { trustedProxies: [wide] });
+      expect(refused.body, wide).toContain('too wide');
+    }
+    const narrow = ['::ffff:10.0.0.0/120', '2001:db8::/64'];
+    expect((await api('PUT', '/api/settings', { trustedProxies: narrow })).statusCode).toBe(200);
     const good = await api('PUT', '/api/settings', { trustedProxies: ['127.0.0.1', '10.0.0.0/24'] });
     expect(good.json().trustedProxies).toEqual(['127.0.0.1', '10.0.0.0/24']);
   });
