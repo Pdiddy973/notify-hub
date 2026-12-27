@@ -10,7 +10,7 @@
 # The database is only replaced here, while the hub is stopped.
 set -euo pipefail
 
-LAUNCHER_VERSION=3
+LAUNCHER_VERSION=4
 export NOTIFY_HUB_LAUNCHER="$LAUNCHER_VERSION"
 
 app_dir="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
@@ -53,9 +53,40 @@ json_write() {
       if (value === "") delete out[key];
       else out[key] = /^[0-9]+$/.test(value) ? Number(value) : value;
     }
-    fs.writeFileSync(target + ".tmp", JSON.stringify(out, null, 2) + "\n", { mode: 0o600 });
-    fs.renameSync(target + ".tmp", target);
+    try {
+      fs.writeFileSync(target + ".tmp", JSON.stringify(out, null, 2) + "\n", { mode: 0o600 });
+      fs.renameSync(target + ".tmp", target);
+    } catch (error) {
+      fs.rmSync(target + ".tmp", { force: true });
+      console.error("launcher: " + error.message);
+      process.exit(1);
+    }
   ' "$target" "$base" "$@"
+}
+
+# Writes a result for the hub to show; a full disk must not keep the hub from starting.
+write_result() { json_write "$@" || log "the result could not be saved"; }
+
+# The marks left for starts that could not be counted in the marker, such as on a full disk.
+# An empty file needs no free space.
+start_mark() { printf '%s/.update-start.%s' "$data_dir" "$1"; }
+clear_update() { rm -f "$update_marker" "$data_dir"/.update-start.*; }
+
+# Prints how many starts of the new release were counted. Marks older than the marker belong to an
+# earlier update.
+counted_starts() {
+  local count
+  count="$(json_get "$update_marker" attempts)"
+  [[ "$count" =~ ^[0-9]+$ ]] || count=0
+  while [[ "$(start_mark $((count + 1)))" -nt "$update_marker" ]]; do count=$((count + 1)); done
+  printf '%s' "$count"
+}
+
+# True when current points at the release of a version.
+is_current() {
+  local running
+  running="$(basename "$(readlink "$app_dir/current")")"
+  [[ "${running#v}" == "${1#v}" ]]
 }
 
 now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
@@ -63,6 +94,9 @@ now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 # Moves hub.db and its -wal and -shm files aside together as hub.db.<suffix>[-wal|-shm].
 set_database_aside() {
   local suffix="$1" ext
+  # An older set goes first, or its WAL would be read as part of the newer database. Without a
+  # hub.db the set belongs to this run, which was interrupted.
+  if [[ -e "$data_dir/hub.db" ]]; then rm -f "$data_dir/hub.db.$suffix" "$data_dir/hub.db.$suffix"-{wal,shm}; fi
   for ext in "" -wal -shm; do
     if [[ -e "$data_dir/hub.db$ext" ]]; then
       mv -f "$data_dir/hub.db$ext" "$data_dir/hub.db.$suffix$ext"
@@ -96,18 +130,24 @@ release_dir_for() {
 
 handle_update() {
   [[ -f "$update_marker" ]] || return 0
-  local attempts
-  attempts="$(json_get "$update_marker" attempts)"
-  attempts=$((${attempts:-0} + 1))
+  local attempts from to backup target restored=""
+  from="$(json_get "$update_marker" from)"
+  to="$(json_get "$update_marker" to)"
+  # Another release was installed by hand; the hub removes the marker when it starts.
+  if ! is_current "$to" && ! is_current "$from"; then
+    log "the update to $to is not the installed release; leaving it alone"
+    return 0
+  fi
+
+  attempts=$(($(counted_starts) + 1))
   if ((attempts < max_attempts)); then
-    json_write "$update_marker" "$update_marker" "attempts=$attempts"
+    if ! json_write "$update_marker" "$update_marker" "attempts=$attempts"; then
+      : >"$(start_mark "$attempts")" || log "this start could not be counted"
+    fi
     log "update pending: start $attempts of the new release"
     return 0
   fi
 
-  local from to backup target restored=""
-  from="$(json_get "$update_marker" from)"
-  to="$(json_get "$update_marker" to)"
   backup="$(json_get "$update_marker" backup)"
   log "the release $to did not start twice; rolling back to $from"
 
@@ -115,9 +155,9 @@ handle_update() {
   if [[ "$from" =~ $version_pattern ]]; then target="$(release_dir_for "$from")"; fi
   if [[ -z "$target" ]]; then
     log "the previous release $from is missing; staying on $to"
-    json_write "$update_result" "$update_marker" status=rollback-failed attempts= \
+    write_result "$update_result" "$update_marker" status=rollback-failed attempts= \
       "reason=the previous release folder is missing" "finishedAt=$(now)"
-    rm -f "$update_marker"
+    clear_update
     return 0
   fi
 
@@ -128,9 +168,9 @@ handle_update() {
     elif [[ "$(json_get "$update_marker" trigger)" == rollback ]]; then
       # The running release works, so a requested rollback stops rather than keep a newer database.
       log "the backup $backup could not be copied; staying on $to"
-      json_write "$update_result" "$update_marker" status=rollback-failed attempts= \
+      write_result "$update_result" "$update_marker" status=rollback-failed attempts= \
         "reason=the backup could not be copied; check the free disk space" "finishedAt=$(now)"
-      rm -f "$update_marker"
+      clear_update
       return 0
     else
       # The old release may not read a database the new one changed, so the marker stays and
@@ -148,16 +188,16 @@ handle_update() {
     restored="$backup"
     log "restored the database from $backup"
   fi
-  json_write "$update_result" "$update_marker" status=rolled-back attempts= \
+  write_result "$update_result" "$update_marker" status=rolled-back attempts= \
     "restoredBackup=$restored" "finishedAt=$(now)"
-  rm -f "$update_marker"
+  clear_update
 }
 
 handle_restore() {
   [[ -f "$restore_marker" ]] || return 0
   if [[ -f "$update_marker" ]]; then
     log "an update is pending; the restore is cancelled"
-    json_write "$restore_result" "$restore_marker" status=cancelled "reason=update pending" "finishedAt=$(now)"
+    write_result "$restore_result" "$restore_marker" status=cancelled "reason=update pending" "finishedAt=$(now)"
     rm -f "$restore_marker"
     return 0
   fi
@@ -165,19 +205,19 @@ handle_restore() {
   backup="$(json_get "$restore_marker" backup)"
   if [[ ! "$backup" =~ $backup_pattern || ! -f "$data_dir/backups/$backup" ]]; then
     log "the backup to restore was not found"
-    json_write "$restore_result" "$restore_marker" status=failed "reason=backup file not found" "finishedAt=$(now)"
+    write_result "$restore_result" "$restore_marker" status=failed "reason=backup file not found" "finishedAt=$(now)"
     rm -f "$restore_marker"
     return 0
   fi
   if ! copy_backup "$data_dir/backups/$backup"; then
     log "the backup $backup could not be copied; keeping the current database"
-    json_write "$restore_result" "$restore_marker" status=failed \
+    write_result "$restore_result" "$restore_marker" status=failed \
       "reason=the backup could not be copied; check the free disk space" "finishedAt=$(now)"
     rm -f "$restore_marker"
     return 0
   fi
   use_copied_backup before-restore
-  json_write "$restore_result" "$restore_marker" status=restored "finishedAt=$(now)"
+  write_result "$restore_result" "$restore_marker" status=restored "finishedAt=$(now)"
   rm -f "$restore_marker"
   log "restored the database from $backup"
 }

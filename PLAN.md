@@ -444,10 +444,10 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/Pdiddy973/notify-hub/mai
 
 `scripts/install.sh` does the following:
 
-1. Checks it is running as root on Debian or Ubuntu.
+1. Checks it is running as root on Debian or Ubuntu, on amd64.
 2. Installs `curl`, `jq`, `ca-certificates`, `unattended-upgrades`, and the pinned Node.js major version from NodeSource.
 3. Creates the `notifyhub` user and the folders shown in the layout below.
-4. Downloads the latest GitHub release tarball and checksum, verifies it, and extracts it to `releases/<version>`.
+4. Downloads the newest stable GitHub release that has a manifest, verifies its checksum, and extracts it to `releases/<version>`. When it replaces another release, it stops the service and copies the database to `hub.db.before-install` first.
 5. Writes `/etc/notify-hub.env` with a generated `APP_SECRET`, readable only by root and the service.
 6. Installs `launcher.sh` and the systemd unit, then enables and starts the service.
 7. Prints the address to open to finish setup in the browser.
@@ -659,7 +659,7 @@ Details are in sections 18.1 and 18.2. Backups come first, because updates depen
 - [x] Auto-update scheduler: cron expression with presets, timezone, next-run preview, backup-before-auto switch, allow-major, and pause-when-busy
 - [x] Roll back to the previous version from the UI
 - [ ] On the LXC: a scheduled backup appears on the Backups page and restores
-- [ ] On the LXC: Update now with a backup installs a new release, and the launcher is replaced by version 3
+- [ ] On the LXC: Update now with a backup installs a new release, and the launcher is replaced by version 4
 - [ ] On the LXC: a scheduled run applies a new pre-release on its cron time
 - [ ] On the LXC: a deliberately broken pre-release rolls back and restores the database
 
@@ -802,7 +802,8 @@ The release workflow attaches a third asset, `notify-hub-vX.Y.Z.manifest.json`, 
 
 **Launcher version**
 
-- `scripts/launcher.sh` declares `LAUNCHER_VERSION=2` and exports it as `NOTIFY_HUB_LAUNCHER` before it starts Node. Today's launcher counts as version 1 because it sets nothing.
+- `scripts/launcher.sh` declares `LAUNCHER_VERSION` and exports it as `NOTIFY_HUB_LAUNCHER` before it starts Node. A launcher that sets nothing counts as version 1.
+- Starts of a new release are counted in the marker. When the disk is too full to write it, empty `.update-start.N` files count instead, so the rollback still happens.
 - Apply, Roll back, and Restore need launcher version 2 or later, because the running launcher is the one that must handle the marker. With an older launcher they are disabled, and the page says why.
 - **Refresh on start:** when no marker is present, the hub compares its release's `scripts/launcher.sh` with the installed `/opt/notify-hub/launcher.sh`. If the release's copy is newer, the hub replaces the installed file (writing a temporary file, then renaming). It then exits once, when the queue is idle, so systemd starts it through the new launcher.
 - It never refreshes while a marker is present, so an unconfirmed release cannot replace the launcher that would roll it back.

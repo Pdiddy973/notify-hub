@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # install.sh: installs or repairs Notify Hub in a Debian or Ubuntu LXC. Run as root.
 # Running it again reinstalls the release and service; the data folder and
-# /etc/notify-hub.env are never overwritten.
+# /etc/notify-hub.env are never overwritten. A release that replaces another one gets a copy of the
+# database first, as hub.db.before-install.
 #
 # Optional variables:
 #   REPO          GitHub repository (default Pdiddy973/notify-hub)
-#   VERSION       release tag to install, such as v0.1.0 (default: latest release)
+#   VERSION       release tag to install, such as v0.1.0 (default: the newest stable release)
 #   GITHUB_TOKEN  read-only fine-grained token, required for a private repository
 set -euo pipefail
 
@@ -23,6 +24,7 @@ KEEP_RELEASES=3
 
 TAG=""
 SERVICE_STARTED=""
+PREVIOUS=""
 WORK_DIR="$(mktemp -d)"
 trap 'rm -rf "$WORK_DIR"' EXIT
 
@@ -33,9 +35,13 @@ die() { printf '\033[1;31mError:\033[0m %s\n' "$*" >&2; exit 1; }
 github() {
   local url="$1"
   shift
-  local auth=()
-  if [[ -n "$GITHUB_TOKEN" ]]; then auth=(-H "Authorization: Bearer $GITHUB_TOKEN"); fi
-  curl -fsSL -H "X-GitHub-Api-Version: 2022-11-28" "${auth[@]}" "$@" "$url"
+  local args=(-fsSL -H "X-GitHub-Api-Version: 2022-11-28" "$@" "$url")
+  if [[ -z "$GITHUB_TOKEN" ]]; then
+    curl "${args[@]}"
+  else
+    # From a config, since other users can see the arguments.
+    curl -K <(printf 'header = "Authorization: Bearer %s"\n' "$GITHUB_TOKEN") "${args[@]}"
+  fi
 }
 
 check_system() {
@@ -47,6 +53,23 @@ check_system() {
   os_id="$(. /etc/os-release && printf '%s' "${ID:-}")"
   [[ "$os_id" == debian || "$os_id" == ubuntu ]] || die "needs Debian or Ubuntu, found ${os_id:-unknown}"
   command -v systemctl >/dev/null || die "needs systemd"
+  local arch
+  arch="$(dpkg --print-architecture)"
+  [[ "$arch" == amd64 ]] || die "releases are built for amd64 only, found $arch"
+}
+
+# Takes the data folder from an existing env file, so the service may write to it.
+read_data_dir() {
+  [[ -f "$ENV_FILE" ]] || return 0
+  local saved
+  saved="$(sed -n 's/^DATA_DIR=//p' "$ENV_FILE" | tail -n 1 | tr -d "\"'\r")"
+  [[ -n "$saved" ]] || return 0
+  [[ "$saved" =~ ^(/[A-Za-z0-9._-]+)+/?$ ]] || die "DATA_DIR in $ENV_FILE must be a full path without spaces"
+  DATA_DIR="${saved%/}"
+  # The installer changes the owner of the folder, so it must not be one that others use.
+  if [[ -d "$DATA_DIR" && -n "$(ls -A "$DATA_DIR")" && "$(stat -c %U "$DATA_DIR")" != "$SERVICE_USER" ]]; then
+    die "DATA_DIR $DATA_DIR is in use by $(stat -c %U "$DATA_DIR"); give the hub a folder of its own"
+  fi
 }
 
 install_packages() {
@@ -72,7 +95,11 @@ install_node() {
   echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_$NODE_MAJOR.x nodistro main" \
     >/etc/apt/sources.list.d/nodesource.list
   apt-get update -qq
-  apt-get install -y -qq nodejs >/dev/null
+  # A newer version that is already there is replaced as well.
+  apt-get install -y -qq --allow-downgrades "nodejs=$NODE_MAJOR.*" >/dev/null
+  hash -r
+  [[ "$(node -p 'process.versions.node.split(".")[0]')" == "$NODE_MAJOR" ]] ||
+    die "needs Node.js $NODE_MAJOR, found $(node -v)"
   log "Installed Node.js $(node -v)"
 }
 
@@ -85,14 +112,43 @@ create_user_and_folders() {
   install -d -o "$SERVICE_USER" -g "$SERVICE_USER" -m 0750 "$DATA_DIR" "$DATA_DIR/backups" "$DATA_DIR/adapters"
 }
 
+# Picks the newest stable release from GitHub's list. One without a manifest is still being built, or
+# its build failed.
+newest_release() {
+  jq -e '
+    [.[] | select((.draft or .prerelease) | not)
+      | select(.tag_name | test("^v[0-9]+[.][0-9]+[.][0-9]+$"))
+      | . as $release
+      | select(any(.assets[]; .name == "notify-hub-\($release.tag_name).manifest.json"))]
+    | max_by(.tag_name | ltrimstr("v") | split(".") | map(tonumber)) // empty'
+}
+
+# Copies the database with its WAL while the service is stopped, since a new release changes it.
+set_database_copy_aside() {
+  local previous="$1" ext copy="$DATA_DIR/hub.db.before-install"
+  [[ -f "$DATA_DIR/hub.db" ]] || return 0
+  log "Copying the database before changing from $previous to $TAG"
+  systemctl stop notify-hub 2>/dev/null || true
+  rm -f "$copy" "$copy-wal" "$copy-shm"
+  for ext in "" -wal -shm; do
+    [[ -e "$DATA_DIR/hub.db$ext" ]] || continue
+    if ! cp -p "$DATA_DIR/hub.db$ext" "$copy$ext"; then
+      rm -f "$copy" "$copy-wal" "$copy-shm"
+      systemctl start notify-hub || true
+      die "the database could not be copied; check the free disk space. $previous is still installed"
+    fi
+  done
+  PREVIOUS="$previous"
+}
+
 # Downloads the release tarball and checksum, verifies them, and extracts to releases/<tag>.
 install_release() {
   local api="https://api.github.com/repos/$REPO/releases" release
   if [[ -n "$VERSION" ]]; then
     release="$(github "$api/tags/$VERSION")" || die "release $VERSION not found in $REPO"
   else
-    release="$(github "$api/latest")" ||
-      die "no release found in $REPO (for a private repository, set GITHUB_TOKEN)"
+    release="$(github "$api?per_page=50" | newest_release)" ||
+      die "no finished release found in $REPO (for a private repository, set GITHUB_TOKEN)"
   fi
   TAG="$(jq -r '.tag_name' <<<"$release")"
   log "Downloading release $TAG"
@@ -105,10 +161,12 @@ install_release() {
   done
   (cd "$WORK_DIR" && sha256sum --check --quiet "$name.sha256") || die "checksum mismatch for $name"
 
-  local target="$APP_DIR/releases/$TAG"
+  local target="$APP_DIR/releases/$TAG" previous=""
+  if [[ -L "$APP_DIR/current" ]]; then previous="$(basename "$(readlink "$APP_DIR/current")")"; fi
   rm -rf "$target.partial"
   mkdir -p "$target.partial"
   tar -xzf "$WORK_DIR/$name" -C "$target.partial"
+  if [[ -n "$previous" && "$previous" != "$TAG" ]]; then set_database_copy_aside "$previous"; fi
   rm -rf "$target"
   mv "$target.partial" "$target"
   chown -R "$SERVICE_USER:$SERVICE_USER" "$target"
@@ -182,7 +240,8 @@ wait_for_health() {
   https_port="${https_port:-8443}"
   for _ in $(seq 1 30); do
     if curl -fsS "http://127.0.0.1:$port/health" >/dev/null 2>&1; then
-      ip="$(hostname -I | awk '{print $1}')"
+      ip="$(hostname -I | awk '{ for (i = 1; i <= NF; i++) if (!ip && $i !~ /:/) ip = $i } END { print ip }')"
+      ip="${ip:-$(hostname)}"
       # The certificate is self-signed, so -k: this checks only that HTTPS answers.
       if [[ "$https_port" != "0" ]] && curl -kfsS "https://127.0.0.1:$https_port/health" >/dev/null 2>&1; then
         log "Notify Hub $TAG is running at https://$ip:$https_port"
@@ -196,6 +255,10 @@ wait_for_health() {
     fi
     sleep 1
   done
+  if [[ -n "$PREVIOUS" ]]; then
+    log "To go back to $PREVIOUS: stop notify-hub, delete hub.db, hub.db-wal, and hub.db-shm in $DATA_DIR,"
+    log "rename the hub.db.before-install files there to hub.db, and run this script with VERSION=$PREVIOUS"
+  fi
   die "the service did not answer on /health; see: journalctl -u notify-hub -n 50"
 }
 
@@ -216,6 +279,7 @@ show_setup_code() {
 check_system
 install_packages
 install_node
+read_data_dir
 create_user_and_folders
 install_release
 prune_releases
