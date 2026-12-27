@@ -1,8 +1,11 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { createTestHub, type TestHub } from './support/hub.js';
+
+const bigScript = `console.log(${JSON.stringify('x'.repeat(4000))});`;
 
 describe('web UI serving', () => {
   let webRoot: string;
@@ -13,6 +16,8 @@ describe('web UI serving', () => {
     mkdirSync(join(webRoot, 'assets'));
     writeFileSync(join(webRoot, 'index.html'), '<!doctype html><title>Notify Hub</title>');
     writeFileSync(join(webRoot, 'assets', 'app-abc123.js'), 'console.log(1)');
+    writeFileSync(join(webRoot, 'assets', 'big-abc123.js'), bigScript);
+    writeFileSync(join(webRoot, 'assets', 'big-abc123.js.gz'), gzipSync(bigScript));
     writeFileSync(join(webRoot, 'favicon.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
   });
   afterAll(() => rmSync(webRoot, { recursive: true, force: true }));
@@ -28,6 +33,22 @@ describe('web UI serving', () => {
       expect(response.body, url).toContain('<title>Notify Hub</title>');
       expect(response.headers['cache-control'], url).toBe('no-cache');
     }
+  });
+
+  it('sends the compressed copy to browsers that accept it', async () => {
+    hub = createTestHub({ webRoot });
+    const plain = await get('/assets/big-abc123.js');
+    expect(plain.headers['content-encoding']).toBeUndefined();
+    expect(plain.body).toBe(bigScript);
+    const compressed = await hub.app.inject({
+      method: 'GET',
+      url: '/assets/big-abc123.js',
+      headers: { 'accept-encoding': 'gzip' },
+    });
+    expect(compressed.headers['content-encoding']).toBe('gzip');
+    expect(String(compressed.headers.vary).toLowerCase()).toContain('accept-encoding');
+    expect(compressed.headers['cache-control']).toContain('immutable');
+    expect(gunzipSync(compressed.rawPayload).toString()).toBe(bigScript);
   });
 
   it('serves hashed assets with a long cache', async () => {

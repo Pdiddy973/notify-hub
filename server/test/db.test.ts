@@ -15,6 +15,42 @@ describe('sqlite database', () => {
 
   const column = (sql: string) => (handle.sqlite.prepare(sql).get() as { value: string }).value;
 
+  it('gives the newest message time of each source, and none for a source without messages', () => {
+    for (const id of ['a', 'b', 'quiet']) {
+      db.createSource({ id, name: id, type: 'standard', token: `token-${id}`, enabled: true, config: {} });
+    }
+    const add = (sourceId: string, receivedAt: string) =>
+      db.insertMessage({
+        sourceId,
+        receivedAt,
+        headers: {},
+        rawPayload: '{}',
+        rawContentType: 'application/json',
+        status: 'delivered',
+      });
+    add('a', '2026-12-01T00:00:00.000Z');
+    add('a', '2026-12-03T00:00:00.000Z');
+    add('a', '2026-12-02T00:00:00.000Z');
+    add('b', '2026-11-01T00:00:00.000Z');
+    add('gone', '2026-12-04T00:00:00.000Z');
+    expect(db.lastMessageTimes()).toEqual(
+      new Map([
+        ['a', '2026-12-03T00:00:00.000Z'],
+        ['b', '2026-11-01T00:00:00.000Z'],
+      ]),
+    );
+  });
+
+  it('finds the log of one source through an index', () => {
+    const plan = handle.sqlite
+      .prepare("EXPLAIN QUERY PLAN SELECT id FROM messages WHERE source_id = 'a' ORDER BY id DESC LIMIT 51")
+      .all()
+      .map((row) => (row as { detail: string }).detail)
+      .join('\n');
+    expect(plan).toContain('messages_source_id_idx');
+    expect(plan).not.toContain('TEMP B-TREE');
+  });
+
   it('creates every table from section 5 through the migrations', () => {
     const tables = handle.sqlite
       .prepare(
