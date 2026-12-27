@@ -6,7 +6,7 @@ The order of work, then the features to add. Each feature has a short scope and 
 
 Finish version 1 before adding features. The details of these tasks are in `PLAN.md` section 14.
 
-1. **Release what is on `main`.** v0.5.3 lacks the security and reliability fixes of PR #30. Installing it with Update now and a backup is also one of the Phase 8 checks.
+1. **Release what is on `main`.** v0.5.3 is the latest release and lacks everything merged since. Release after the fix branches of 2026-12-27 are merged. Installing it with Update now and a backup is also one of the Phase 8 checks.
 2. **Phase 8 checks on the LXC:** restore a backup, a scheduled pre-release, and a broken release that rolls back.
 3. **Captured fixtures and README screenshots** (Phases 5 and 7), in any order.
 

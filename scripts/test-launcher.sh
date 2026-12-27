@@ -49,9 +49,10 @@ start() {
   printf '%s' "$code"
 }
 
+# Arguments: extra JSON fields, then the versions from and to.
 pending_update() {
-  printf '{"from":"1.0.0","to":"1.1.0",%s"attempts":0,"startedAt":"2026-12-22T03:30:00Z","trigger":"manual"}' \
-    "$1" >"$work/data/update-pending.json"
+  printf '{"from":"%s","to":"%s",%s"attempts":0,"startedAt":"2026-12-22T03:30:00Z","trigger":"manual"}' \
+    "${2:-1.0.0}" "${3:-1.1.0}" "$1" >"$work/data/update-pending.json"
 }
 
 test_rollback_with_backup() {
@@ -70,7 +71,7 @@ test_rollback_with_backup() {
   expect_no_file "$work/data/update-pending.json" "marker after rollback"
   expect_eq "$(json_field "$work/data/update-result.json" status)" rolled-back "result status"
   expect_eq "$(json_field "$work/data/update-result.json" restoredBackup)" "$backup_name" "restored backup"
-  expect_eq "$(tail -n 1 "$work/ran")" "v1.0.0 launcher=3" "old release ran with the launcher version"
+  expect_eq "$(tail -n 1 "$work/ran")" "v1.0.0 launcher=4" "old release ran with the launcher version"
 }
 
 test_rollback_without_backup() {
@@ -110,7 +111,7 @@ test_rollback_requested_from_the_ui() {
 
 test_good_update_is_not_rolled_back() {
   setup v1.0.0
-  pending_update "\"backup\":\"$backup_name\","
+  pending_update "\"backup\":\"$backup_name\"," 1.1.0 1.0.0
   expect_eq "$(start)" 0 "good release starts"
   expect_eq "$(json_field "$work/data/update-pending.json" attempts)" 1 "marker left for the hub to confirm"
   expect_eq "$(cat "$work/data/hub.db")" live "database untouched on a good start"
@@ -179,6 +180,72 @@ test_requested_rollback_with_a_full_disk() {
   expect_no_file "$work/data/update-pending.json" "marker after a failed requested rollback"
 }
 
+# Runs the launcher once when no JSON file can be written, as on a disk without any free space.
+start_without_space() {
+  mkdir -p "$work/nospace"
+  cat >"$work/nospace/fail.cjs" <<'EOF'
+const fs = require('fs');
+const write = fs.writeFileSync;
+fs.writeFileSync = (file, ...rest) => {
+  if (String(file).endsWith('.json.tmp')) throw new Error('ENOSPC: no space left on device');
+  return write(file, ...rest);
+};
+EOF
+  NODE_OPTIONS="--require=$(node_path "$work/nospace/fail.cjs")" start
+}
+node_path() { if command -v cygpath >/dev/null; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
+
+test_starts_are_counted_without_space() {
+  setup v1.1.0
+  # A mark from an earlier update does not count.
+  : >"$work/data/.update-start.1"
+  touch -d '2020-01-01' "$work/data/.update-start.1"
+  pending_update "\"backup\":\"$backup_name\","
+  touch -d '1 minute ago' "$work/data/update-pending.json"
+  expect_eq "$(start_without_space)" 1 "first start without space"
+  expect_eq "$(cat "$work/ran")" v1.1.0 "the new release was started"
+  expect_eq "$(start_without_space)" 1 "second start without space"
+  expect_eq "$(readlink "$work/app/current")" releases/v1.1.0 "current after two starts"
+  expect_eq "$(start_without_space)" 0 "third start rolls back without space for a result"
+  expect_eq "$(readlink "$work/app/current")" releases/v1.0.0 "current after a rollback without space"
+  expect_eq "$(cat "$work/data/hub.db")" backup "database after a rollback without space"
+  expect_no_file "$work/data/update-pending.json" "marker after a rollback without space"
+  expect_no_file "$work/data/.update-start.1" "start marks after a rollback"
+}
+
+test_an_older_set_aside_wal_is_removed() {
+  setup v1.1.0
+  rm "$work/data/hub.db-wal" "$work/data/hub.db-shm"
+  printf 'old' >"$work/data/hub.db.failed"
+  printf 'old-wal' >"$work/data/hub.db.failed-wal"
+  pending_update "\"backup\":\"$backup_name\","
+  for _ in 1 2 3; do start >/dev/null; done
+  expect_eq "$(cat "$work/data/hub.db.failed")" live "newest database set aside"
+  expect_no_file "$work/data/hub.db.failed-wal" "WAL of an older database"
+}
+
+test_an_interrupted_rollback_keeps_the_database_set_aside() {
+  setup v1.1.0
+  mv "$work/data/hub.db" "$work/data/hub.db.failed"
+  printf '{"from":"1.0.0","to":"1.1.0","backup":"%s","attempts":2}' "$backup_name" >"$work/data/update-pending.json"
+  ln -sfn releases/v1.0.0 "$work/app/current"
+  expect_eq "$(start)" 0 "start after an interrupted rollback"
+  expect_eq "$(cat "$work/data/hub.db")" backup "database after an interrupted rollback"
+  expect_eq "$(cat "$work/data/hub.db.failed")" live "database set aside before the interruption"
+  expect_eq "$(cat "$work/data/hub.db.failed-wal")" live-wal "its WAL"
+}
+
+test_a_release_installed_by_hand_is_kept() {
+  setup v1.1.0
+  cp -R "$work/app/releases/v1.0.0" "$work/app/releases/v1.1.1"
+  ln -sfn releases/v1.1.1 "$work/app/current"
+  printf '{"from":"1.0.0","to":"1.1.0","backup":"%s","attempts":2}' "$backup_name" >"$work/data/update-pending.json"
+  expect_eq "$(start)" 0 "start of a release installed by hand"
+  expect_eq "$(readlink "$work/app/current")" releases/v1.1.1 "current after an install by hand"
+  expect_eq "$(cat "$work/data/hub.db")" live "database after an install by hand"
+  expect_file "$work/data/update-pending.json" "marker left for the hub"
+}
+
 test_restore_refuses_other_paths() {
   setup v1.0.0
   printf '{"backup":"../hub.db","startedAt":"2026-12-22T03:30:00Z"}' >"$work/data/restore-pending.json"
@@ -190,7 +257,7 @@ test_restore_refuses_other_paths() {
 
 test_both_markers_leave_the_database_alone() {
   setup v1.0.0
-  pending_update "\"backup\":\"$backup_name\","
+  pending_update "\"backup\":\"$backup_name\"," 1.1.0 1.0.0
   printf '{"backup":"%s","startedAt":"2026-12-22T03:30:00Z"}' "$backup_name" >"$work/data/restore-pending.json"
   start >/dev/null
   expect_eq "$(cat "$work/data/hub.db")" live "database untouched with both markers"
@@ -203,7 +270,9 @@ test_both_markers_leave_the_database_alone() {
 for test in test_rollback_with_backup test_rollback_without_backup test_rollback_without_previous_release \
   test_rollback_requested_from_the_ui test_good_update_is_not_rolled_back test_restore test_restore_refuses_other_paths \
   test_both_markers_leave_the_database_alone test_restore_with_a_full_disk test_rollback_with_a_full_disk \
-  test_requested_rollback_with_a_full_disk; do
+  test_requested_rollback_with_a_full_disk test_starts_are_counted_without_space \
+  test_an_older_set_aside_wal_is_removed test_an_interrupted_rollback_keeps_the_database_set_aside \
+  test_a_release_installed_by_hand_is_kept; do
   before=$failures
   "$test"
   if ((failures == before)); then printf 'ok   %s\n' "$test"; else printf 'FAIL %s\n' "$test"; fi

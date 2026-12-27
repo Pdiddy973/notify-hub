@@ -86,7 +86,9 @@ The journal is kept across reboots only if `/var/log/journal` exists.
 <details>
 <summary>Update, repair, and uninstall</summary>
 
-The hub updates itself from **Settings, Updates** (see [Backups and updates](#backups-and-updates)). To repair, or to update a hub too old to have it, run `install.sh` again. It installs the latest release and never touches the data folder or `/etc/notify-hub.env`.
+The hub updates itself from **Settings, Updates** (see [Backups and updates](#backups-and-updates)). To repair, or to update a hub too old to have it, run `install.sh` again. It installs the newest stable release and never overwrites the data folder or `/etc/notify-hub.env`. When it replaces another release, it first stops the hub and copies the database to `hub.db.before-install` in the data folder, and it says how to go back if the new release does not start.
+
+To move the data folder: stop the hub, move the folder with `mv` (which keeps its owner), change `DATA_DIR` in `/etc/notify-hub.env`, and run `install.sh` again so the service may write there. The new path must not contain spaces.
 
 To uninstall:
 
@@ -293,7 +295,7 @@ Any other script can post the same JSON:
 <details>
 <summary>Only post when the status changes</summary>
 
-Health check sources post the first result of each check, then only changes, with how long the previous status lasted. Repeats stay in the log as `unchanged`.
+Health check sources post the first result of each check, then only changes, with how long the previous status lasted. Repeats stay in the log as `unchanged`. `check_http` follows redirects and needs a success at the end.
 
 - Turn it off on the source page to post every result, or set how often a lasting warning or error repeats.
 - Each channel is compared with what it last showed. A failure that a mute held back, or that Discord refused, is posted with the next report.

@@ -3,7 +3,8 @@
 # shellcheck disable=SC2317,SC2329
 # Needs bash, curl, and jq. Run it from cron: */5 * * * * /opt/notify-check.sh
 HUB_URL="${HUB_URL:-http://hub.local:8080/hook/health-vms/YOUR_TOKEN}"
-HOST="$(hostname -s)"
+HOST="$(hostname -s 2>/dev/null)"
+HOST="${HOST:-${HOSTNAME%%.*}}"
 
 for tool in curl jq; do
   if ! command -v "$tool" >/dev/null; then
@@ -11,6 +12,11 @@ for tool in curl jq; do
     exit 1
   fi
 done
+
+if [ -z "$HOST" ]; then
+  echo "notify-check.sh needs a host name; set HOST at the top" >&2
+  exit 1
+fi
 
 # send one result: check name, status (ok|warn|fail), message, optional value and unit
 report() {
@@ -43,10 +49,10 @@ check_disk() {
   fi
 }
 
-# HTTP endpoint answers with a success code
+# HTTP endpoint answers with a success code, after any redirects
 check_http() {
   local name="$1" url="$2"
-  if curl -fsS -m 10 -o /dev/null "$url"; then report "$name" ok "$url responded"
+  if curl -fsSL -m 10 -o /dev/null "$url"; then report "$name" ok "$url responded"
   else report "$name" fail "$url did not respond"
   fi
 }

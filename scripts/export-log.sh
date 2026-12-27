@@ -5,6 +5,10 @@
 set -euo pipefail
 
 APP_DIR="${APP_DIR:-/opt/notify-hub}"
+ENV_FILE="${ENV_FILE:-/etc/notify-hub.env}"
+if [[ -z "${DATA_DIR:-}" && -r "$ENV_FILE" ]]; then
+  DATA_DIR="$(sed -n 's/^DATA_DIR=//p' "$ENV_FILE" | tail -n 1 | tr -d "\"'\r")"
+fi
 DATA_DIR="${DATA_DIR:-/var/lib/notify-hub}"
 OUT="${OUT:-/root/notify-hub-log-$(date +%Y%m%d-%H%M%S).jsonl}"
 

@@ -56,6 +56,14 @@ expect 'reports a disk that is not mounted' "$(body)" '"status":"fail","message"
 expect 'explains a value that is not a number' "$(run 'report latency ok fast 12ms')" 'value must be a number'
 expect 'sends nothing for a value that is not a number' "$(sent)" no
 
+run 'check_http web http://web.example.com' >/dev/null </dev/null
+expect 'follows redirects' "$(head -n 1 "$work/args")" '-fsSL'
+
+fake hostname 'exit 127'
+HOSTNAME=nas.example.com run 'report web ok fine' >/dev/null
+expect 'uses the name bash knows without the hostname command' "$(body)" '"host":"nas"'
+fake hostname 'echo nas'
+
 fake jq 'exit 127'
 run 'report web ok fine' >/dev/null
 expect 'sends nothing when jq fails' "$(sent)" no

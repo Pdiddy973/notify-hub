@@ -36,9 +36,13 @@ die() { printf '\033[1;31mError:\033[0m %s\n' "$*" >&2; exit 1; }
 github() {
   local url="$1"
   shift
-  local auth=()
-  if [[ -n "$GITHUB_TOKEN" ]]; then auth=(-H "Authorization: Bearer $GITHUB_TOKEN"); fi
-  curl -fsSL -H "X-GitHub-Api-Version: 2022-11-28" "${auth[@]}" "$@" "$url"
+  local args=(-fsSL -H "X-GitHub-Api-Version: 2022-11-28" "$@" "$url")
+  if [[ -z "$GITHUB_TOKEN" ]]; then
+    curl "${args[@]}"
+  else
+    # From a config, since other users can see the arguments.
+    curl -K <(printf 'header = "Authorization: Bearer %s"\n' "$GITHUB_TOKEN") "${args[@]}"
+  fi
 }
 
 [[ $EUID -eq 0 ]] || die "run this as root on the Proxmox host"
@@ -52,6 +56,8 @@ work_dir="$(mktemp -d)"
 trap 'rm -rf "$work_dir"' EXIT
 installer="$work_dir/install.sh"
 {
+  # It holds the token, so it deletes itself first; bash keeps reading the open file.
+  printf 'rm -f /root/notify-hub-install.sh\n'
   printf 'export REPO=%q VERSION=%q GITHUB_TOKEN=%q\n' "$REPO" "$VERSION" "$GITHUB_TOKEN"
   github "https://api.github.com/repos/$REPO/contents/scripts/install.sh?ref=${VERSION:-main}" \
     -H "Accept: application/vnd.github.raw+json"
@@ -62,7 +68,7 @@ log "Finding the Debian 12 template"
 pveam update >/dev/null
 template="$(pveam available --section system | awk '$2 ~ /^debian-12-standard_/ {print $2}' | sort -V | tail -n 1)"
 [[ -n "$template" ]] || die "no debian-12-standard template is available"
-if ! pveam list "$template_storage" | grep -q "$template"; then
+if ! grep -q "$template" < <(pveam list "$template_storage"); then
   log "Downloading $template"
   pveam download "$template_storage" "$template" >/dev/null
 fi
@@ -78,11 +84,12 @@ pct start "$ctid"
 log "Waiting for the network"
 ip=""
 for _ in $(seq 1 60); do
-  ip="$(pct exec "$ctid" -- hostname -I 2>/dev/null | awk '{print $1}')" || true
+  ip="$(pct exec "$ctid" -- hostname -I 2>/dev/null |
+    awk '{ for (i = 1; i <= NF; i++) if (!ip && $i !~ /:/) ip = $i } END { print ip }')" || true
   if [[ -n "$ip" ]]; then break; fi
   sleep 1
 done
-[[ -n "$ip" ]] || die "container $ctid did not get an IP address"
+[[ -n "$ip" ]] || die "container $ctid did not get an IPv4 address"
 
 log "Running install.sh inside container $ctid"
 pct push "$ctid" "$installer" /root/notify-hub-install.sh --perms 0600
