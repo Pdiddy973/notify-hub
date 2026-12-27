@@ -241,9 +241,12 @@ export function createHub(deps: HubDeps): Hub {
   });
 
   // Goes past the queue while the bot is connected, for alerts that must not wait in it.
-  const postAlertNow = async (alert: Parameters<typeof alerts.post>[0]) => {
+  const postAlertNow = async (
+    alert: Parameters<typeof alerts.post>[0],
+    options?: Parameters<typeof alerts.postNow>[2],
+  ) => {
     if (!connection?.isReady()) postAlert(alert);
-    else if (!(await alerts.postNow(alert, connection.sender))) {
+    else if (!(await alerts.postNow(alert, connection.sender, options))) {
       app.log.info({ event: alert.event }, 'No alert channel is set; not posted');
     }
   };
@@ -447,7 +450,7 @@ export function createHub(deps: HubDeps): Hub {
       onDatabaseOk: () => alerts.remember(),
     }),
     db,
-    post: (alert, direct) => (direct ? postAlertNow(alert) : postAlert(alert)),
+    post: (alert, direct) => (direct ? postAlertNow(alert, { callerRetries: true }) : postAlert(alert)),
     log: maintenanceLog,
     ...deps.healthOptions,
   });

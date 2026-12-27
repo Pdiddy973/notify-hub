@@ -200,10 +200,16 @@ export function createHeartbeats({
     const rows = new Map(db.listHeartbeats(id).map((row) => [row.key, row]));
     const whole = rows.get(WHOLE_SOURCE);
     const muted = isMuted(id, 'source-back');
-    if (whole && isSilent(whole)) {
-      log.info({ sourceId: id }, 'A silent source is back');
+    // A message can be processed long after it arrived, and must not undo the downtime added since.
+    const latest = (row: Heartbeat) => (row.lastSeen > at ? row.lastSeen : at);
+    if (whole && isSilent(whole)) log.info({ sourceId: id }, 'A silent source is back');
+    const gap = whole ? Date.parse(at) - Date.parse(whole.lastSeen) : 0;
+    // A mute can hold back the report of an outage, so its length counts too.
+    if (whole && (isSilent(whole) || gap >= source.heartbeatMinutes * 60_000)) {
       // The others get the full time to report again; one already reported stays so.
-      for (const row of rows.values()) if (!row.lateSince) db.saveHeartbeat({ ...row, lastSeen: at });
+      for (const row of rows.values()) {
+        if (!row.lateSince) db.saveHeartbeat({ ...row, lastSeen: latest(row) });
+      }
     }
 
     const back: string[] = [];
@@ -219,7 +225,12 @@ export function createHeartbeats({
       }
       // While muted it stays marked, and the message follows when the mute ends.
       const lateSince = muted ? row?.lateSince : undefined;
-      db.saveHeartbeat({ sourceId: id, key, lastSeen: at, ...(lateSince ? { lateSince } : {}) });
+      db.saveHeartbeat({
+        sourceId: id,
+        key,
+        lastSeen: row ? latest(row) : at,
+        ...(lateSince ? { lateSince } : {}),
+      });
       if (key !== WHOLE_SOURCE && row?.lateSince && !muted) back.push(key);
     }
     if (whole?.lateSince && !muted) postBack(source.name, whole, at);

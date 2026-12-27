@@ -448,6 +448,10 @@ export function createSqliteDatabase({ orm }: SqliteHandle, secrets: SecretBox):
         .run();
     },
 
+    deleteHeartbeatKeys() {
+      orm.delete(schema.heartbeats).where(ne(schema.heartbeats.key, '')).run();
+    },
+
     lastMessageTimes() {
       const rows = orm
         .select({ sourceId: schema.messages.sourceId, last: max(schema.messages.receivedAt) })
