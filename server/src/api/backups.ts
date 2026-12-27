@@ -12,6 +12,7 @@ import type { FastifyInstance } from 'fastify';
 import { createReadStream } from 'node:fs';
 import { BackupProblem, type BackupManager } from '../backups/index.js';
 import { MaintenanceBusy } from '../core/maintenance.js';
+import { serverTimezone } from '../core/schedule.js';
 import type { SettingsStore } from '../core/settings.js';
 import { ApiProblem, parseWith } from './errors.js';
 
@@ -47,7 +48,7 @@ export function registerBackupRoutes(api: FastifyInstance, { backups, settings, 
     return {
       backups: list,
       settings: settings.backups(),
-      serverTimezone: rest.timezone(),
+      serverTimezone: serverTimezone(),
       nextRuns: rest.nextRuns(),
       schema,
       disk: { free: service.freeBytes(), backupsSize: list.reduce((sum, backup) => sum + backup.size, 0) },

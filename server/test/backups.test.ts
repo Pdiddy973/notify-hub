@@ -7,7 +7,7 @@ import { BACKUP_NAME_PATTERN, type BackupInfo, type BackupList } from '@notify-h
 import { createMaintenanceLock, MaintenanceBusy } from '../src/core/maintenance.js';
 import { openSqlite, schemaVersion } from '../src/db/index.js';
 import { markerFiles } from '../src/updates/markers.js';
-import { adminClient, createTestHub, login, type TestHub } from './support/hub.js';
+import { adminClient, createTestHub, login, postHook, SOURCE_ID, type TestHub } from './support/hub.js';
 
 const tick = (ms = 10) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -113,6 +113,35 @@ describe('backups', () => {
     expect(listed.disk.backupsSize).toBe(raw.length);
     expect(listed.disk.free).toBeGreaterThan(0);
     expect(listed.nextRuns).toHaveLength(3);
+  });
+
+  it('marks what waits in the queue as failed in the copy, so a restore does not send it again', async () => {
+    hub.setReady(false);
+    await postHook(hub, { event: 'a', severity: 'info', title: 'Hi' });
+    await vi.waitFor(() => expect(hub.db.getMessage(1)!.status).toBe('queued'));
+    const stored = { sourceId: SOURCE_ID, headers: {}, rawPayload: '{}', rawContentType: 'application/json' };
+    hub.db.insertMessage({ ...stored, receivedAt: new Date().toISOString(), status: 'received' });
+    const { name } = await backUp();
+    const copy = new BetterSqlite3(join(backupsDir(), name), { readonly: true });
+    try {
+      const statuses = (table: string) =>
+        (
+          copy.prepare(`SELECT status, error FROM ${table} ORDER BY id`).all() as Record<string, string>[]
+        ).map(({ status, error }) => `${status} ${error?.slice(0, 12) ?? ''}`.trim());
+      expect(statuses('messages')).toEqual(['failed', 'failed Not finished']);
+      expect(statuses('deliveries')).toEqual(['failed Not finished']);
+    } finally {
+      copy.close();
+    }
+    expect(hub.db.getMessage(1)!.status).toBe('queued');
+    expect(hub.db.queueDepth()).toBe(1);
+  });
+
+  it('shows the zone of the server, not the one that is set', async () => {
+    const { serverTimezone } = await list();
+    const other = serverTimezone === 'Asia/Tokyo' ? 'Europe/Berlin' : 'Asia/Tokyo';
+    await call('PUT', '/api/backups/settings', { timezone: other });
+    expect((await list()).serverTimezone).toBe(serverTimezone);
   });
 
   it('runs two overlapping backups one after the other with distinct names', async () => {

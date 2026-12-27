@@ -25,6 +25,17 @@ function backup() {
     copy.pragma('journal_mode = DELETE');
     copy.pragma('secure_delete = ON');
     copy.exec('DELETE FROM sessions');
+    // The hub sends what waits at this moment, so a restore must not send it a second time.
+    copy.transaction(() => {
+      const note = 'Not finished when this backup was made. Resend it if it is still needed.';
+      const waiting = "SELECT id FROM deliveries WHERE status IN ('queued', 'sending')";
+      copy.exec('DELETE FROM posted_states WHERE delivery_id IN (' + waiting + ')');
+      copy.prepare("UPDATE messages SET status = 'failed' WHERE id IN " +
+        "(SELECT message_id FROM deliveries WHERE status IN ('queued', 'sending'))").run();
+      copy.prepare("UPDATE deliveries SET status = 'failed', next_attempt_at = NULL, error = ? " +
+        "WHERE status IN ('queued', 'sending')").run(note);
+      copy.prepare("UPDATE messages SET status = 'failed', error = ? WHERE status = 'received'").run(note);
+    })();
     const check = copy.pragma('integrity_check', { simple: true });
     if (check !== 'ok') throw new Error('The copy failed its integrity check: ' + check);
   } finally {

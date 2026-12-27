@@ -38,9 +38,11 @@ const watchdogSource = `
 const { workerData, parentPort } = process.getBuiltinModule('node:worker_threads');
 const { writeSync } = process.getBuiltinModule('node:fs');
 const beat = new Float64Array(workerData.buffer);
+// Shared by both threads, and not moved by a change of the system clock.
+const uptimeMs = () => Number(process.hrtime.bigint()) / 1e6;
 let reported = false;
 setInterval(() => {
-  const silentMs = Date.now() - beat[0];
+  const silentMs = uptimeMs() - beat[0];
   if (silentMs < workerData.frozenMs) { reported = false; return; }
   if (reported) return;
   reported = true;
@@ -50,7 +52,7 @@ setInterval(() => {
 }, Math.min(1000, workerData.frozenMs));
 if (workerData.killAfterMs) {
   const killer = setInterval(() => {
-    const silentMs = Date.now() - beat[0];
+    const silentMs = uptimeMs() - beat[0];
     if (silentMs < workerData.killAfterMs) return;
     const line = { level: 60, time: Date.now(), pid: process.pid, silentMs: Math.round(silentMs),
       msg: 'The server stayed frozen while confirming an update; stopping it so the launcher counts a failed start' };
@@ -64,6 +66,9 @@ if (workerData.killAfterMs) {
 }
 `;
 
+// Milliseconds on a clock that both threads share and that a time sync cannot move.
+const uptimeMs = () => Number(process.hrtime.bigint()) / 1e6;
+
 // Logs when the main thread is blocked, which makes every page and webhook hang.
 export function startStallWatch({
   log,
@@ -76,14 +81,14 @@ export function startStallWatch({
 }: StallWatchOptions): StallWatch {
   const buffer = new SharedArrayBuffer(8);
   const beat = new Float64Array(buffer);
-  beat[0] = Date.now();
+  beat[0] = uptimeMs();
   let last = performance.now();
 
   const timer = setInterval(() => {
     const now = performance.now();
     const lateMs = now - last - intervalMs;
     last = now;
-    beat[0] = Date.now();
+    beat[0] = uptimeMs();
     if (lateMs > blockedMs) {
       log.warn({ blockedMs: Math.round(lateMs) }, 'The server was blocked and did not answer requests');
     }

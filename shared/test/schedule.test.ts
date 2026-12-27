@@ -10,6 +10,8 @@ describe('cron schedules', () => {
 
   it('rejects a seconds field, nicknames, and nonsense', () => {
     expect(cronProblem('0 0 4 * * *')).toMatch(/5 fields/);
+    expect(cronProblem('0 0 31 2 *')).toMatch(/never runs/);
+    expect(cronProblem('0 0 29 2 *')).toBeUndefined();
     expect(cronProblem('@daily')).toMatch(/5 fields/);
     expect(cronProblem('')).toMatch(/5 fields/);
     expect(cronProblem('61 4 * * *')).toMatch(/Not a valid schedule/);

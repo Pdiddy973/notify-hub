@@ -8,8 +8,8 @@ export function cronProblem(expression: string): string | undefined {
     return 'Use 5 fields: minute hour day month weekday, such as 0 4 * * *';
   }
   try {
-    new Cron(expression.trim(), { mode: '5-part', paused: true });
-    return undefined;
+    const job = new Cron(expression.trim(), { mode: '5-part', paused: true });
+    return job.nextRun() ? undefined : 'This schedule never runs; its date does not exist';
   } catch (error) {
     return `Not a valid schedule: ${error instanceof Error ? error.message : String(error)}`;
   }

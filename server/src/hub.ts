@@ -260,6 +260,14 @@ export function createHub(deps: HubDeps): Hub {
       app.log.info({ event: alert.event }, 'No alert channel is set; not posted');
     }
   };
+  // For backups and updates, which must go on when an alert cannot be saved.
+  const notify: typeof postAlert = (alert, channelId) => {
+    try {
+      postAlert(alert, channelId);
+    } catch (err) {
+      app.log.error({ err, event: alert.event }, 'Posting an alert failed');
+    }
+  };
   const requestRestart = (reason: string, code = 0) => {
     app.log.info({ reason, code }, 'Restart requested');
     deps.restart?.(reason, code);
@@ -281,7 +289,7 @@ export function createHub(deps: HubDeps): Hub {
         schema,
         launcherVersion: deps.launcherVersion ?? 1,
         restart: (reason) => requestRestart(reason),
-        notify: postAlert,
+        notify,
         log: maintenanceLog,
       })
     : undefined;
@@ -318,7 +326,7 @@ export function createHub(deps: HubDeps): Hub {
         schema,
         fetch: (url, init) => fetch(url, init),
         log: maintenanceLog,
-        notify: postAlert,
+        notify,
         status: statusEvents,
         restart: (reason, code) => requestRestart(reason, code),
         queueDepth: () => db.queueDepth(),
