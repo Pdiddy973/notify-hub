@@ -50,24 +50,47 @@ function Permissions({ adapter }: { adapter: AdapterInfo }) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.adapters }),
   });
   const { requested, approved } = adapter.permissions;
+  const granted = requested.filter((permission) => approved.includes(permission));
+  // The server fills shared apps only while every approved fetch goes to a Radarr or Sonarr address.
+  const sharedBlockedBy = granted.some((permission) => permission.startsWith('shared:'))
+    ? granted.filter(
+        (permission) =>
+          /^fetch:/i.test(permission) &&
+          !['{radarrUrl}', '{sonarrUrl}'].includes(permission.slice('fetch:'.length)),
+      )
+    : [];
   return (
     <div className="space-y-2">
       <div className="text-xs font-semibold tracking-wide text-muted uppercase">Network access</div>
       {requested.map((permission) => {
+        const shared = /^shared:(.+)$/.exec(permission)?.[1];
         const target = permission.slice('fetch:'.length);
-        const option = /^\{(.+)\}$/.exec(target)?.[1];
-        const host = option ? `the address in ${option}` : target;
+        const option = shared ? undefined : /^\{(.+)\}$/.exec(target)?.[1];
+        const host = shared
+          ? `the ${shared} address and key under Settings, Connected apps`
+          : option
+            ? `the address in ${option}`
+            : target;
         const isApproved = approved.includes(permission);
         return (
           <div key={permission} className="flex flex-wrap items-center gap-2 text-sm">
             <span className="min-w-0 break-all">
-              fetch from{' '}
-              {option ? (
+              {shared ? (
                 <>
-                  the address in the source option <code className="text-white">{option}</code>
+                  use the <code className="text-white">{shared}</code> address and key under Settings,
+                  Connected apps, for sources that leave their own empty
                 </>
               ) : (
-                <code className="text-white">{host}</code>
+                <>
+                  fetch from{' '}
+                  {option ? (
+                    <>
+                      the address in the source option <code className="text-white">{option}</code>
+                    </>
+                  ) : (
+                    <code className="text-white">{host}</code>
+                  )}
+                </>
               )}
             </span>
             <Badge tone={isApproved ? 'ok' : 'warn'}>{isApproved ? 'Approved' : 'Not approved'}</Badge>
@@ -83,7 +106,7 @@ function Permissions({ adapter }: { adapter: AdapterInfo }) {
             ) : (
               <ConfirmButton
                 variant="secondary"
-                confirmLabel={`Allow requests to ${host}?`}
+                confirmLabel={shared ? `Allow use of ${host}?` : `Allow requests to ${host}?`}
                 disabled={save.isPending}
                 onConfirm={() => save.mutate([...approved, permission])}
               >
@@ -93,6 +116,12 @@ function Permissions({ adapter }: { adapter: AdapterInfo }) {
           </div>
         );
       })}
+      {sharedBlockedBy.length > 0 && (
+        <p className="text-xs text-warn">
+          The Connected apps address and key are not used while {sharedBlockedBy.join(', ')} is approved, so a
+          shared key never reaches another host. Revoke it to use them.
+        </p>
+      )}
       {save.error && <p className="text-xs text-bad">{errorMessage(save.error)}</p>}
       <p className="text-xs text-muted">
         Without approval the adapter runs without fetch. Approve only hosts you expect this adapter to call.

@@ -12,8 +12,9 @@ import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import type { Database } from '../db/index.js';
 import { bundleAdapter, type BundleResult } from './build.js';
-import type { AdapterMeta } from './definition.js';
+import { sharedAppOf, withSharedApps, type AdapterMeta, type SharedApps } from './definition.js';
 import { AdapterHostClosed, createAdapterHost, type AdapterHostOptions } from './host.js';
+import { scrubSecrets, secretValues } from './scrub.js';
 import { parseSourceMap, type SourceMapLookup } from './sourcemap.js';
 import type { NormalizeInput, SampleOutcome, WorkerError } from './worker.js';
 
@@ -62,6 +63,8 @@ export interface AdapterLogger {
 
 export interface AdapterLoaderOptions {
   db: Database;
+  // The addresses and keys under Settings, Connected apps.
+  sharedApps?: () => SharedApps;
   builtinDir?: string;
   // Folder for your own adapter files; none means built-in adapters only.
   userDir?: string;
@@ -168,6 +171,7 @@ export function statusOf(state: { error?: string; adapter?: LoadedAdapter }): Ad
 // the last working version of each file running when a change breaks it.
 export function createAdapterLoader({
   db,
+  sharedApps = () => ({}),
   builtinDir = builtInAdapterDir,
   userDir,
   templateFile = adapterTemplateFile,
@@ -362,6 +366,15 @@ export function createAdapterLoader({
     }
   }
 
+  // A source's options with the shared app values its adapter is approved to use.
+  const withShared = (state: FileState, config: Record<string, unknown>) => {
+    const adapter = state.adapter;
+    if (!adapter?.permissions.some((permission) => sharedAppOf(permission))) return config;
+    const approved = db.adapterApprovals().get(adapter.id) ?? [];
+    const granted = adapter.permissions.filter((permission) => approved.includes(permission));
+    return withSharedApps(granted, sharedApps(), config);
+  };
+
   const info = (state: FileState, approvals: Map<string, string[]>): AdapterInfo => {
     const adapter = state.adapter!;
     const error = state.error ?? (adapter.sampleProblems.join('\n') || undefined);
@@ -409,16 +422,21 @@ export function createAdapterLoader({
       return { ...(userDir ? { folder: userDir } : {}), adapters, failed };
     },
 
+    // The secret options it was given are replaced in its output and in its errors.
     async normalize(id, input) {
       const state = requireState(id);
+      const config = withShared(state, input.config);
+      const secrets = secretValues(state.adapter?.config, config);
+      let result;
       try {
-        const result = await host.request({ type: 'normalize', slot: state.path, input });
-        if (result.type !== 'output') throw new Error('The adapter worker gave an unexpected answer');
-        return result.output;
+        result = await host.request({ type: 'normalize', slot: state.path, input: { ...input, config } });
       } catch (error) {
         if (error instanceof AdapterHostClosed) throw error;
-        throw new Error(describe(asWorkerError(error), state.path, state.lookup), { cause: error });
+        // eslint-disable-next-line preserve-caught-error -- the caught error holds the secrets
+        throw new Error(scrubSecrets(describe(asWorkerError(error), state.path, state.lookup), secrets));
       }
+      if (result.type !== 'output') throw new Error('The adapter worker gave an unexpected answer');
+      return scrubSecrets(result.output, secrets);
     },
 
     ping: () => host.ping(),
@@ -440,8 +458,9 @@ export function createAdapterLoader({
     },
 
     async testConnection(id, option, config) {
-      const slot = requireState(id).path;
-      const result = await host.request({ type: 'test', slot, option, config });
+      const state = requireState(id);
+      const filled = withShared(state, config);
+      const result = await host.request({ type: 'test', slot: state.path, option, config: filled });
       if (result.type !== 'tested') throw new Error('The adapter worker gave an unexpected answer');
       return result.result;
     },

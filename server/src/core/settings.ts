@@ -13,6 +13,7 @@ import {
   type HubSettings,
 } from '@notify-hub/shared';
 import type { z } from 'zod';
+import { SHARED_APPS, type SharedApps } from '../adapters/definition.js';
 import type { Database } from '../db/index.js';
 
 const keys = {
@@ -20,6 +21,8 @@ const keys = {
   discarded: 'discarded.settings',
   backups: 'backups.settings',
   updates: 'updates.settings',
+  // Encrypted, since it holds API keys.
+  sharedApps: 'apps.shared',
 } as const;
 
 // Reads a JSON settings group; missing or invalid fields fall back to the defaults.
@@ -50,6 +53,26 @@ export interface SettingsStore {
   updateBackups(changes: Partial<BackupSettings>): BackupSettings;
   updates(): UpdateSettings;
   updateUpdates(changes: Partial<UpdateSettings>): UpdateSettings;
+  sharedApps(): SharedApps;
+  setSharedApps(apps: SharedApps): void;
+}
+
+// Keeps only known apps with text values.
+function readSharedApps(raw: string | undefined): SharedApps {
+  let stored: unknown;
+  try {
+    stored = JSON.parse(raw ?? '{}');
+  } catch {
+    return {};
+  }
+  const apps: SharedApps = {};
+  for (const app of Object.keys(SHARED_APPS) as (keyof typeof SHARED_APPS)[]) {
+    const value = (stored as Record<string, { url?: unknown; key?: unknown } | undefined>)?.[app];
+    if (typeof value?.url === 'string' && typeof value.key === 'string') {
+      apps[app] = { url: value.url, key: value.key };
+    }
+  }
+  return apps;
 }
 
 export function createSettingsStore(db: Database): SettingsStore {
@@ -80,6 +103,10 @@ export function createSettingsStore(db: Database): SettingsStore {
       const next = { ...store.updates(), ...changes };
       db.setSetting(keys.updates, JSON.stringify(next));
       return next;
+    },
+    sharedApps: () => readSharedApps(db.getSetting(keys.sharedApps)),
+    setSharedApps(apps) {
+      db.setSetting(keys.sharedApps, JSON.stringify(apps), { encrypted: true });
     },
   };
   return store;

@@ -43,13 +43,63 @@ const styleSchema = z
   .strict();
 
 // fetch:<host> allows requests to that host; a port, when given, must match too. fetch:{option}
-// allows the host and port of the address in that url option of the source.
+// allows the host and port of the address in that url option of the source. shared:<app> lets a
+// source without its own address and key use the ones under Settings, Connected apps.
 export const permissionSchema = z
   .string()
   .regex(
-    /^fetch:([a-z0-9.-]+(:\d{1,5})?|\{[a-z_][a-z0-9_]*\})$/i,
-    'Permissions look like fetch:api.example.com or fetch:{appUrl}',
+    /^(fetch:([a-z0-9.-]+(:\d{1,5})?|\{[a-z_][a-z0-9_]*\})|shared:(radarr|sonarr))$/i,
+    'Permissions look like fetch:api.example.com, fetch:{appUrl}, or shared:radarr',
+  )
+  .refine(
+    (permission) => !/^shared:/i.test(permission) || /^shared:(radarr|sonarr)$/.test(permission),
+    'Write shared permissions in lowercase, such as shared:radarr',
   );
+
+// Apps whose address and key are entered once under Settings, by the options they fill.
+export const SHARED_APPS = {
+  radarr: { name: 'Radarr', url: 'radarrUrl', key: 'radarrKey' },
+  sonarr: { name: 'Sonarr', url: 'sonarrUrl', key: 'sonarrKey' },
+} as const;
+export type SharedAppId = keyof typeof SHARED_APPS;
+export type SharedApps = Partial<Record<SharedAppId, { url: string; key: string }>>;
+
+// The app a permission such as shared:radarr names.
+export function sharedAppOf(permission: string): SharedAppId | undefined {
+  const app = /^shared:(.+)$/i.exec(permission)?.[1]?.toLowerCase();
+  return app && Object.hasOwn(SHARED_APPS, app) ? (app as SharedAppId) : undefined;
+}
+
+// The approved fetch permissions that reach a host other than a Radarr or Sonarr address.
+export function otherFetchHosts(granted: string[]): string[] {
+  const appUrls = Object.values(SHARED_APPS).map(({ url }) => url);
+  return granted.filter((permission) => {
+    if (!permission.toLowerCase().startsWith('fetch:')) return false;
+    const option = permissionOption(permission);
+    return option === undefined || !(appUrls as string[]).includes(option);
+  });
+}
+
+// A source that leaves both the address and the key of an app empty gets the shared ones, when
+// the adapter's shared permission is approved. Nothing is filled while the adapter may fetch from
+// any host other than a Radarr or Sonarr address, so a shared key reaches only those addresses.
+export function withSharedApps(
+  granted: string[],
+  shared: SharedApps,
+  config: Record<string, unknown>,
+): Record<string, unknown> {
+  if (otherFetchHosts(granted).length) return config;
+  const filled = { ...config };
+  for (const permission of granted) {
+    const app = sharedAppOf(permission);
+    const values = app && shared[app];
+    if (!app || !values?.url || !values.key) continue;
+    const { url, key } = SHARED_APPS[app];
+    const isEmpty = (option: string) => String(filled[option] ?? '').trim() === '';
+    if (isEmpty(url) && isEmpty(key)) Object.assign(filled, { [url]: values.url, [key]: values.key });
+  }
+  return filled;
+}
 
 // The option a permission such as fetch:{appUrl} takes its host from.
 export function permissionOption(permission: string): string | undefined {
@@ -130,6 +180,30 @@ export const adapterFileSchema = z
         return option === undefined || file.config?.[option]?.type === 'url';
       }),
     { path: ['permissions'], message: 'fetch:{option} must name a config field of type url' },
+  )
+  .refine(
+    (file) =>
+      (file.permissions ?? []).every((permission) => {
+        const app = sharedAppOf(permission);
+        if (!app) return true;
+        const { url, key } = SHARED_APPS[app];
+        return file.config?.[url]?.type === 'url' && file.config[key]?.secret === true;
+      }),
+    {
+      path: ['permissions'],
+      message:
+        'shared:<app> needs the url option and the secret key option it fills, such as radarrUrl and radarrKey',
+    },
+  )
+  // A default address would be one the admin never entered, so a shared key could reach it.
+  .refine(
+    (file) =>
+      !(file.permissions ?? []).some((permission) => sharedAppOf(permission)) ||
+      Object.values(SHARED_APPS).every(({ url }) => file.config?.[url]?.default === undefined),
+    {
+      path: ['config'],
+      message: 'An adapter that asks for shared:<app> cannot give radarrUrl or sonarrUrl a default',
+    },
   )
   .refine(
     ({ config = {} }) =>
