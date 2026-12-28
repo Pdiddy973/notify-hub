@@ -54,20 +54,34 @@ function Permissions({ adapter }: { adapter: AdapterInfo }) {
     <div className="space-y-2">
       <div className="text-xs font-semibold tracking-wide text-muted uppercase">Network access</div>
       {requested.map((permission) => {
+        const shared = /^shared:(.+)$/.exec(permission)?.[1];
         const target = permission.slice('fetch:'.length);
-        const option = /^\{(.+)\}$/.exec(target)?.[1];
-        const host = option ? `the address in ${option}` : target;
+        const option = shared ? undefined : /^\{(.+)\}$/.exec(target)?.[1];
+        const host = shared
+          ? `the ${shared} address and key under Settings, Connected apps`
+          : option
+            ? `the address in ${option}`
+            : target;
         const isApproved = approved.includes(permission);
         return (
           <div key={permission} className="flex flex-wrap items-center gap-2 text-sm">
             <span className="min-w-0 break-all">
-              fetch from{' '}
-              {option ? (
+              {shared ? (
                 <>
-                  the address in the source option <code className="text-white">{option}</code>
+                  use the <code className="text-white">{shared}</code> address and key under Settings,
+                  Connected apps, for sources that leave their own empty
                 </>
               ) : (
-                <code className="text-white">{host}</code>
+                <>
+                  fetch from{' '}
+                  {option ? (
+                    <>
+                      the address in the source option <code className="text-white">{option}</code>
+                    </>
+                  ) : (
+                    <code className="text-white">{host}</code>
+                  )}
+                </>
               )}
             </span>
             <Badge tone={isApproved ? 'ok' : 'warn'}>{isApproved ? 'Approved' : 'Not approved'}</Badge>
@@ -83,7 +97,7 @@ function Permissions({ adapter }: { adapter: AdapterInfo }) {
             ) : (
               <ConfirmButton
                 variant="secondary"
-                confirmLabel={`Allow requests to ${host}?`}
+                confirmLabel={shared ? `Allow use of ${host}?` : `Allow requests to ${host}?`}
                 disabled={save.isPending}
                 onConfirm={() => save.mutate([...approved, permission])}
               >

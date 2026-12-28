@@ -2,7 +2,10 @@ import {
   changePasswordSchema,
   dashboardQuerySchema,
   HUB_SOURCE_ID,
+  sharedAppIds,
+  updateConnectedAppsSchema,
   updateHubSettingsSchema,
+  type ConnectedAppsInfo,
   type DashboardInfo,
   type SettingsInfo,
 } from '@notify-hub/shared';
@@ -72,6 +75,42 @@ export function registerSettingsRoutes(api: FastifyInstance, deps: SettingsRoute
     checkTrustedProxies(changes.trustedProxies);
     settings.updateHub(changes);
     return info();
+  });
+
+  // Keys are never returned, only whether one is saved.
+  const connectedApps = (): ConnectedAppsInfo => {
+    const saved = settings.sharedApps();
+    return Object.fromEntries(
+      sharedAppIds.map((app) => [app, { url: saved[app]?.url ?? '', keySet: Boolean(saved[app]?.key) }]),
+    ) as ConnectedAppsInfo;
+  };
+
+  api.get('/settings/apps', async (_request, reply): Promise<ConnectedAppsInfo> => {
+    reply.header('Cache-Control', 'no-store');
+    return connectedApps();
+  });
+
+  api.put('/settings/apps', async (request, reply): Promise<ConnectedAppsInfo> => {
+    const changes = parseWith(updateConnectedAppsSchema, request.body);
+    const next = { ...settings.sharedApps() };
+    for (const app of sharedAppIds) {
+      const change = changes[app];
+      if (!change) continue;
+      if (!change.url) {
+        delete next[app];
+        continue;
+      }
+      const before = next[app];
+      // A key goes only to the host it was entered for.
+      const sameHost = before && new URL(before.url).host === new URL(change.url).host;
+      const key = change.key ?? (sameHost ? before.key : '');
+      if (!key)
+        throw fieldProblem(`${app}.key`, 'Enter the API key; it is cleared when the address changes host');
+      next[app] = { url: change.url, key };
+    }
+    settings.setSharedApps(next);
+    reply.header('Cache-Control', 'no-store');
+    return connectedApps();
   });
 
   // Asks for the current password, then ends every other session.

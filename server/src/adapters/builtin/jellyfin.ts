@@ -316,12 +316,12 @@ export default {
   // JSON or a form, by what the body looks like.
   parse: 'text',
   style: { icon: 'https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/jellyfin.png' },
-  permissions: ['fetch:{radarrUrl}', 'fetch:{sonarrUrl}'],
+  permissions: ['fetch:{radarrUrl}', 'fetch:{sonarrUrl}', 'shared:radarr', 'shared:sonarr'],
   config: {
     radarrUrl: {
       type: 'url',
       label: 'Radarr URL',
-      help: 'For movie posters, such as http://10.0.0.5:7878. Also approve it for Jellyfin on the Adapters page.',
+      help: 'For movie posters, such as http://10.0.0.5:7878. Also approve it for Jellyfin on the Adapters page. Leave it and the key empty to use Settings, Connected apps.',
     },
     radarrKey: {
       type: 'string',
@@ -334,7 +334,7 @@ export default {
     sonarrUrl: {
       type: 'url',
       label: 'Sonarr URL',
-      help: 'For season and show posters, such as http://10.0.0.5:8989. Also approve it for Jellyfin on the Adapters page.',
+      help: 'For season and show posters, such as http://10.0.0.5:8989. Also approve it for Jellyfin on the Adapters page. Leave it and the key empty to use Settings, Connected apps.',
     },
     sonarrKey: {
       type: 'string',

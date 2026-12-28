@@ -12,6 +12,7 @@ import { SettingsPage } from './pages/SettingsPage';
 import { SetupPage } from './pages/SetupPage';
 import { SourcesPage } from './pages/SourcesPage';
 import { BackupsSettings } from './pages/settings/BackupsSettings';
+import { ConnectedAppsSettings } from './pages/settings/ConnectedAppsSettings';
 import { DiscordSettings } from './pages/settings/DiscordSettings';
 import { GeneralSettings } from './pages/settings/GeneralSettings';
 import { SecuritySettings } from './pages/settings/SecuritySettings';
@@ -42,6 +43,7 @@ const router = createBrowserRouter([
           { index: true, element: <Navigate to="general" replace /> },
           { path: 'general', element: <GeneralSettings /> },
           { path: 'discord', element: <DiscordSettings /> },
+          { path: 'apps', element: <ConnectedAppsSettings /> },
           { path: 'security', element: <SecuritySettings /> },
           { path: 'backups', element: <BackupsSettings /> },
           { path: 'updates', element: <UpdatesSettings /> },

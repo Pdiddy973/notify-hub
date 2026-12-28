@@ -143,12 +143,12 @@ export default {
   version: 2,
   parse: 'form',
   style: { icon: 'https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/plex.png' },
-  permissions: ['fetch:{radarrUrl}', 'fetch:{sonarrUrl}'],
+  permissions: ['fetch:{radarrUrl}', 'fetch:{sonarrUrl}', 'shared:radarr', 'shared:sonarr'],
   config: {
     radarrUrl: {
       type: 'url',
       label: 'Radarr URL',
-      help: 'For movie posters, such as http://10.0.0.5:7878. Also approve it for Plex on the Adapters page.',
+      help: 'For movie posters, such as http://10.0.0.5:7878. Also approve it for Plex on the Adapters page. Leave it and the key empty to use Settings, Connected apps.',
     },
     radarrKey: {
       type: 'string',
@@ -161,7 +161,7 @@ export default {
     sonarrUrl: {
       type: 'url',
       label: 'Sonarr URL',
-      help: 'For season and show posters, such as http://10.0.0.5:8989. Also approve it for Plex on the Adapters page.',
+      help: 'For season and show posters, such as http://10.0.0.5:8989. Also approve it for Plex on the Adapters page. Leave it and the key empty to use Settings, Connected apps.',
     },
     sonarrKey: {
       type: 'string',
@@ -188,7 +188,7 @@ export default {
     'media-pause, media-resume, media-stop, media-scrobble (watched), playback-started, library-new, ' +
     'library-on-deck, device-new, media-rate, admin-database-backup, and the Plex event with dashes for anything else. Pause, resume, watched, ' +
     'on deck, trailers, and playback-started (sent together with media-play) are debug messages. ' +
-    'Plex sends no poster that Discord can load; with the Radarr and Sonarr options the hub asks them for one.',
+    'Plex sends no poster that Discord can load; with the Radarr and Sonarr options, or the ones under Settings, Connected apps, the hub asks them for one.',
   events: {
     'media-play': 'Playback started',
     'media-pause': 'Playback paused',

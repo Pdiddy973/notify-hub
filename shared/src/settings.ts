@@ -88,3 +88,24 @@ export interface DashboardInfo {
   discarded: number;
   sources: DashboardSource[];
 }
+
+// Apps whose address and key are entered once and used by every approved adapter.
+export const sharedAppIds = ['radarr', 'sonarr'] as const;
+export type SharedAppId = (typeof sharedAppIds)[number];
+
+// The key is never sent back; keySet says whether one is saved.
+export type ConnectedAppsInfo = Record<SharedAppId, { url: string; keySet: boolean }>;
+
+// An empty url removes the app. key is left out to keep the saved one, which is cleared when the
+// address moves to another host.
+const connectedAppChangeSchema = z
+  .object({
+    url: z.union([z.literal(''), baseUrlSchema]),
+    key: z.string().trim().max(200).optional(),
+  })
+  .strict();
+
+export const updateConnectedAppsSchema = z
+  .object({ radarr: connectedAppChangeSchema.optional(), sonarr: connectedAppChangeSchema.optional() })
+  .strict();
+export type UpdateConnectedAppsRequest = z.infer<typeof updateConnectedAppsSchema>;
