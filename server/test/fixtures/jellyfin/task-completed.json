@@ -1,0 +1,20 @@
+{
+  "ServerId": "5b5d1c2a8f6e4c3b9a7d2e1f0c9b8a76",
+  "ServerName": "Jellyfin",
+  "ServerVersion": "12.4.0",
+  "ServerUrl": "http://10.0.0.5:8096",
+  "NotificationType": "TaskCompleted",
+  "TaskId": "6330ee8fb4a957f33981f6b4c4f4bd2e",
+  "TaskName": "Scan Media Library",
+  "TaskDescription": "Scans your media library for new files and refreshes metadata.",
+  "TaskCategory": "Library",
+  "TaskState": "Idle",
+  "ResultId": "6330ee8fb4a957f33981f6b4c4f4bd2e",
+  "ResultKey": "RefreshLibrary",
+  "ResultName": "Scan Media Library",
+  "ResultStatus": "Failed",
+  "StartTime": "2026-12-28T01:00:00.0000000Z",
+  "EndTime": "2026-12-28T01:02:13.0000000Z",
+  "ResultErrorMessage": "Access to the path '/media/TV' is denied.",
+  "ResultLongErrorMessage": "System.UnauthorizedAccessException: Access to the path '/media/TV' is denied."
+}

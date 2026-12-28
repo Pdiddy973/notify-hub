@@ -35,6 +35,7 @@ describe('adapters API', () => {
       'boom',
       'demo',
       'health-check',
+      'jellyfin',
       'kometa',
       'plex',
       'prowlarr',

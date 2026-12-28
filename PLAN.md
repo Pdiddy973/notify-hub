@@ -145,6 +145,7 @@ An adapter is a small module that takes one raw request and returns zero or more
 | Prowlarr | Settings, Connect, Webhook | JSON | Health and application-update events; indexer status |
 | Uptime Kuma | Settings, Notifications, Webhook | JSON from a custom body | Map up, down, pending, and maintenance statuses; show monitor name, URL, message, and ping |
 | Plex | Webhooks (you have Plex Pass) | Multipart form with a JSON `payload` field | Parse the form, handle play, stop, new library item; ignore the thumbnail upload; posters come from the admin's Radarr and Sonarr, with an approved `fetch` permission for the addresses in the source's options |
+| Jellyfin | Webhook plugin, Generic destination with Send All Properties | JSON of every value the plugin has | Event per notification type; quotes the plugin escapes are restored; posters from Radarr and Sonarr as for Plex |
 | SABnzbd | Config, Notifications, Apprise with a `json://` URL | JSON (title, message, type) | Severity from the Apprise type; the event is named after the title |
 | Proxmox | Notification target of type webhook | Templated body you define | Provide a recommended body template to paste into Proxmox; map severity |
 | Kometa | `webhooks` section of `config.yml` | JSON | Map run start and end, error, version, changes, and delete; list the items added and removed; ignore images sent as base64 |
@@ -607,13 +608,14 @@ The build runs in ten phases, each ending in something you can run and check. Fi
 
 - [x] Uptime Kuma adapter, with a fixture captured from your install
 - [x] Plex (multipart) with play, stop, and new-library events
+- [x] Jellyfin through the Webhook plugin's Generic destination, built from the plugin's source code
 - [x] Proxmox with a recommended body template
 - [x] TrueNAS alerts
 - [x] SABnzbd through Apprise
 - [x] Seerr requests and issues
 - [x] Health-check adapter with state tracking, the JSON contract, the README section, and the `notify-check.sh` example script
 - [x] Kometa runs, errors, and collection changes, built from Kometa's source code
-- [ ] Captured fixtures for Kometa, and a check of the hand-written Seerr fixtures against real messages. `scripts/export-log.sh` writes the received payloads to a file; remove personal details before saving one as a fixture
+- [ ] Captured fixtures for Kometa and Jellyfin, and a check of the hand-written Seerr fixtures against real messages. `scripts/export-log.sh` writes the received payloads to a file; remove personal details before saving one as a fixture
 - [ ] Real upgrade payload from Sonarr or Radarr; the test changes an import fixture until one is captured
 
 Done when: every service on your list sends through the hub (met; only the fixtures are open).

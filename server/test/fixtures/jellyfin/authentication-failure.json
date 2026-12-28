@@ -1,0 +1,16 @@
+{
+  "ServerId": "5b5d1c2a8f6e4c3b9a7d2e1f0c9b8a76",
+  "ServerName": "Jellyfin",
+  "ServerVersion": "12.4.0",
+  "ServerUrl": "http://10.0.0.5:8096",
+  "NotificationType": "AuthenticationFailure",
+  "App": "Jellyfin Android",
+  "Username": "admin",
+  "UserId": "00000000000000000000000000000000",
+  "AppVersion": "2.7.0",
+  "DeviceId": "device9876543210",
+  "DeviceName": "Pixel",
+  "RemoteEndPoint": "198.51.100.7",
+  "NotificationUsername": "admin",
+  "ClientName": "Jellyfin Android"
+}
