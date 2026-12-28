@@ -136,6 +136,7 @@ export function createHub(deps: HubDeps): Hub {
   const settings = createSettingsStore(db);
   const adapters = createAdapterLoader({
     db,
+    sharedApps: () => settings.sharedApps(),
     ...(deps.adaptersDir ? { userDir: deps.adaptersDir } : {}),
     ...(deps.adapterHost ? { host: deps.adapterHost } : {}),
     // The server and its logger are made later in this function, so each line waits until it is done.

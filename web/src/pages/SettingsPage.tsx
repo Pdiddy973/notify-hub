@@ -7,6 +7,7 @@ import { UnsavedContext } from './settings/unsaved';
 const sections = [
   { to: '/settings/general', label: 'General' },
   { to: '/settings/discord', label: 'Discord' },
+  { to: '/settings/apps', label: 'Connected apps' },
   { to: '/settings/security', label: 'Security' },
   { to: '/settings/backups', label: 'Backups' },
   { to: '/settings/updates', label: 'Updates' },

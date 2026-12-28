@@ -179,11 +179,11 @@ An adapter turns one service's request into standard messages. Each adapter is a
 
 Plex messages show the summary, genre, score, age rating, release date, and an IMDb link when Plex sends them. Plex sends no poster that Discord can load, so the hub asks your own Radarr for movie posters and Sonarr for show posters. An episode or season shows the poster of its season, or the show's when that season has none. Sonarr finds the show by name, and the episode's TVDB id tells shows with the same name apart; when it stays unclear, there is no poster.
 
-1. On the Sources page, open the Plex source, fill in the URL and API key of Radarr, Sonarr, or both, and save. The key is in each app under Settings, General.
-2. On the Adapters page, approve `radarrUrl` and `sonarrUrl` for Plex.
-3. Back on the source page, choose **Test Radarr** and **Test Sonarr**. Each says whether the hub reaches the app and the app takes the key, or what to fix. You can also test values before you save them.
+1. Under **Settings, Connected apps**, enter the address and API key of Radarr, Sonarr, or both, and save. The key is in each app under Settings, General. Every adapter that uses them shares these, so they are entered once.
+2. On the Adapters page, approve `shared:radarr` and `shared:sonarr` for Plex, and `radarrUrl` and `sonarrUrl` so it may call those addresses. Jellyfin works the same way.
+3. On the Plex source page, leave the Radarr and Sonarr options empty, and choose **Test Radarr** and **Test Sonarr**. Each says whether the hub reaches the app and the app takes the key, or what to fix. You can also test values before you save them.
 
-A poster shows only for what Radarr or Sonarr has in its library; a title it lacks is asked for again after 10 minutes, and an app that does not answer after 5. Changing a URL to another host clears its API key, so enter the key again. Without one, or when the app does not answer, the message is posted without a poster. The API keys are sent only to the addresses you enter. Discord loads the poster itself, from the public address the app gives.
+A source that fills in its own address and key uses those instead; a source with its own address but no key gets no shared key. An adapter that is also approved to fetch from any other host gets no shared values at all, so a shared key only ever reaches a Radarr or Sonarr address you entered; the Adapters page says when this is the case. A poster shows only for what Radarr or Sonarr has in its library; a title it lacks is asked for again after 10 minutes, and an app that does not answer after 5. Changing the scheme, host, or port of an address clears its API key, so enter the key again. An address may not hold a login or a query. Without one, or when the app does not answer, the message is posted without a poster. The API keys are sent only to the addresses you enter. Discord loads the poster itself, from the public address the app gives.
 
 </details>
 
@@ -365,12 +365,12 @@ export default {
 | `normalize` or `map` | Yes | `normalize({ body, headers, config, fetch })` returns an array of messages, or a promise of one. `map` is a declarative version with `{{body.x}}` placeholders |
 | `samples` | Yes | At least one `{ name, body, headers? }` |
 | `version` | No | Shown on the Adapters page |
-| `config` | No | Per-source fields, each `{ type: 'string' \| 'number' \| 'boolean' \| 'url', label, default?, help?, secret? }`. `secret: true` keeps the value out of settings exports. `sentTo: 'appUrl'` names the `url` option a secret goes to; the secret is cleared when that address becomes another host. Without it, a secret is cleared when any address does. `test: { name: 'Radarr', path: '/api/v3/system/status', header: 'X-Api-Key' }` on a secret with `sentTo` adds a Test button, which requests that path with the secret in that header |
+| `config` | No | Per-source fields, each `{ type: 'string' \| 'number' \| 'boolean' \| 'url', label, default?, help?, secret? }`. `secret: true` keeps the value out of settings exports, and the hub replaces it with `[redacted]` wherever it appears in the adapter's messages or errors. `sentTo: 'appUrl'` names the `url` option a secret goes to; the secret is cleared when that address becomes another host. Without it, a secret is cleared when any address does. `test: { name: 'Radarr', path: '/api/v3/system/status', header: 'X-Api-Key' }` on a secret with `sentTo` adds a Test button, which requests that path with the secret in that header |
 | `onlyChanges` | No | `true` or `false` offers "Only post when the status changes", on or off by default; messages then need a `key` |
 | `events` | No | Event names with a short description, such as `{ grab: 'A download started' }`; the Routing page offers them before the first one arrives |
 | `help` | No | Setup text on the source page and when adding a source |
 | `snippets` | No | Up to 5 texts to paste into the service, each `{ label, text }`, shown below `help` with a copy button |
-| `permissions` | No | Hosts the adapter may call, such as `['fetch:api.example.com']`; each is approved on the Adapters page. `fetch:{appUrl}` stands for the address in the `url` option `appUrl` of the source |
+| `permissions` | No | Hosts the adapter may call, such as `['fetch:api.example.com']`; each is approved on the Adapters page. `fetch:{appUrl}` stands for the address in the `url` option `appUrl` of the source. `shared:radarr` and `shared:sonarr` fill the options `radarrUrl` and `radarrKey` (or the Sonarr pair) from Settings, Connected apps when a source leaves both empty and no other approved `fetch:` permission reaches another host; the adapter must declare those options, with the key `secret` and no `default` on either address, and write the permission in lowercase |
 
 Unknown fields are refused, so a typo shows as an error instead of being ignored.
 
@@ -543,7 +543,7 @@ The hub backs up its database on a schedule and updates itself from this reposit
 
 **Settings, Backups, Export** downloads the settings, sources, and routing rules as one YAML file you can read, edit, and keep in version control. It is not a backup: messages are left out.
 
-- **Left out:** the bot token, webhook tokens, the admin login, mutes, adapter files and their permissions, and the choice of Discord server. Source options are written as `[redacted]` when the adapter marks them `secret` or does not declare them, when their name looks secret (such as `apiKey`), or when they are a URL with a login; importing the file on the same hub keeps their values. The file still holds addresses of your network, so check it before sharing.
+- **Left out:** the bot token, webhook tokens, the admin login, the Connected apps addresses and keys, mutes, adapter files and their permissions, and the choice of Discord server. Source options are written as `[redacted]` when the adapter marks them `secret` or does not declare them, when their name looks secret (such as `apiKey`), or when they are a URL with a login; importing the file on the same hub keeps their values. The file still holds addresses of your network, so check it before sharing.
 - **Preview first:** Import a file lists every change before anything happens. Back up and import then takes a backup and makes exactly those changes, all or none. If the hub changed since the preview, it asks you to preview again.
 - **Settings:** values in the file are set; anything missing from it stays as it is.
 - **Sources:** new ones are added with a new webhook URL, which you copy into the service. Existing ones are updated and keep their URL. Sources that are not in the file stay.

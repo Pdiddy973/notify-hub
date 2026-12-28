@@ -257,6 +257,8 @@ describe('admin routes added in Phase 3', () => {
       ['GET', '/api/settings'],
       ['PUT', '/api/settings'],
       ['PUT', '/api/settings/password'],
+      ['GET', '/api/settings/apps'],
+      ['PUT', '/api/settings/apps'],
       ['GET', '/api/dashboard'],
       ['GET', '/api/mutes'],
       ['POST', '/api/mutes'],

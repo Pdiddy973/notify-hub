@@ -44,6 +44,7 @@ shared/              Zod schemas and types used by both
 - TypeScript strict mode; no `any` without a reason.
 - Code comments are concise and only describe what the code does; they never mention past changes or history.
 - Every adapter has a fixture file and a test before it is considered done.
+- A new service starts as a file adapter in the hub's adapters folder, tested against the real service and its captured payloads; it moves into `server/src/adapters/builtin/` as a finished item only once it works.
 - All config lives in the database; the only environment variables are the ones listed in the deployment section of PLAN.md.
 - Never log secrets; run all stored payloads through the redaction function.
 - Database changes only through numbered migrations.
@@ -66,12 +67,14 @@ The hub holds the bot token, source tokens, and the admin login, so every change
 
 - Admin API routes need a session; a route marked `config: { public: true }` needs a stated reason. Validate every body and query with a shared Zod schema through `parseWith`.
 - Secrets (bot token, source tokens, API keys) are stored through the `SecretBox`, never returned by the API after saving, never logged, and left out of exports unless encrypted. Compare them with `tokensMatch`. The one exception: `POST /api/sources/:id/url` returns a source's webhook URL, token included, when the admin asks for it on the source page; it sends `Cache-Control: no-store`, and no other response may contain a source token.
+- Connected apps (shared Radarr and Sonarr address and key) are one encrypted setting; the API returns only whether a key is saved, with `no-store`. An adapter gets them only through an approved `shared:<app>` permission, only as a pair when the source leaves both options empty, and only while every other approved fetch permission is `fetch:{radarrUrl}` or `fetch:{sonarrUrl}`, so a shared key reaches only Radarr and Sonarr addresses the admin entered; such an adapter may not give those address options a default. Changing the scheme, host, or port of an address clears its key; an address may not hold a login.
 - Source options (`sources.config`) can hold service keys: the database layer seals the whole object, and exports and import previews show only what `maskOptions` allows.
 - Never log request bodies, headers, or full webhook URLs; logged URLs go through `maskHookToken`. Read every new log line and error message for secrets.
 - Ingest checks the token before reading the body; a rejected request gets the shared 404 and only a discarded-log row. Every stored payload goes through the redactor, and a new body format (such as multipart) needs redaction before it is stored.
 - Changes from the browser rely on SameSite=Strict cookies plus the same-origin check in the admin API; do not loosen either, and do not add CORS headers.
 - Forwarded headers (`X-Forwarded-For`, `-Proto`, `-Host`) are believed only from the admin's Trusted proxies, one hop deep, through Fastify's `trustProxy`; read the client through `request.ip`, `request.protocol`, and `request.host`, never from the headers directly.
 - UI: no `dangerouslySetInnerHTML`; links only to http(s) URLs with `rel="noreferrer"`; keep the Content-Security-Policy in `server.ts` strict.
+- The loader replaces the values of secret options (marked `secret` or with a secret-looking name, shared keys included) in an adapter's output and errors, as given and URL-encoded, before anything is stored or posted. An adapter that encodes a key another way is not caught, so approving a file adapter still means trusting it.
 - Queries go through Drizzle parameters; escape `%`, `_`, and `\` in LIKE patterns.
 - Outbound requests go only to fixed hosts (Discord, GitHub releases) or hosts an adapter's approved permissions allow.
 - Each security property gets a test: 401 without a session, secrets absent from the database, responses, and logs, rejected requests stored nowhere.

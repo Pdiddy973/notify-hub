@@ -227,6 +227,7 @@ function grantedPermissions(meta: AdapterMeta, approved: string[]): string[] {
 // port gets the standard one, so the other ports of that machine stay out of reach.
 function hostsFor(granted: string[], config: Record<string, unknown>): string[] {
   return granted.flatMap((permission) => {
+    if (!permission.toLowerCase().startsWith('fetch:')) return [];
     const option = permissionOption(permission);
     if (option === undefined) return [permission.slice('fetch:'.length).toLowerCase()];
     const address = config[option];

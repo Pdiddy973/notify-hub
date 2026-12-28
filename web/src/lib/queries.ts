@@ -42,6 +42,7 @@ export const keys = {
   health: ['health'] as const,
   backups: ['backups'] as const,
   updates: ['updates'] as const,
+  connectedApps: ['connected-apps'] as const,
 };
 
 export function useSession() {
