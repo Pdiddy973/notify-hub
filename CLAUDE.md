@@ -81,6 +81,7 @@ The hub holds the bot token, source tokens, and the admin login, so every change
 **Open items**
 
 - Web UI: consider the `__Host-` cookie prefix; send HSTS only where the certificate is publicly trusted, never with the LAN self-signed one.
+- Adapter output: an adapter can put a secret option, a shared key included, into the message it returns, which is then posted and logged. Remove the values of secret options from the output before it is formatted.
 - Service: test further systemd hardening on the LXC (PrivateDevices, ProtectKernelTunables, ProtectKernelModules, ProtectControlGroups, RestrictNamespaces, an empty CapabilityBoundingSet).
 
 **Backups and updates (done in Phase 8)**
