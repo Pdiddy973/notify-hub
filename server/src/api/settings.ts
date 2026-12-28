@@ -101,11 +101,14 @@ export function registerSettingsRoutes(api: FastifyInstance, deps: SettingsRoute
         continue;
       }
       const before = next[app];
-      // A key goes only to the host it was entered for.
-      const sameHost = before && new URL(before.url).host === new URL(change.url).host;
-      const key = change.key ?? (sameHost ? before.key : '');
+      // A key goes only to the scheme, host, and port it was entered for.
+      const sameOrigin = before && new URL(before.url).origin === new URL(change.url).origin;
+      const key = change.key ?? (sameOrigin ? before.key : '');
       if (!key)
-        throw fieldProblem(`${app}.key`, 'Enter the API key; it is cleared when the address changes host');
+        throw fieldProblem(
+          `${app}.key`,
+          'Enter the API key; it is cleared when the scheme, host, or port of the address changes',
+        );
       next[app] = { url: change.url, key };
     }
     settings.setSharedApps(next);

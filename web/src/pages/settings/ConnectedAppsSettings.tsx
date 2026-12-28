@@ -53,7 +53,7 @@ function ConnectedAppsForm({ apps }: { apps: ConnectedAppsInfo }) {
             label="API key"
             hint={
               apps[id].keySet
-                ? 'Saved. Leave empty to keep it; it is cleared when the address moves to another host.'
+                ? 'Saved. Leave empty to keep it; it is cleared when the scheme, host, or port of the address changes.'
                 : `In ${name} under Settings, General.`
             }
             type="password"

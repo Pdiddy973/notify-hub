@@ -98,10 +98,14 @@ describe('connected apps API', () => {
     expect(JSON.stringify(rows)).not.toContain(RADARR.key);
   });
 
-  it('keeps the key on the same host, and asks for it again on another', async () => {
+  it('keeps the key on the same origin, and asks for it again on another', async () => {
     await api('PUT', '/api/settings/apps', { radarr: RADARR });
-    const sameHost = await api('PUT', '/api/settings/apps', { radarr: { url: `${RADARR.url}/radarr` } });
-    expect(sameHost.json().radarr).toEqual({ url: `${RADARR.url}/radarr`, keySet: true });
+    const samePlace = await api('PUT', '/api/settings/apps', { radarr: { url: `${RADARR.url}/radarr` } });
+    expect(samePlace.json().radarr).toEqual({ url: `${RADARR.url}/radarr`, keySet: true });
+    const otherScheme = RADARR.url.replace('http:', 'https:');
+    const scheme = await api('PUT', '/api/settings/apps', { radarr: { url: otherScheme } });
+    expect(scheme.statusCode).toBe(400);
+    expect(scheme.body).toContain('radarr.key');
     const moved = await api('PUT', '/api/settings/apps', { radarr: { url: 'http://10.0.0.9:7878' } });
     expect(moved.statusCode).toBe(400);
     expect(moved.body).toContain('radarr.key');
