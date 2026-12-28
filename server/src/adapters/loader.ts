@@ -14,6 +14,7 @@ import type { Database } from '../db/index.js';
 import { bundleAdapter, type BundleResult } from './build.js';
 import { sharedAppOf, withSharedApps, type AdapterMeta, type SharedApps } from './definition.js';
 import { AdapterHostClosed, createAdapterHost, type AdapterHostOptions } from './host.js';
+import { scrubSecrets, secretValues } from './scrub.js';
 import { parseSourceMap, type SourceMapLookup } from './sourcemap.js';
 import type { NormalizeInput, SampleOutcome, WorkerError } from './worker.js';
 
@@ -421,21 +422,21 @@ export function createAdapterLoader({
       return { ...(userDir ? { folder: userDir } : {}), adapters, failed };
     },
 
+    // The secret options it was given are replaced in its output and in its errors.
     async normalize(id, input) {
       const state = requireState(id);
+      const config = withShared(state, input.config);
+      const secrets = secretValues(state.adapter?.config, config);
+      let result;
       try {
-        const config = withShared(state, input.config);
-        const result = await host.request({
-          type: 'normalize',
-          slot: state.path,
-          input: { ...input, config },
-        });
-        if (result.type !== 'output') throw new Error('The adapter worker gave an unexpected answer');
-        return result.output;
+        result = await host.request({ type: 'normalize', slot: state.path, input: { ...input, config } });
       } catch (error) {
         if (error instanceof AdapterHostClosed) throw error;
-        throw new Error(describe(asWorkerError(error), state.path, state.lookup), { cause: error });
+        // eslint-disable-next-line preserve-caught-error -- the caught error holds the secrets
+        throw new Error(scrubSecrets(describe(asWorkerError(error), state.path, state.lookup), secrets));
       }
+      if (result.type !== 'output') throw new Error('The adapter worker gave an unexpected answer');
+      return scrubSecrets(result.output, secrets);
     },
 
     ping: () => host.ping(),

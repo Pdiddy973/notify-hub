@@ -74,6 +74,7 @@ The hub holds the bot token, source tokens, and the admin login, so every change
 - Changes from the browser rely on SameSite=Strict cookies plus the same-origin check in the admin API; do not loosen either, and do not add CORS headers.
 - Forwarded headers (`X-Forwarded-For`, `-Proto`, `-Host`) are believed only from the admin's Trusted proxies, one hop deep, through Fastify's `trustProxy`; read the client through `request.ip`, `request.protocol`, and `request.host`, never from the headers directly.
 - UI: no `dangerouslySetInnerHTML`; links only to http(s) URLs with `rel="noreferrer"`; keep the Content-Security-Policy in `server.ts` strict.
+- The loader replaces the values of secret options (marked `secret` or with a secret-looking name, shared keys included) in an adapter's output and errors, as given and URL-encoded, before anything is stored or posted. An adapter that encodes a key another way is not caught, so approving a file adapter still means trusting it.
 - Queries go through Drizzle parameters; escape `%`, `_`, and `\` in LIKE patterns.
 - Outbound requests go only to fixed hosts (Discord, GitHub releases) or hosts an adapter's approved permissions allow.
 - Each security property gets a test: 401 without a session, secrets absent from the database, responses, and logs, rejected requests stored nowhere.
@@ -81,7 +82,6 @@ The hub holds the bot token, source tokens, and the admin login, so every change
 **Open items**
 
 - Web UI: consider the `__Host-` cookie prefix; send HSTS only where the certificate is publicly trusted, never with the LAN self-signed one.
-- Adapter output: an adapter can put a secret option, a shared key included, into the message it returns, which is then posted and logged. Remove the values of secret options from the output before it is formatted.
 - Service: test further systemd hardening on the LXC (PrivateDevices, ProtectKernelTunables, ProtectKernelModules, ProtectControlGroups, RestrictNamespaces, an empty CapabilityBoundingSet).
 
 **Backups and updates (done in Phase 8)**

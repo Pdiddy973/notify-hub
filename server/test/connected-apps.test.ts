@@ -5,7 +5,8 @@ import { adminClient, createTestHub, type TestHub } from './support/hub.js';
 
 const RADARR = { url: 'http://10.0.0.5:7878', key: 'shared-radarr-key-0123' };
 
-// Reports the Radarr options it was given.
+// Reports the Radarr address it was given, and the length of the key, since the key itself is
+// replaced in the output.
 const ADAPTER = `export default {
   id: 'posters',
   name: 'Posters',
@@ -16,7 +17,7 @@ const ADAPTER = `export default {
     radarrKey: { type: 'string', label: 'Radarr API key', secret: true, sentTo: 'radarrUrl' },
   },
   normalize({ config }) {
-    return [{ event: 'x', severity: 'info', title: String(config.radarrUrl || '-') + ' ' + String(config.radarrKey || '-') }];
+    return [{ event: 'x', severity: 'info', title: String(config.radarrUrl || '-') + ' ' + (config.radarrKey ? 'key' + config.radarrKey.length : '-') }];
   },
   samples: [{ name: 'one', body: {} }],
 };
@@ -45,7 +46,7 @@ describe('shared apps in adapters', () => {
   it('fills the options only once shared:radarr is approved', async () => {
     expect(await title({})).toBe('- -');
     await loader.setApprovals('posters', ['shared:radarr']);
-    expect(await title({})).toBe(`${RADARR.url} ${RADARR.key}`);
+    expect(await title({})).toBe(`${RADARR.url} key${RADARR.key.length}`);
     await loader.setApprovals('posters', []);
     expect(await title({})).toBe('- -');
   });
@@ -54,7 +55,7 @@ describe('shared apps in adapters', () => {
     await loader.setApprovals('posters', ['shared:radarr']);
     expect(await title({ radarrUrl: 'http://10.0.0.9:7878' })).toBe('http://10.0.0.9:7878 -');
     expect(await title({ radarrUrl: 'http://10.0.0.9:7878', radarrKey: 'own' })).toBe(
-      'http://10.0.0.9:7878 own',
+      'http://10.0.0.9:7878 key3',
     );
   });
 
@@ -62,7 +63,7 @@ describe('shared apps in adapters', () => {
     await loader.setApprovals('outside', ['fetch:{radarrUrl}', 'fetch:api.example.com', 'shared:radarr']);
     expect(await title({}, 'outside')).toBe('- -');
     await loader.setApprovals('outside', ['fetch:{radarrUrl}', 'shared:radarr']);
-    expect(await title({}, 'outside')).toBe(`${RADARR.url} ${RADARR.key}`);
+    expect(await title({}, 'outside')).toBe(`${RADARR.url} key${RADARR.key.length}`);
   });
 
   it('refuses shared:<app> without the options it fills', async () => {
