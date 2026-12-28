@@ -1,6 +1,7 @@
 # Runs when a release is published on GitHub's release page: tests and builds the tagged
 # commit, then attaches the tarball, its checksum, and the manifest to that release. The
-# manifest goes up last; the hub ignores a new release until it has one.
+# manifest goes up last; the hub ignores a new release until it has one. A stable release
+# then prunes older releases.
 name: Release
 
 on:
@@ -9,6 +10,11 @@ on:
 
 permissions:
   contents: write
+
+# One release at a time, so two runs never prune the same releases.
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
   release:
@@ -119,3 +125,33 @@ jobs:
         run: |
           gh release upload "$TAG" "notify-hub-$TAG.tar.gz" "notify-hub-$TAG.tar.gz.sha256" --clobber
           gh release upload "$TAG" "notify-hub-$TAG.manifest.json" --clobber
+
+      # A stable release deletes the pre-releases up to its own version and every stable
+      # release but the newest KEEP_STABLE, with their tags. Pre-releases of a later version
+      # and drafts stay.
+      - name: Prune old releases
+        if: ${{ !contains(github.event.release.tag_name, '-') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEEP_STABLE: 3
+        run: |
+          list() {
+            gh release list --limit 1000 --exclude-drafts --json tagName,isPrerelease \
+              --jq ".[] | select(.isPrerelease == $1) | .tagName"
+          }
+          # True when version $1 is not newer than $2.
+          not_newer() { [[ "$(printf '%s\n' "$1" "$2" | sort -V | tail -n1)" == "$2" ]]; }
+
+          while read -r tag; do
+            [[ -n "$tag" ]] || continue
+            if not_newer "${tag%%-*}" "$TAG"; then
+              gh release delete "$tag" --cleanup-tag --yes
+              echo "Deleted pre-release $tag"
+            fi
+          done < <(list true)
+
+          list false | { grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true; } | sort -V -r | tail -n +"$((KEEP_STABLE + 1))" |
+            while read -r tag; do
+              gh release delete "$tag" --cleanup-tag --yes
+              echo "Deleted release $tag"
+            done
