@@ -1,0 +1,13 @@
+{
+  "ServerId": "5b5d1c2a8f6e4c3b9a7d2e1f0c9b8a76",
+  "ServerName": "Jellyfin",
+  "ServerVersion": "12.4.0",
+  "ServerUrl": "http://10.0.0.5:8096",
+  "NotificationType": "PluginUpdated",
+  "PluginId": "71552a5a5c5c4350a2aeebe451a30173",
+  "PluginName": "Webhook",
+  "PluginVersion": "22.0.0.0",
+  "PluginChangelog": "Jellyfin 12 support",
+  "PluginChecksum": "0123456789abcdef0123456789abcdef",
+  "PluginSourceUrl": "https://repo.jellyfin.org/files/plugin/webhook/webhook_22.0.0.0.zip"
+}
