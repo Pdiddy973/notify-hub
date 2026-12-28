@@ -97,13 +97,20 @@ export type SharedAppId = (typeof sharedAppIds)[number];
 export type ConnectedAppsInfo = Record<SharedAppId, { url: string; keySet: boolean }>;
 
 // An empty url removes the app. key is left out to keep the saved one, which is cleared when the
-// address moves to another host.
+// address moves to another scheme, host, or port. Any @ counts as a login, which is never saved.
 const connectedAppChangeSchema = z
   .object({
-    url: z.union([z.literal(''), baseUrlSchema]),
+    url: z.union([
+      z.literal(''),
+      baseUrlSchema.refine((url) => !url.includes('@'), 'Leave the login out of the address'),
+    ]),
     key: z.string().trim().max(200).optional(),
   })
-  .strict();
+  .strict()
+  .refine((change) => change.url !== '' || !change.key, {
+    path: ['url'],
+    error: 'Enter the address this key is for',
+  });
 
 export const updateConnectedAppsSchema = z
   .object({ radarr: connectedAppChangeSchema.optional(), sonarr: connectedAppChangeSchema.optional() })

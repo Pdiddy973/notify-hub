@@ -109,6 +109,22 @@ describe('connected apps API', () => {
     expect(removed.json().radarr).toEqual({ url: '', keySet: false });
   });
 
+  it('refuses a key without an address, and stores nothing', async () => {
+    const response = await api('PUT', '/api/settings/apps', { radarr: { url: '', key: RADARR.key } });
+    expect(response.statusCode).toBe(400);
+    expect(response.body).toContain('radarr.url');
+    expect((await api('GET', '/api/settings/apps')).json().radarr).toEqual({ url: '', keySet: false });
+  });
+
+  it('refuses an address with a login in it', async () => {
+    const response = await api('PUT', '/api/settings/apps', {
+      radarr: { url: 'http://admin:secret@10.0.0.5:7878', key: RADARR.key },
+    });
+    expect(response.statusCode).toBe(400);
+    expect(response.body).toContain('radarr.url');
+    expect(response.body).not.toContain('secret@');
+  });
+
   it('refuses an address that is not http(s)', async () => {
     const response = await api('PUT', '/api/settings/apps', { sonarr: { url: 'ftp://x', key: 'k' } });
     expect(response.statusCode).toBe(400);
