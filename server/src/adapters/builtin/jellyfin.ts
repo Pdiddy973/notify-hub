@@ -67,19 +67,46 @@ const TYPE_NUMBERS = [
 // Events that follow a play, so the overview was already shown.
 const WITHOUT_OVERVIEW = ['PlaybackProgress', 'PlaybackStop', 'UserDataSaved'];
 
-// The plugin escapes quotes in some names for its JSON templates, which "Send All Properties"
-// then sends as \". Keys are read without case.
-function readBody(body: unknown): Json {
-  const source = body && typeof body === 'object' && !Array.isArray(body) ? (body as Json) : {};
+// A URL-encoded form. Adapters run without URLSearchParams.
+function parseForm(raw: string): Json {
+  const decode = (part: string) => decodeURIComponent(part.replaceAll('+', ' '));
   return Object.fromEntries(
-    Object.entries(source).map(([key, value]) => [
+    raw
+      .split('&')
+      .filter(Boolean)
+      .map((pair) => {
+        const at = pair.indexOf('=');
+        return at < 0 ? [decode(pair), ''] : [decode(pair.slice(0, at)), decode(pair.slice(at + 1))];
+      }),
+  );
+}
+
+// The Generic destination sends JSON and the Generic Form destination a form, both with every
+// value the plugin has. The plugin escapes quotes in some names for its JSON templates, which
+// then arrive as \". Keys are read without case.
+function readBody(body: unknown): Json {
+  let source: unknown = body;
+  if (typeof body === 'string') {
+    const raw = body.trim();
+    source = raw.startsWith('{') ? JSON.parse(raw) : parseForm(raw);
+  }
+  const values = source && typeof source === 'object' && !Array.isArray(source) ? (source as Json) : {};
+  return Object.fromEntries(
+    Object.entries(values).map(([key, value]) => [
       key.toLowerCase(),
       typeof value === 'string' ? value.replaceAll('\\"', '"') : value,
     ]),
   );
 }
 
-const num = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : undefined);
+// A form sends numbers and booleans as text, such as 2 and True.
+function num(value: unknown): number | undefined {
+  const number = typeof value === 'string' && /^-?\d+$/.test(value) ? Number(value) : value;
+  return typeof number === 'number' && Number.isFinite(number) ? number : undefined;
+}
+
+const isTrue = (value: unknown) =>
+  value === true || (typeof value === 'string' && value.toLowerCase() === 'true');
 
 // "Show S02E10 · Title", "Show S02", "Movie (2006)", "Artist · Album · Song", or the name.
 function itemTitle(data: Json): string {
@@ -174,7 +201,8 @@ function pluginMessage(data: Json, event: string, known: { severity: Severity; l
 function normalize(body: unknown): ArrMessage {
   const data = readBody(body);
   const raw = data.notificationtype;
-  const type = typeof raw === 'number' ? (TYPE_NUMBERS[raw] ?? '') : text(raw);
+  const index = num(raw);
+  const type = index !== undefined ? (TYPE_NUMBERS[index] ?? '') : text(raw);
   if (!type || type === 'None') {
     throw new Error('A Jellyfin webhook needs NotificationType; turn on Send All Properties in the plugin');
   }
@@ -219,7 +247,7 @@ function normalize(body: unknown): ArrMessage {
   // The messages that introduce an item get its details.
   const isIntro = type === 'ItemAdded' || type === 'PlaybackStart';
   // A stop at the end of an item says it was watched; any other stop is a debug message.
-  const finished = data.playedtocompletion === true;
+  const finished = isTrue(data.playedtocompletion);
   const severity: Severity = type === 'PlaybackStop' && !finished ? 'debug' : known.severity;
   const label = type === 'PlaybackStop' && finished ? 'Watched' : known.label;
   const reason = type === 'UserDataSaved' ? text(data.savereason) : '';
@@ -285,7 +313,8 @@ export default {
   id: 'jellyfin',
   name: 'Jellyfin',
   version: 1,
-  parse: 'json',
+  // JSON or a form, by what the body looks like.
+  parse: 'text',
   style: { icon: 'https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/jellyfin.png' },
   permissions: ['fetch:{radarrUrl}', 'fetch:{sonarrUrl}'],
   config: {
@@ -325,8 +354,9 @@ export default {
   },
   help:
     'In Jellyfin, install the Webhook plugin from the catalog (Dashboard, Plugins) and restart. In its ' +
-    'settings, add a Generic Destination, paste the webhook URL from this page, turn on Send All ' +
-    'Properties, tick the notification and item types to send, and add the header below. Event names ' +
+    'settings, add a Generic Destination (or Generic Form), paste the webhook URL from this page, turn on ' +
+    'Send All Properties, tick the notification and item types to send, and for Generic add the header ' +
+    'below. Event names ' +
     'are the notification types with dashes: item-added, item-deleted, playback-start, playback-stop, ' +
     'playback-progress, session-start, authentication-success, authentication-failure, ' +
     'subtitle-download-failure, task-completed, pending-restart, plugin-installed, plugin-updated, ' +
@@ -359,10 +389,10 @@ export default {
     'user-data-saved': 'Watched state, rating, or favorite changed',
   },
   samples: [
-    { name: 'playback-start', body: movie },
+    { name: 'playback-start', body: JSON.stringify(movie) },
     {
       name: 'item-added',
-      body: {
+      body: JSON.stringify({
         ...movie,
         NotificationType: 'ItemAdded',
         Name: 'The Invitation',
@@ -373,7 +403,7 @@ export default {
         Overview: '',
         Provider_imdb: '',
         Provider_tmdb: '',
-      },
+      }),
     },
   ],
 } satisfies AdapterDefinition;
