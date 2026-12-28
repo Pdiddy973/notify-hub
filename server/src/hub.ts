@@ -20,9 +20,12 @@ import {
 import {
   createBot,
   createDiscordRest,
+  createWebhookPoster,
+  withWebhooks,
   type ConnectOptions,
   type DiscordConnection,
   type DiscordRest,
+  type WebhookPoster,
 } from './discord/index.js';
 import {
   createAddressBlocker,
@@ -50,6 +53,8 @@ export interface HubDeps {
   connect(options: ConnectOptions): DiscordConnection;
   // Checks bot tokens during setup.
   discordRest?: DiscordRest;
+  // Posts to saved Discord webhooks.
+  webhookPoster?: WebhookPoster;
   // Folder with the built web UI.
   webRoot?: string;
   // Serves the app over HTTPS with HTTP/2.
@@ -388,6 +393,7 @@ export function createHub(deps: HubDeps): Hub {
   for (const messageId of unprocessed) setImmediate(processMessage, messageId);
 
   const botApi = createBotApi({ db, queue });
+  const webhookPoster = deps.webhookPoster ?? createWebhookPoster();
 
   async function stopDiscord() {
     if (!worker && !connection) return;
@@ -420,7 +426,12 @@ export function createHub(deps: HubDeps): Hub {
     app.log.info({ guildId }, 'Discord connecting');
     const current = connect({ token, guildId, api: botApi, log: app.log });
     connection = current;
-    const bot = createBot({ api: botApi, sender: current.sender });
+    const sender = withWebhooks(
+      current.sender,
+      (id) => settings.webhooks().webhooks.find((webhook) => webhook.id === id)?.url,
+      webhookPoster,
+    );
+    const bot = createBot({ api: botApi, sender });
     worker = createWorker({
       deliverNext: () => bot.deliverNext(),
       isReady: () => current.isReady(),
@@ -489,6 +500,7 @@ export function createHub(deps: HubDeps): Hub {
     status: statusEvents,
     keepAliveMs,
     setupCode: deps.setupCode,
+    webhookPoster,
   });
   void inDiscordTurn(connectNow).catch((err: unknown) => app.log.error({ err }, 'Discord start failed'));
 

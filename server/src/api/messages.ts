@@ -1,18 +1,35 @@
 import {
   HUB_SOURCE_ID,
+  isWebhookDestination,
+  type ChannelInfo,
   type DeliveryInfo,
   type MessageDetail,
   type MessageSummary,
 } from '@notify-hub/shared';
 import type { Database, Delivery, MessageRow, StoredMessage } from '../db/index.js';
 
-// Builds the log rows for a set of stored messages.
-export function summarizeMessages(db: Database, messages: MessageRow[]): MessageSummary[] {
+// Names of the bot's channels and the saved webhooks, by destination id.
+const destinationNames = (db: Database, webhooks: ChannelInfo[]) =>
+  new Map([...db.listChannels(), ...webhooks].map((channel) => [channel.id, channel.name]));
+
+// How a destination is shown: #channel, or the webhook's name.
+function destinationLabel(names: Map<string, string>, id: string): string {
+  const name = names.get(id);
+  if (isWebhookDestination(id)) return `${name ?? id} (webhook)`;
+  return `#${name ?? id}`;
+}
+
+// Builds the log rows for a set of stored messages; webhooks are the saved ones, as channels.
+export function summarizeMessages(
+  db: Database,
+  messages: MessageRow[],
+  webhooks: ChannelInfo[] = [],
+): MessageSummary[] {
   const sourceNames = new Map<string, string>([
     [HUB_SOURCE_ID, 'Notify Hub'],
     ...db.listSources().map((source) => [source.id, source.name] as const),
   ]);
-  const channelNames = new Map(db.listChannels().map((channel) => [channel.id, channel.name]));
+  const names = destinationNames(db, webhooks);
   const deliveries = new Map<number, Delivery[]>();
   for (const delivery of db.listDeliveriesFor(messages.map((message) => message.id))) {
     deliveries.set(delivery.messageId, [...(deliveries.get(delivery.messageId) ?? []), delivery]);
@@ -28,18 +45,22 @@ export function summarizeMessages(db: Database, messages: MessageRow[]): Message
       receivedAt: message.receivedAt,
       status: message.status,
       ...(first ? { event: first.event, severity: first.severity, title: first.title } : {}),
-      destinations: [...new Set(own.map((d) => channelNames.get(d.channelId) ?? d.channelId))],
+      destinations: [...new Set(own.map((d) => destinationLabel(names, d.channelId)))],
       fallback: own.some((d) => d.fallback),
       hasError: Boolean(message.error) || own.some((d) => d.status === 'failed'),
     };
   });
 }
 
-export function messageDetail(db: Database, message: StoredMessage): MessageDetail {
-  const [summary] = summarizeMessages(db, [message]);
-  const channelNames = new Map(db.listChannels().map((channel) => [channel.id, channel.name]));
+export function messageDetail(
+  db: Database,
+  message: StoredMessage,
+  webhooks: ChannelInfo[] = [],
+): MessageDetail {
+  const [summary] = summarizeMessages(db, [message], webhooks);
+  const names = destinationNames(db, webhooks);
   const deliveries: DeliveryInfo[] = db.listDeliveries(message.id).map((delivery) => {
-    const name = channelNames.get(delivery.channelId);
+    const name = names.get(delivery.channelId);
     return {
       id: delivery.id,
       channelId: delivery.channelId,

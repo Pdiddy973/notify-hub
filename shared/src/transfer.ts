@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { snowflakeSchema } from './api.js';
+import { destinationSchema } from './webhooks.js';
 import { backupSettingsSchema } from './backups.js';
 import { discardedSettingsSchema } from './discarded.js';
 import { createRouteSchema, routeConditionsSchema } from './routing.js';
@@ -62,7 +62,7 @@ export const exportFileSchema = z.strictObject({
   version: z.literal(EXPORT_VERSION, `This hub reads settings files of version ${EXPORT_VERSION}`),
   // Names of the channels used below, to find them again in another Discord server.
   channels: z
-    .array(z.strictObject({ id: snowflakeSchema, name: z.string().min(1).max(200) }))
+    .array(z.strictObject({ id: destinationSchema, name: z.string().min(1).max(200) }))
     .max(1000)
     .default([]),
   settings: exportSettingsSchema.default({}),

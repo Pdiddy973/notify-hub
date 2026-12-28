@@ -1,10 +1,13 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { MessageEvents, StatusEvents } from '../core/events.js';
+import type { ChannelInfo } from '@notify-hub/shared';
 import type { Database } from '../db/index.js';
 import { summarizeMessages } from './messages.js';
 
 export interface StreamOptions {
   db: Database;
+  // Saved webhooks as channels, for the names of destinations.
+  webhooks?(): ChannelInfo[];
   events: MessageEvents;
   // Named events such as updates.progress, sent as they happen.
   status?: StatusEvents;
@@ -23,7 +26,7 @@ export interface StreamOptions {
 export function openMessageStream(
   request: FastifyRequest,
   reply: FastifyReply,
-  { db, events, status, keepAliveMs, isLoggedIn, batchMs = 50, onStop }: StreamOptions,
+  { db, webhooks, events, status, keepAliveMs, isLoggedIn, batchMs = 50, onStop }: StreamOptions,
 ): () => void {
   reply.hijack();
   const out = reply.raw;
@@ -60,7 +63,7 @@ export function openMessageStream(
   const flush = () => {
     timer = undefined;
     // Kept when reading fails, so the rows are sent with the next change.
-    const summaries = summarizeMessages(db, db.getMessageRows([...pending]));
+    const summaries = summarizeMessages(db, db.getMessageRows([...pending]), webhooks?.());
     pending.clear();
     if (summaries.length === 0) return;
     send(

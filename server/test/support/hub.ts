@@ -1,3 +1,4 @@
+import type { Embed } from '@notify-hub/shared';
 import { join } from 'node:path';
 import { vi } from 'vitest';
 import { createSqliteDatabase, openSqlite, settingKeys } from '../../src/db/index.js';
@@ -50,6 +51,9 @@ export interface TestHubOptions {
   healthOptions?: HubDeps['healthOptions'];
 }
 
+// Posts to saved webhooks are recorded, never sent.
+type PostToWebhook = (url: string, embed: Embed, content?: string) => Promise<{ messageId: string }>;
+
 // A full hub on an in-memory database, with one source and route and a fake Discord connection.
 export function createTestHub({
   ready = true,
@@ -94,6 +98,7 @@ export function createTestHub({
   const channelProblem = vi.fn<(channelId: string) => string | undefined>(() => undefined);
   const guildState = vi.fn<DiscordConnection['guildState']>(() => 'available');
   const send = vi.fn<DiscordSender['send']>(async () => ({ messageId: `discord-${++sent}` }));
+  const postToWebhook = vi.fn<PostToWebhook>(async () => ({ messageId: `webhook-${++sent}` }));
   const connect = vi.fn(({ api, guildId }: ConnectOptions): DiscordConnection => ({
     sender: { send },
     isReady: () => isReady,
@@ -125,6 +130,7 @@ export function createTestHub({
       ...(bodyLimitBytes === null ? {} : { bodyLimitBytes }),
       connect,
       discordRest,
+      webhookPoster: { post: postToWebhook },
       webRoot,
       idleMs: 5,
       keepAliveMs,
@@ -177,6 +183,7 @@ export function createTestHub({
     },
     sqlite,
     send,
+    postToWebhook,
     connect,
     guildState,
     channelProblem,

@@ -111,7 +111,7 @@ export interface MessageSummary {
   event?: string;
   severity?: StandardMessage['severity'];
   title?: string;
-  // Channel names of the deliveries.
+  // Where the deliveries went: #channel, or a webhook name followed by (webhook).
   destinations: string[];
   // True when a delivery went to the fallback channel because no rule matched.
   fallback: boolean;
