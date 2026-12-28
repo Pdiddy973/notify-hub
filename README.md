@@ -423,6 +423,19 @@ The choices above are stored as rules, which **All rules** shows and edits direc
 </details>
 
 <details>
+<summary>Webhooks: post outside the bot's server</summary>
+
+Rules can also send to a Discord webhook, such as a channel in a friend's server the bot is not in.
+
+1. In Discord, open the channel's settings, **Integrations**, **Webhooks**, create one, and **Copy Webhook URL**.
+2. In the hub, open **Settings, Webhooks**, give it a name, paste the URL, and use **Send test**.
+3. On the Routing page the webhook is listed after the channels, as `name (webhook)`. To post in a channel and the webhook, send the event to both with **Also to**, or use two rules with **Also check later rules** on the first.
+
+The URL holds the webhook's secret: it is stored encrypted, never shown again, and left out of exports, which keep only the name, so an import finds the webhook by name. A webhook that rules send to cannot be removed. Webhook messages use the webhook's own name and picture, and wait in the queue while the bot is offline, like the rest. Emojis of the hub's bot don't work in them.
+
+</details>
+
+<details>
 <summary>Mutes</summary>
 
 Mute a source, a rule, or an event name for a set time or until removed. Muted messages are kept in the log but not posted, and a mute can still let errors through. Mute from the Sources and Routing pages; the Muted page lists every active mute.
@@ -654,7 +667,7 @@ The hub holds your bot token and source tokens, so every admin action needs a lo
 | Admin login | Argon2 password hash; HttpOnly, SameSite=Strict session cookie, Secure over HTTPS; addresses blocked after 5 failed logins; requests from other sites refused |
 | Web UI | HTTPS with a self-signed certificate; plain HTTP only redirects, apart from webhooks and `/health` |
 | Reverse proxies | Forwarded headers are believed only from addresses listed under Trusted proxies, and only one hop deep |
-| Secrets at rest | AES-256-GCM with a key from `APP_SECRET`; the bot token is never shown again after saving |
+| Secrets at rest | AES-256-GCM with a key from `APP_SECRET`; the bot token, Connected apps keys, and webhook URLs are never shown again after saving |
 | Stored payloads | Headers and fields named like authorization, cookie, password, secret, token, or API key are masked before storage, and so are logins (`user:pass@`) and query parameters with such names in URLs anywhere in the body, also in JSON that cannot be read; uploaded files are not stored. Add other field names under Settings, Security; their values are replaced by a short code that is the same for the same value |
 | Service | Runs as the unprivileged `notifyhub` user with systemd hardening |
 | Backups and updates | Backups leave out login sessions and are served with `no-store`; updates download only from this repository's releases, over https from GitHub hosts, and must match the release checksum |

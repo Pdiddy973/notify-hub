@@ -27,7 +27,7 @@ Version 1 covers receiving, normalizing, routing, logging, and managing everythi
 | Ingest | Per-source webhook URLs with auto-generated tokens, wrong tokens discarded and logged, JSON and multipart | None planned |
 | Normalize | Adapter files (built-in and your own), hot-reloaded | None planned |
 | Deliver | Bot posts embeds to channels, queue with retries | Threads per source, message edits |
-| Routing | Source to channel, filters by event type and severity | Time-based rules, quiet hours |
+| Routing | Source to channel or saved Discord webhook, filters by event type and severity | Time-based rules, quiet hours |
 | Web UI | Log, live feed, sources, routing, formatting, settings | None planned |
 | Bot | Posting only | Slash commands such as /mute and /status |
 | Alerts | Error log, failed-delivery resend, self-checks, and an alert when a source goes silent | Deduplication, grouping |
@@ -324,9 +324,9 @@ The UI is the control plane: its pages cover setup, daily monitoring, and every 
 | Live log | Streaming table of messages with source, event, destination, status, and time; filters for source, status, severity, and text search |
 | Message detail | Tabs for raw payload (headers and body), normalized message, rendered Discord embed preview, delivery attempts and errors, and a resend button |
 | Sources | Add a source by choosing a type; generates a token automatically and shows the full webhook URL, a copy button, setup instructions, test-send, enable toggle, rotate token |
-| Routing | By source: a channel for each event the adapter declares or the hub has seen, a channel for other events, and exceptions by field, severity, or text. All rules: the table of rules behind it, with drag-to-reorder priority. Also the fallback channel and a rule tester |
+| Routing | By source: a channel for each event the adapter declares or the hub has seen, a channel for other events, and exceptions by field, severity, or text. All rules: the table of rules behind it, with drag-to-reorder priority. Also the fallback channel and a rule tester. Saved webhooks are offered after the channels |
 | Formatting | Per-source colors, icon, title template, and fields (shown or hidden, order, name, width), for every event or one, with a live embed preview; adapter-specific options come from the adapter file's config |
-| Settings | A list of sections on the left and the chosen one on the right: General (webhook address, body size limit, retention days), Discord (connection, channels), Security (admin password, trusted proxies), Backups (with export and import), and Updates. Each form saves from one bar that shows while there are unsaved changes, and leaving a section with unsaved changes asks first |
+| Settings | A list of sections on the left and the chosen one on the right: General (webhook address, body size limit, retention days), Discord (connection, channels), Webhooks (Discord webhook URLs rules can send to, stored encrypted), Security (admin password, trusted proxies), Backups (with export and import), and Updates. Each form saves from one bar that shows while there are unsaved changes, and leaving a section with unsaved changes asks first |
 
 **Three more pages:** Muted (every active mute), Adapters (a list on the left and the chosen one on the right: status and errors, samples run when it is opened, approve permissions), and Discarded (requests rejected for a wrong token or unknown source, with filters, a Clear button, and the retention and blocking settings).
 
