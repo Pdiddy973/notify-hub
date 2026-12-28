@@ -241,18 +241,18 @@ function normalize(body: unknown): ArrMessage {
 
   const subject = itemTitle(data);
   const isMedia = text(data.itemtype) !== '';
-  const overview = WITHOUT_OVERVIEW.includes(type) ? '' : text(data.overview);
+  // A stop at the end of an item is its own event, like Plex's scrobble; any other stop is debug.
+  const watched = type === 'PlaybackStop' && isTrue(data.playedtocompletion);
+  const overview = WITHOUT_OVERVIEW.includes(type) && !watched ? '' : text(data.overview);
   const imdb = providerId(data, 'imdb');
   const isPlayback = type.startsWith('Playback');
-  // The messages that introduce an item get its details.
-  const isIntro = type === 'ItemAdded' || type === 'PlaybackStart';
-  // A stop at the end of an item says it was watched; any other stop is a debug message.
-  const finished = isTrue(data.playedtocompletion);
-  const severity: Severity = type === 'PlaybackStop' && !finished ? 'debug' : known.severity;
-  const label = type === 'PlaybackStop' && finished ? 'Watched' : known.label;
+  // The messages that introduce an item, or say it was watched, get its details.
+  const isIntro = type === 'ItemAdded' || type === 'PlaybackStart' || watched;
+  const severity: Severity = type === 'PlaybackStop' && !watched ? 'debug' : known.severity;
+  const label = watched ? 'Watched' : known.label;
   const reason = type === 'UserDataSaved' ? text(data.savereason) : '';
   return {
-    event,
+    event: watched ? 'watched' : event,
     severity,
     title: `${label}${subject ? `: ${subject}` : ''}`,
     ...optional('body', overview),
@@ -265,7 +265,7 @@ function normalize(body: unknown): ArrMessage {
       ['Device', isPlayback || type === 'SessionStart' ? text(data.devicename) : ''],
       ['Client', isPlayback || type === 'SessionStart' ? text(data.clientname) || text(data.client) : ''],
       ['Play method', isPlayback ? text(data.playmethod) : ''],
-      ['Position', type === 'PlaybackStop' && !finished ? text(data.playbackposition) : ''],
+      ['Position', type === 'PlaybackStop' && !watched ? text(data.playbackposition) : ''],
       ['Reason', reason],
       ['Type', isMedia && !['Movie', 'Episode'].includes(text(data.itemtype)) ? text(data.itemtype) : ''],
       ['Genre', isIntro ? text(data.genres).split(', ').slice(0, 3).join(', ') : ''],
@@ -362,7 +362,7 @@ export default {
     'subtitle-download-failure, task-completed, pending-restart, plugin-installed, plugin-updated, ' +
     'plugin-installation-failed, user-locked-out, user-created, user-password-changed, user-data-saved, and ' +
     'the rest of the plugin types. A stop before the end, progress, sign-ins, sessions, user updates, ' +
-    'user data, and tasks that finished well are debug messages; a stop at the end is titled Watched. ' +
+    "user data, and tasks that finished well are debug messages; a stop at the end is the event watched, like Plex's media-scrobble. " +
     'Leave Playback Progress and User Data Saved off unless you want many messages. Posters come from ' +
     'Radarr and Sonarr, as for Plex.',
   snippets: [{ label: 'Header', text: 'Content-Type: application/json' }],
@@ -370,7 +370,8 @@ export default {
     'item-added': 'New in the library',
     'item-deleted': 'Removed from the library',
     'playback-start': 'Playback started',
-    'playback-stop': 'Playback stopped, titled Watched at the end',
+    'playback-stop': 'Playback stopped before the end',
+    watched: 'Watched to the end',
     'playback-progress': 'Playback still running, every few seconds',
     'session-start': 'A client opened a session',
     'authentication-success': 'A user signed in',

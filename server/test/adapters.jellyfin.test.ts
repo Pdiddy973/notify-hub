@@ -27,7 +27,7 @@ describe('Jellyfin', () => {
   it.each([
     ['playback-start', 'playback-start', 'info', `Playing: ${movie}`],
     ['playback-stop', 'playback-stop', 'debug', `Stopped: ${episode}`],
-    ['playback-stop-finished', 'playback-stop', 'info', `Watched: ${episode}`],
+    ['playback-stop-finished', 'watched', 'info', `Watched: ${episode}`],
     ['item-added', 'item-added', 'success', `Added: ${episode}`],
     ['item-added-movie', 'item-added', 'success', 'Added: Say "Cheese" (2006)'],
     ['authentication-failure', 'authentication-failure', 'warning', 'Login failed: admin'],
@@ -73,6 +73,8 @@ describe('Jellyfin', () => {
     expect(message.fields).toContainEqual({ name: 'Position', value: '00:20:34', inline: true });
     const watched = await run(fixture('jellyfin/playback-stop-finished'));
     expect(watched.fields?.map((field) => field.name)).not.toContain('Position');
+    expect(watched).toMatchObject({ body: 'Dexter faces a choice.', searchBody: false });
+    expect(watched.fields).toContainEqual({ name: 'Runtime', value: '56 min', inline: true });
   });
 
   it('names the address of a failed sign-in and keys it by user', async () => {
@@ -116,6 +118,7 @@ describe('Jellyfin', () => {
     ]);
     expect(JSON.stringify(progress)).not.toContain('10.0.0.20');
     expect(await run(fixture('jellyfin/form-playback-stop').body)).toMatchObject({
+      event: 'watched',
       severity: 'info',
       title: 'Watched: Novocaine (2025)',
     });
