@@ -74,6 +74,27 @@ describe('shared apps in adapters', () => {
     const other = await folder.open();
     expect(other.get('bad')).toBeUndefined();
   });
+
+  it('refuses a default Radarr or Sonarr address next to shared:<app>', async () => {
+    folder.write(
+      'defaulted.js',
+      ADAPTER.replace("'posters'", "'defaulted'").replace(
+        "label: 'Radarr URL' }",
+        "label: 'Radarr URL', default: 'http://elsewhere.example.com' }",
+      ),
+    );
+    const other = await folder.open();
+    expect(other.get('defaulted')).toBeUndefined();
+  });
+
+  it('refuses a shared permission that is not lowercase', async () => {
+    folder.write(
+      'upper.js',
+      ADAPTER.replace("'posters'", "'upper'").replace("'shared:radarr'", "'Shared:radarr'"),
+    );
+    const other = await folder.open();
+    expect(other.get('upper')).toBeUndefined();
+  });
 });
 
 describe('connected apps API', () => {

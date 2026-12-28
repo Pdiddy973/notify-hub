@@ -50,6 +50,10 @@ export const permissionSchema = z
   .regex(
     /^(fetch:([a-z0-9.-]+(:\d{1,5})?|\{[a-z_][a-z0-9_]*\})|shared:(radarr|sonarr))$/i,
     'Permissions look like fetch:api.example.com, fetch:{appUrl}, or shared:radarr',
+  )
+  .refine(
+    (permission) => !/^shared:/i.test(permission) || /^shared:(radarr|sonarr)$/.test(permission),
+    'Write shared permissions in lowercase, such as shared:radarr',
   );
 
 // Apps whose address and key are entered once under Settings, by the options they fill.
@@ -189,6 +193,16 @@ export const adapterFileSchema = z
       path: ['permissions'],
       message:
         'shared:<app> needs the url option and the secret key option it fills, such as radarrUrl and radarrKey',
+    },
+  )
+  // A default address would be one the admin never entered, so a shared key could reach it.
+  .refine(
+    (file) =>
+      !(file.permissions ?? []).some((permission) => sharedAppOf(permission)) ||
+      Object.values(SHARED_APPS).every(({ url }) => file.config?.[url]?.default === undefined),
+    {
+      path: ['config'],
+      message: 'An adapter that asks for shared:<app> cannot give radarrUrl or sonarrUrl a default',
     },
   )
   .refine(

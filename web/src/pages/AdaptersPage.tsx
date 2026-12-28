@@ -55,7 +55,8 @@ function Permissions({ adapter }: { adapter: AdapterInfo }) {
   const sharedBlockedBy = granted.some((permission) => permission.startsWith('shared:'))
     ? granted.filter(
         (permission) =>
-          permission.startsWith('fetch:') && !['fetch:{radarrUrl}', 'fetch:{sonarrUrl}'].includes(permission),
+          /^fetch:/i.test(permission) &&
+          !['{radarrUrl}', '{sonarrUrl}'].includes(permission.slice('fetch:'.length)),
       )
     : [];
   return (

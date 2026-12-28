@@ -370,7 +370,7 @@ export default {
 | `events` | No | Event names with a short description, such as `{ grab: 'A download started' }`; the Routing page offers them before the first one arrives |
 | `help` | No | Setup text on the source page and when adding a source |
 | `snippets` | No | Up to 5 texts to paste into the service, each `{ label, text }`, shown below `help` with a copy button |
-| `permissions` | No | Hosts the adapter may call, such as `['fetch:api.example.com']`; each is approved on the Adapters page. `fetch:{appUrl}` stands for the address in the `url` option `appUrl` of the source. `shared:radarr` and `shared:sonarr` fill the options `radarrUrl` and `radarrKey` (or the Sonarr pair) from Settings, Connected apps when a source leaves both empty and no other approved `fetch:` permission reaches another host; the adapter must declare those options, with the key `secret` |
+| `permissions` | No | Hosts the adapter may call, such as `['fetch:api.example.com']`; each is approved on the Adapters page. `fetch:{appUrl}` stands for the address in the `url` option `appUrl` of the source. `shared:radarr` and `shared:sonarr` fill the options `radarrUrl` and `radarrKey` (or the Sonarr pair) from Settings, Connected apps when a source leaves both empty and no other approved `fetch:` permission reaches another host; the adapter must declare those options, with the key `secret` and no `default` on either address, and write the permission in lowercase |
 
 Unknown fields are refused, so a typo shows as an error instead of being ignored.
 
