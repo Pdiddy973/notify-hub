@@ -14,8 +14,10 @@ describe('Jellyfin', () => {
   });
   afterAll(() => folder.close());
 
+  // The body arrives as text, as ingest gives it to the adapter.
   const run = async (body: unknown) => {
-    const messages = await loader.normalize('jellyfin', input(body));
+    const raw = typeof body === 'string' ? body : JSON.stringify(body);
+    const messages = await loader.normalize('jellyfin', input(raw));
     expect(messages).toHaveLength(1);
     return adapterMessageSchema.parse(messages[0]);
   };
@@ -98,6 +100,39 @@ describe('Jellyfin', () => {
     expect(worked).not.toHaveProperty('body');
   });
 
+  it('reads the form the Generic Form destination sends', async () => {
+    const progress = await run(fixture('jellyfin/form-playback-progress').body);
+    expect(progress).toMatchObject({
+      event: 'playback-progress',
+      severity: 'debug',
+      title: 'Progress: Novocaine (2025)',
+      url: 'https://www.imdb.com/title/tt29603959/',
+    });
+    expect(progress.fields).toEqual([
+      { name: 'User', value: 'viewer', inline: true },
+      { name: 'Device', value: 'Living room TV', inline: true },
+      { name: 'Client', value: 'JellyRock', inline: true },
+      { name: 'Play method', value: 'DirectPlay', inline: true },
+    ]);
+    expect(JSON.stringify(progress)).not.toContain('10.0.0.20');
+    expect(await run(fixture('jellyfin/form-playback-stop').body)).toMatchObject({
+      severity: 'info',
+      title: 'Watched: Novocaine (2025)',
+    });
+  });
+
+  it('reads numbers sent as text in a form', async () => {
+    const form = new URLSearchParams({
+      NotificationType: 'ItemAdded',
+      ItemType: 'Episode',
+      Name: 'Pilot',
+      SeriesName: 'Some Show',
+      SeasonNumber: '1',
+      EpisodeNumber: '2',
+    });
+    expect(await run(form.toString())).toMatchObject({ title: 'Added: Some Show S01E02 · Pilot' });
+  });
+
   it('reads keys without case and the type as a number', async () => {
     expect(await run({ notificationType: 10, serverName: 'Jellyfin' })).toMatchObject({
       event: 'pending-restart',
@@ -115,7 +150,7 @@ describe('Jellyfin', () => {
   });
 
   it('refuses a body without a type, which the template mode sends', async () => {
-    await expect(loader.normalize('jellyfin', input({ Name: 'x' }))).rejects.toThrow(/Send All Properties/);
+    await expect(loader.normalize('jellyfin', input('{"Name": "x"}'))).rejects.toThrow(/Send All Properties/);
   });
 });
 

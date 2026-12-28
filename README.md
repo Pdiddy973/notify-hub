@@ -164,7 +164,7 @@ An adapter turns one service's request into standard messages. Each adapter is a
 | Radarr | Settings, Connect, Webhook | Grab, import, upgrade, movie-added, rename, health, test |
 | Prowlarr | Settings, Notifications, Webhook | Grab, health, test |
 | Plex | Settings, Webhooks (needs Plex Pass) | Play, pause, resume, stop, watched, library-new, on deck, new device, rating, database backup |
-| Jellyfin | The Webhook plugin, a Generic destination with Send All Properties | `item-added`, `playback-start`, `playback-stop`, `authentication-failure`, `task-completed`, `plugin-updated`, `user-locked-out`, and the other plugin types with dashes |
+| Jellyfin | The Webhook plugin, a Generic or Generic Form destination with Send All Properties | `item-added`, `playback-start`, `playback-stop`, `authentication-failure`, `task-completed`, `plugin-updated`, `user-locked-out`, and the other plugin types with dashes |
 | SABnzbd | Config, Notifications, Apprise, with the webhook URL's `http://` changed to `json://` | `download-completed`, `download-failed`, `queue-finished`, and the rest under their title |
 | Kometa | The `webhooks` section of `config.yml` | `run-start`, `run-end`, `error`, `version`, `created`, `changes`, `delete` |
 | Seerr | Settings, Notifications, Webhook, with the default JSON payload | `media-pending`, `media-approved`, `media-auto-approved`, `media-available`, `media-declined`, `media-failed`, `issue-created`, `issue-comment`, `issue-resolved`, `issue-reopened`, `test` |
@@ -194,10 +194,10 @@ The official Webhook plugin sends the events; version 22 and later works with Je
 
 1. In the hub, add a source of type Jellyfin and copy its webhook URL.
 2. In Jellyfin, open Dashboard, Plugins, Catalog, install **Webhook**, and restart Jellyfin.
-3. Open the plugin's settings, set **Server Url** to the address viewers use, and choose **Add Generic Destination**.
+3. Open the plugin's settings, set **Server Url** to the address viewers use, and choose **Add Generic Destination**. **Generic Form** works too and needs no header; the adapter reads JSON or a form by what the body looks like.
 4. Give it a name, paste the webhook URL, and turn on **Send All Properties**. The template is then not used.
 5. Tick the notification types to send, and the item types: Movies, Episodes, Seasons, Series, Albums, Songs, Videos. A type left unticked sends nothing for it.
-6. Under Headers, add `Content-Type` with the value `application/json`, so the stored payload is read and redacted as JSON. Save.
+6. For Generic, add the header `Content-Type` with the value `application/json` under Headers, so the stored payload is redacted as JSON. Save.
 
 Every user's playback is sent; the plugin's user filter limits it. Playback Progress sends every few seconds and User Data Saved with every progress save, so leave both off unless a rule drops them. A stop at the end of an item is titled Watched; one before the end is a debug message with the position. Posters come from Radarr and Sonarr, set up as for Plex, by TMDB id for movies and by show name and TVDB id for episodes. Jellyfin's own images stay on the LAN, where Discord cannot load them.
 
