@@ -52,7 +52,10 @@ describe('shared apps in adapters', () => {
   });
 
   it('refuses shared:<app> without the options it fills', async () => {
-    folder.write('bad.js', ADAPTER.replace("'posters'", "'bad'").replace(/config: \{[\s\S]*?\n {2}\},\n/, ''));
+    folder.write(
+      'bad.js',
+      ADAPTER.replace("'posters'", "'bad'").replace(/config: \{[\s\S]*?\n {2}\},\n/, ''),
+    );
     const other = await folder.open();
     expect(other.get('bad')).toBeUndefined();
   });
