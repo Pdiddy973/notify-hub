@@ -183,7 +183,7 @@ Plex messages show the summary, genre, score, age rating, release date, and an I
 2. On the Adapters page, approve `shared:radarr` and `shared:sonarr` for Plex, and `radarrUrl` and `sonarrUrl` so it may call those addresses. Jellyfin works the same way.
 3. On the Plex source page, leave the Radarr and Sonarr options empty, and choose **Test Radarr** and **Test Sonarr**. Each says whether the hub reaches the app and the app takes the key, or what to fix. You can also test values before you save them.
 
-A source that fills in its own address and key uses those instead; a source with its own address but no key gets no shared key, so a shared key is only ever sent to the shared address. A poster shows only for what Radarr or Sonarr has in its library; a title it lacks is asked for again after 10 minutes, and an app that does not answer after 5. Changing a URL to another host clears its API key, so enter the key again. Without one, or when the app does not answer, the message is posted without a poster. The API keys are sent only to the addresses you enter. Discord loads the poster itself, from the public address the app gives.
+A source that fills in its own address and key uses those instead; a source with its own address but no key gets no shared key. An adapter that is also approved to fetch from any other host gets no shared values at all, so a shared key only ever reaches a Radarr or Sonarr address you entered; the Adapters page says when this is the case. A poster shows only for what Radarr or Sonarr has in its library; a title it lacks is asked for again after 10 minutes, and an app that does not answer after 5. Changing the scheme, host, or port of an address clears its API key, so enter the key again. An address may not hold a login or a query. Without one, or when the app does not answer, the message is posted without a poster. The API keys are sent only to the addresses you enter. Discord loads the poster itself, from the public address the app gives.
 
 </details>
 
@@ -370,7 +370,7 @@ export default {
 | `events` | No | Event names with a short description, such as `{ grab: 'A download started' }`; the Routing page offers them before the first one arrives |
 | `help` | No | Setup text on the source page and when adding a source |
 | `snippets` | No | Up to 5 texts to paste into the service, each `{ label, text }`, shown below `help` with a copy button |
-| `permissions` | No | Hosts the adapter may call, such as `['fetch:api.example.com']`; each is approved on the Adapters page. `fetch:{appUrl}` stands for the address in the `url` option `appUrl` of the source. `shared:radarr` and `shared:sonarr` fill the options `radarrUrl` and `radarrKey` (or the Sonarr pair) from Settings, Connected apps when a source leaves both empty; the adapter must declare those options, with the key `secret` |
+| `permissions` | No | Hosts the adapter may call, such as `['fetch:api.example.com']`; each is approved on the Adapters page. `fetch:{appUrl}` stands for the address in the `url` option `appUrl` of the source. `shared:radarr` and `shared:sonarr` fill the options `radarrUrl` and `radarrKey` (or the Sonarr pair) from Settings, Connected apps when a source leaves both empty and no other approved `fetch:` permission reaches another host; the adapter must declare those options, with the key `secret` |
 
 Unknown fields are refused, so a typo shows as an error instead of being ignored.
 

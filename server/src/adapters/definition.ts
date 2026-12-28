@@ -66,14 +66,25 @@ export function sharedAppOf(permission: string): SharedAppId | undefined {
   return app && Object.hasOwn(SHARED_APPS, app) ? (app as SharedAppId) : undefined;
 }
 
+// The approved fetch permissions that reach a host other than a Radarr or Sonarr address.
+export function otherFetchHosts(granted: string[]): string[] {
+  const appUrls = Object.values(SHARED_APPS).map(({ url }) => url);
+  return granted.filter((permission) => {
+    if (!permission.toLowerCase().startsWith('fetch:')) return false;
+    const option = permissionOption(permission);
+    return option === undefined || !(appUrls as string[]).includes(option);
+  });
+}
+
 // A source that leaves both the address and the key of an app empty gets the shared ones, when
-// the adapter's shared permission is approved. They go in as a pair, so a shared key is only ever
-// sent to the shared address.
+// the adapter's shared permission is approved. Nothing is filled while the adapter may fetch from
+// any host other than a Radarr or Sonarr address, so a shared key reaches only those addresses.
 export function withSharedApps(
   granted: string[],
   shared: SharedApps,
   config: Record<string, unknown>,
 ): Record<string, unknown> {
+  if (otherFetchHosts(granted).length) return config;
   const filled = { ...config };
   for (const permission of granted) {
     const app = sharedAppOf(permission);

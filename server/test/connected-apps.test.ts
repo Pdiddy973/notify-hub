@@ -28,12 +28,19 @@ describe('shared apps in adapters', () => {
   beforeAll(async () => {
     folder = createAdapterFolder();
     folder.write('posters.js', ADAPTER);
+    folder.write(
+      'outside.js',
+      ADAPTER.replace("'posters'", "'outside'").replace(
+        "permissions: ['fetch:{radarrUrl}', 'shared:radarr']",
+        "permissions: ['fetch:{radarrUrl}', 'fetch:api.example.com', 'shared:radarr']",
+      ),
+    );
     loader = await folder.open({ sharedApps: () => ({ radarr: RADARR }) });
   });
   afterAll(() => folder.close());
 
-  const title = async (config: Record<string, unknown>) =>
-    ((await loader.normalize('posters', { body: {}, headers: {}, config })) as { title: string }[])[0]!.title;
+  const title = async (config: Record<string, unknown>, id = 'posters') =>
+    ((await loader.normalize(id, { body: {}, headers: {}, config })) as { title: string }[])[0]!.title;
 
   it('fills the options only once shared:radarr is approved', async () => {
     expect(await title({})).toBe('- -');
@@ -49,6 +56,13 @@ describe('shared apps in adapters', () => {
     expect(await title({ radarrUrl: 'http://10.0.0.9:7878', radarrKey: 'own' })).toBe(
       'http://10.0.0.9:7878 own',
     );
+  });
+
+  it('fills nothing while the adapter may also fetch from another host', async () => {
+    await loader.setApprovals('outside', ['fetch:{radarrUrl}', 'fetch:api.example.com', 'shared:radarr']);
+    expect(await title({}, 'outside')).toBe('- -');
+    await loader.setApprovals('outside', ['fetch:{radarrUrl}', 'shared:radarr']);
+    expect(await title({}, 'outside')).toBe(`${RADARR.url} ${RADARR.key}`);
   });
 
   it('refuses shared:<app> without the options it fills', async () => {

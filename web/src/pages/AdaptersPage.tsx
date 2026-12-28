@@ -50,6 +50,14 @@ function Permissions({ adapter }: { adapter: AdapterInfo }) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.adapters }),
   });
   const { requested, approved } = adapter.permissions;
+  const granted = requested.filter((permission) => approved.includes(permission));
+  // The server fills shared apps only while every approved fetch goes to a Radarr or Sonarr address.
+  const sharedBlockedBy = granted.some((permission) => permission.startsWith('shared:'))
+    ? granted.filter(
+        (permission) =>
+          permission.startsWith('fetch:') && !['fetch:{radarrUrl}', 'fetch:{sonarrUrl}'].includes(permission),
+      )
+    : [];
   return (
     <div className="space-y-2">
       <div className="text-xs font-semibold tracking-wide text-muted uppercase">Network access</div>
@@ -107,6 +115,12 @@ function Permissions({ adapter }: { adapter: AdapterInfo }) {
           </div>
         );
       })}
+      {sharedBlockedBy.length > 0 && (
+        <p className="text-xs text-warn">
+          The Connected apps address and key are not used while {sharedBlockedBy.join(', ')} is approved, so a
+          shared key never reaches another host. Revoke it to use them.
+        </p>
+      )}
       {save.error && <p className="text-xs text-bad">{errorMessage(save.error)}</p>}
       <p className="text-xs text-muted">
         Without approval the adapter runs without fetch. Approve only hosts you expect this adapter to call.
