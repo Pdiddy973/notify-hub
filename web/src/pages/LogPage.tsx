@@ -136,7 +136,7 @@ function Row({
           {row.event && <span className="hidden shrink-0 text-xs text-muted lg:inline">{row.event}</span>}
         </span>
         <span className="hidden truncate text-muted md:inline">
-          {row.destinations.map((d) => `#${d}`).join(', ') || '—'}
+          {row.destinations.join(', ') || '—'}
           {row.fallback && <span className="ml-1 text-xs text-warn">fallback</span>}
         </span>
         <span className="col-start-3 row-start-1 justify-self-end md:col-start-auto md:row-start-auto">

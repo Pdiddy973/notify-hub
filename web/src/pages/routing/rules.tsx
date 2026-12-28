@@ -19,7 +19,7 @@ import {
 } from '../../components/ui';
 import { api, ApiRequestError } from '../../lib/api';
 import { knownEvents, knownFields } from '../../lib/layout';
-import { keys, useChannels, useSourceStyle } from '../../lib/queries';
+import { destinationLabel, keys, useChannels, useSourceStyle } from '../../lib/queries';
 import { readEvents, writeEvents } from '../../lib/routing';
 
 export const fieldErrors = (error: unknown) => (error instanceof ApiRequestError ? error.fieldErrors() : {});
@@ -352,10 +352,10 @@ export function RuleTarget({
   channelNames: Map<string, string>;
 }) {
   if (rule.action === 'drop') return <>drop</>;
-  const channel = rule.channelId ? (channelNames.get(rule.channelId) ?? rule.channelId) : '?';
+  const channel = rule.channelId ? destinationLabel(rule.channelId, channelNames) : '#?';
   return (
     <>
-      #{channel}
+      {channel}
       {!!rule.mentions?.length && ` with ${rule.mentions.join(' ')}`}
     </>
   );

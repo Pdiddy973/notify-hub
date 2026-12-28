@@ -28,7 +28,15 @@ import {
   Toggle,
 } from '../components/ui';
 import { api, errorMessage } from '../lib/api';
-import { keys, useChannelNames, useChannels, useRoutes, useSettings, useSources } from '../lib/queries';
+import {
+  destinationLabel,
+  keys,
+  useChannelNames,
+  useChannels,
+  useRoutes,
+  useSettings,
+  useSources,
+} from '../lib/queries';
 import { describeConditions, fieldErrors, RuleForm, RuleTarget, type EditedRule } from './routing/rules';
 import { SourceRouting } from './routing/SourceRouting';
 
@@ -367,7 +375,7 @@ function RuleTester({
               preview.data.deliveries
                 .map(
                   (d) =>
-                    `#${channelNames.get(d.channelId) ?? d.channelId}${d.routeId === null ? ' (fallback)' : ''}${
+                    `${destinationLabel(d.channelId, channelNames)}${d.routeId === null ? ' (fallback)' : ''}${
                       d.mentions.length ? ` with ${d.mentions.join(' ')}` : ''
                     }`,
                 )

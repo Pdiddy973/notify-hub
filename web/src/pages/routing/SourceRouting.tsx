@@ -18,6 +18,7 @@ import {
 import { api, errorMessage } from '../../lib/api';
 import { knownEvents } from '../../lib/layout';
 import {
+  destinationLabel,
   keys,
   useChannelNames,
   useChannels,
@@ -62,7 +63,8 @@ function TargetPicker({
 }) {
   const sending = target?.action === 'send' ? target : undefined;
   const [first, ...extra] = sending?.channels ?? [];
-  const channelName = (id: string) => `#${channels.find((channel) => channel.id === id)?.name ?? id}`;
+  const channelName = (id: string) =>
+    destinationLabel(id, new Map(channels.map((channel) => [channel.id, channel.name])));
   const pick = (value: string) => {
     if (!value) return onChange(undefined);
     if (value === DROP) return onChange({ action: 'drop' });
@@ -262,7 +264,7 @@ function SourceEditor({
   const summary = (target: Target): string =>
     target.action === 'drop'
       ? 'not posted'
-      : target.channels.map(({ channelId }) => `#${channelNames.get(channelId) ?? channelId}`).join(', ');
+      : target.channels.map(({ channelId }) => destinationLabel(channelId, channelNames)).join(', ');
   const fallback = settings.data?.fallbackChannelId;
   const noOthers = rules.some((rule) => rule.sourceId === null && rule.enabled)
     ? 'Not set: rules for every source decide'

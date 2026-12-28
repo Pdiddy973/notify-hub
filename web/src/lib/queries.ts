@@ -16,7 +16,9 @@ import type {
   SourceDetail,
   SourceStyleInfo,
   SourceSummary,
+  WebhookInfo,
 } from '@notify-hub/shared';
+import { isWebhookDestination } from '@notify-hub/shared';
 import { useQuery } from '@tanstack/react-query';
 import { api } from './api';
 
@@ -43,6 +45,7 @@ export const keys = {
   backups: ['backups'] as const,
   updates: ['updates'] as const,
   connectedApps: ['connected-apps'] as const,
+  webhooks: ['webhooks'] as const,
 };
 
 export function useSession() {
@@ -61,13 +64,33 @@ export function useDiscordStatus({
   });
 }
 
-// With pollUntilFound, checks again every 2 seconds until the bot has synced channels.
-export function useChannels({ pollUntilFound = false }: { pollUntilFound?: boolean } = {}) {
+// The bot's channels, then the saved webhooks. With pollUntilFound, checks again every
+// 2 seconds until the bot has synced channels. botOnly leaves out the webhooks, for settings
+// that only the bot posts to.
+export function useChannels({
+  pollUntilFound = false,
+  botOnly = false,
+}: { pollUntilFound?: boolean; botOnly?: boolean } = {}) {
   return useQuery({
     queryKey: keys.channels,
     queryFn: () => api<ChannelInfo[]>('/channels'),
-    refetchInterval: (query) => (pollUntilFound && !query.state.data?.length ? 2000 : false),
+    select: (channels) =>
+      botOnly ? channels.filter((channel) => !isWebhookDestination(channel.id)) : channels,
+    refetchInterval: (query) =>
+      pollUntilFound && !query.state.data?.some((channel) => !isWebhookDestination(channel.id))
+        ? 2000
+        : false,
   });
+}
+
+export function useWebhooks() {
+  return useQuery({ queryKey: keys.webhooks, queryFn: () => api<WebhookInfo[]>('/webhooks') });
+}
+
+// How a destination is shown: #channel, or the webhook's name.
+export function destinationLabel(id: string, names: Map<string, string>): string {
+  const name = names.get(id) ?? id;
+  return isWebhookDestination(id) ? `${name} (webhook)` : `#${name}`;
 }
 
 // With live, checks every 3 seconds so edits to adapter files show up without a reload.
