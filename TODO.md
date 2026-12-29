@@ -38,8 +38,9 @@ Dependencies are noted per item; do those first.
 | # | Feature | Effort | Value | Depends on |
 | --- | --- | --- | --- | --- |
 | 18 | Adapter catalog: add, remove, paste, and setup guides | Medium | High | none |
-| 5 | Deduplication | Medium | High | none; builds the message editing that 3 and 8 reuse |
-| 3 | Grouping and digests | Medium | High | message editing of 5 |
+| 8 | Status message updated in place | Medium | High | none; builds the message editing that 5 and 3 reuse |
+| 5 | Deduplication | Medium | High | message editing of 8 |
+| 3 | Grouping and digests | Medium | High | message editing of 8 |
 
 **Later**
 
@@ -47,7 +48,6 @@ Dependencies are noted per item; do those first.
 | --- | --- | --- | --- | --- |
 | 6 | Quiet hours | Low | Medium | the digest of 3 |
 | 7 | Slash commands and buttons | Medium | Medium | none |
-| 8 | Status message updated in place | Medium | Medium | message editing of 5 |
 | 12 | Body, field, and per-route templates | Low | Low | none |
 | 13 | Metrics endpoint | Low | Low | none |
 | 16 | Daily or weekly report | Low | Low | the digest of 3 |
@@ -176,23 +176,64 @@ interactions.
 
 ## 8. Status message updated in place
 
-- [ ] Keep one message per host or service that shows its current state.
+- [ ] Keep one Discord message per server or service that shows its current state, edited in place instead of posted again.
 
-**Scope**
+The first user is a game server status panel: players online, uptime, CPU and memory, refreshed every few minutes in one message that never scrolls away. Health checks can use it next. This item builds message editing, which 5 and 3 then reuse.
 
-- Sources can declare a `statusKey`; the hub keeps one Discord message per channel and key and edits it instead of posting a new one.
-- New `status_messages` table: channel id, key, Discord message id, content hash.
-- If the message was deleted or the edit fails, post a new one and store the new id.
-- UI: choose which sources use status messages and which channel they live in.
+**Hub: what changes**
 
-**Done when:** repeated health-check results update a single message per host, and deleting that message causes a new one to appear on the next result.
+- **`statusKey` on standard messages.** An optional string in `standardMessageSchema` (`shared/src/message.ts`), set by the adapter. A message with a `statusKey` is a status update: the hub edits the message it last posted for that source, key and destination, and posts a new one only when there is none yet.
+- **Separate from `key`.** Status updates skip the state tracking that `key` drives: no `onlyChanges` filtering, no "Previously" or "Ongoing for" fields, no reminders. A message never has both. They still count for the source's heartbeat, so a status that stops arriving raises the usual silence alert.
+- **Migration `0010_status_messages`.** A `status_messages` table with source id, status key, destination (a channel id or `webhook:<id>`), Discord message id, a hash of the last embed and content, and the update time; primary key on source, status key and destination, deleted with its source. `deliveries` gets a nullable `status_key` column, so the worker knows a job is a status update.
+- **Editing in the senders.** `DiscordSender` gets `edit(destination, messageId, embed, content?)`:
+  - Bot: `channel.messages.edit(messageId, { embeds, content, allowedMentions })`.
+  - Webhook: `PATCH {url}/messages/{messageId}` with the same body as a post. A webhook can edit only its own messages. The same `isDiscordWebhookUrl` check runs before each edit, redirects are refused, and the URL never appears in an error or a log line (`maskHookToken`). 429 handling is shared with `post`. Unlike a post, an edit that times out is safe to send again, so it is marked retryable.
+- **Delivery (`createBot().deliver`).** For a job with a status key:
+  1. Look up the stored message for source, key and destination.
+  2. If the embed and content hash equal the stored hash, finish the delivery as `unchanged` without calling Discord.
+  3. If a message is stored, edit it. Discord's Unknown Message (404, code 10008), or a webhook that cannot edit it, means the message was deleted or posted by something else: post a new one.
+  4. If nothing is stored, post a new one.
+  5. Store the message id and hash.
+- **Only the newest update counts.** When the worker claims a status delivery, older queued deliveries for the same source, key and destination are marked `superseded`. After the bot was offline, one edit is sent, not a backlog.
+- **Routing is unchanged.** Rules pick destinations as usual, so a rule on event `status` can put the panel in its own channel. A status update that a later rule moves to a different destination posts a new message there; the old one stays as it was and is listed on the source page.
+- **Mentions.** Status updates are sent without content mentions, even if the rule has some, so a refresh never pings anyone.
+- **The log.** Each update is a message row, about 288 a day for a 5-minute status, kept for the retention period (30 days by default). Unchanged and superseded updates are logged with those statuses, and the log's status filter can hide them. If the volume is a problem, add a separate, shorter retention for status updates in a later step.
+- **UI.** The source page lists its status messages: key, destination, last update, and a link to the Discord message. **Post again** deletes the stored row, so the next update posts a fresh message, for example after moving the panel to another channel.
+
+**Game server adapter (`adapters/additional/game-server.js`, version 2)**
+
+- New event `status`, with `statusKey` = `host|game|server|status` and no `key`. The hook's `message` holds the state: `online`, `starting` or `offline`.
+- Title: "Valheim: online" (or starting, offline). Severity: success when online, info when starting or offline, warning when the hook sends `warn` (for example high memory). Fields from `details` as now, such as Players `3 / 10`, Up for, CPU, Memory, Load, Disk free, Last backup, Version, Build and Mods.
+- A sample and the line in `help` and `events`. The other events stay as they are.
+
+**Game server side (in the homelab repository, not here)**
+
+- `game-notify status UNIT`, run by a systemd timer every 5 minutes, posts the `status` event through the same source URL as the other events. A stop and a finished start also run it at once, so the panel turns offline and online without waiting for the timer.
+- Players, server name and version come from a Steam A2S_INFO query on the query port (game port + 1; for Valheim 2457, which answers only with crossplay off), with a small Python helper that handles the challenge reply and a 2-second timeout. A server that does not answer while systemd says it is running shows as `starting`.
+- CPU from the change in the service's `CPUUsageNSec` since the last run, memory from `MemoryCurrent`, plus the host's load average, free disk on the install and backup folders, the last backup's time and size, and up time from `ActiveEnterTimestamp`.
+- Runs as the game's user, with the `systemd-journal` group to read the version from the log. The interval and the query port are host variables.
+- In the hub: a rule for the Game server source and event `status` to the panel channel, placed before the rule for its other events, with "continue matching" off.
+
+**Open questions**
+
+- Interval: 5 minutes, or 1 to 2 for a livelier panel?
+- Player names: A2S_PLAYER often returns empty names for Valheim. Worth trying, or counts only?
+- One panel per game server, or one message for all of them? One per server fits `statusKey` as described; one for all would need the hook or a digest to merge them.
+
+**Done when:** a game server's status updates one message every interval; the message turns offline within a minute of a stop; deleting it in Discord makes the next update post a new one; a queue of updates built up while the bot was offline sends one edit; an unchanged update makes no Discord call; and the same works through a saved webhook. Tests cover the deleted-message fallback, the hash skip, superseding, a webhook edit with a 429, and that the webhook URL is in no log line or error.
 
 ```text
-Follow the ground rules in TODO.md. Add status messages: a statusKey on standard
-messages, a status_messages table, edit-in-place delivery with a fallback to a
-new message when the edit fails, and UI to enable it per source. Update the
-health-check adapter to set statusKey to the host. Test the deleted-message
-fallback.
+Follow the ground rules in TODO.md and item 8 of TODO.md. Add status messages:
+an optional statusKey on standard messages that skips key state tracking; a
+status_messages table and a status_key column on deliveries in migration 0010;
+edit() on the bot and webhook senders (PATCH for webhooks, URL checked and never
+logged); delivery that edits the stored message, posts a new one when Discord
+answers Unknown Message, skips Discord when the embed hash is unchanged, and
+supersedes older queued updates for the same key and destination; no mentions
+on status updates; and a list of status messages with "Post again" on the source
+page. Then add the status event with a statusKey to the game server adapter
+(version 2) with a sample. Test the deleted-message fallback, the hash skip,
+superseding, a webhook edit with a 429, and that no log line holds a webhook URL.
 ```
 
 ## 12. Body, field, and per-route templates
