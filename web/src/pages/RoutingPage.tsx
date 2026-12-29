@@ -197,7 +197,7 @@ function RuleList({
 function FallbackChannel() {
   const queryClient = useQueryClient();
   const settings = useSettings();
-  const channels = useChannels();
+  const channels = useChannels({ botOnly: true });
   const save = useMutation({
     mutationFn: (fallbackChannelId: string | null) =>
       api<SettingsInfo>('/settings', { method: 'PUT', body: { fallbackChannelId } }),
