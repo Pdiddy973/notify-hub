@@ -39,6 +39,7 @@ Dependencies are noted per item; do those first.
 | --- | --- | --- | --- | --- |
 | 3 | Grouping and digests | Medium | High | none |
 | 5 | Deduplication | Medium | High | none; shares message editing with 3 |
+| 18 | Adapter catalog: add, remove, paste, and setup guides | Medium | High | none |
 
 **Later**
 
@@ -93,6 +94,43 @@ plus key (or hash of title and body), a per-source window, suppression of
 repeats with status suppressed, and editing the original Discord message to
 show a repeat count. Add the settings to the source page. Test the window
 boundary and the count edit.
+```
+
+## 18. Adapter catalog: add, remove, paste, and setup guides
+
+- [ ] Choose adapters in the web UI: add the repository's adapters you want, remove the rest, and paste in your own.
+
+Today every built-in adapter is always loaded, an additional one (such as `game-server.js`) is copied into the adapters folder by hand, and an adapter's only how-to is its one-paragraph `help`.
+
+**Scope**
+
+- **Catalog:** the Adapters page gets an **Add adapter** list of every adapter that ships in the repository: the built-in ones and those in `adapters/additional/`, which the release tarball already carries. Each entry shows its name, what it is for, and its events.
+- **Added and removed:** the hub keeps the list of added adapters in the database. Only added adapters are offered when creating a source. Removing one is refused while a source uses it, like a webhook a rule sends to. A migration adds every built-in adapter on existing hubs, so nothing changes for them; a fresh install starts with the built-in ones added and none of the additional ones.
+- **Updates:** a repository adapter comes with its release, so an update brings its new version; a removed one stays removed.
+- **Paste your own:** an **Add your own** dialog takes the code of one adapter file. It is checked before anything is saved: it loads in a worker like any file adapter, its `id` is not taken by another adapter, its samples run, and the result is shown. On save it is written to the adapters folder under a name made from its `id` and checked against a fixed pattern, so it cannot point outside the folder. Its permissions still need approval on the Adapters page, as for a copied file. Edit and Remove work the same way, and a hand-copied file keeps working.
+- **Setup guide:** a repository adapter can declare `setup`: numbered steps, copyable snippets (a webhook body, a script, a config block), and links. The adapter page and the new source page show it. Text is plain, with no HTML; links only to http(s) URLs, with `rel="noreferrer"`. Write one first for the game server, with the script that posts its events, then the Proxmox body template and the health-check script, which today live in the README.
+- **Backups:** adapter files are not in backups today. Add the adapters folder to backups and restores, so a pasted adapter is not lost.
+
+**Security (review against `CLAUDE.md` before merging)**
+
+- Pasting means a logged-in admin can now run new code on the server without access to its files. It runs in the same worker sandbox as a file adapter, and `fetch` still reaches only approved hosts; state this in the README and the Security section.
+- The paste route needs a session, a Zod schema with a size limit, and the same-origin check; the code is never logged, and an error never echoes it back.
+
+**Done when:** a fresh hub offers the game server adapter under Add adapter, adding it shows its setup guide with the script, a source for it receives a sample, removing Sonarr is refused while a Sonarr source exists, and a pasted adapter loads, survives a restart, and comes back after a backup restore.
+
+```text
+Follow the ground rules in TODO.md. Add an adapter catalog to the Adapters page:
+list every adapter in the repository (built in and adapters/additional), keep
+the added ones in the database (a migration adds all built-in ones on existing
+hubs), offer only added adapters for new sources, and refuse to remove one a
+source uses. Add an "Add your own" dialog that checks pasted adapter code in a
+worker, runs its samples, and saves it to the adapters folder under a name
+checked against a fixed pattern; permissions still need approval. Add an
+optional `setup` field to the adapter interface (steps, snippets, http(s)
+links, plain text only) and show it on the adapter and new source pages; write
+one for the game server adapter with its script. Include the adapters folder in
+backups. Test the path check, the size limit, the removal refusal, and a 401
+without a session.
 ```
 
 ## 6. Quiet hours
