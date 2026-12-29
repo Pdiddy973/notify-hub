@@ -1,0 +1,8 @@
+{
+  "game": "Valheim",
+  "server": "My server",
+  "host": "game-1",
+  "event": "backup",
+  "message": "Saved valheim-20261228-1400.tar.gz",
+  "details": { "Size": "38M", "Folder": "/mnt/backups", "Copies kept": "24" }
+}

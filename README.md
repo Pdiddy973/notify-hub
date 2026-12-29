@@ -174,6 +174,12 @@ An adapter turns one service's request into standard messages. Each adapter is a
 | Health check | The script below, on each machine | `health-check`, posted only when a check's status changes |
 | Standard message | Any script or service that can send JSON | Whatever you send, in the format below |
 
+Additional adapters are optional files in [`adapters/additional/`](adapters/additional) of this repository. They are not built in: copy one into the hub's adapters folder to use it.
+
+| Additional | Set up in the service | Events |
+| --- | --- | --- |
+| Game server (`game-server.js`) | A script on the game server that posts JSON: `game`, `server`, `host`, `event`, and optionally `message`, `version`, `world`, and `details` | `started`, `stopped`, `restarting`, `crashed`, `start-failed`, `update`, `update-failed`, `backup`, `backup-failed`, `mods-updated` |
+
 <details>
 <summary>Plex posters</summary>
 
@@ -710,7 +716,7 @@ server/src/      hub: ingest, adapters, core, queue, discord, api, security, bac
 server/test/     tests, with captured payloads in fixtures/
 web/src/         React UI: pages, components, lib
 shared/          Zod schemas and types used by both
-adapters/        _template.js and examples
+adapters/        _template.js, examples, and additional/ adapters to copy in
 scripts/         install and launcher scripts, notify-check.sh, export-log.sh, and their tests
 examples/        Caddyfile for running Caddy in front of the hub
 .github/         CI and release workflows, README images

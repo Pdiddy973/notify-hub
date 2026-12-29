@@ -1,0 +1,10 @@
+{
+  "game": "Valheim",
+  "server": "My server",
+  "host": "game-1",
+  "event": "started",
+  "message": "Back online after the nightly restart.",
+  "version": "0.220.5",
+  "world": "Midgard",
+  "details": { "Start-up": "1 min 42 s", "Mods": "12" }
+}
