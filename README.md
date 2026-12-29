@@ -437,7 +437,7 @@ Rules can also send to a Discord webhook, such as a channel in a friend's server
 2. In the hub, open **Settings, Webhooks**, give it a name, paste the URL, and use **Send test**.
 3. On the Routing page the webhook is listed after the channels, as `name (webhook)`. To post in a channel and the webhook, send the event to both with **Also to**, or use two rules with **Also check later rules** on the first.
 
-The URL holds the webhook's secret: it is stored encrypted, never shown again, and left out of exports, which keep only the name, so an import finds the webhook by name. A webhook that rules send to cannot be removed. Webhook messages use the webhook's own name and picture, and wait in the queue while the bot is offline, like the rest. Emojis of the hub's bot don't work in them.
+The URL holds the webhook's secret: it is stored encrypted, never shown again, and left out of exports, which keep only the name, so an import finds the webhook by name; an import that names a webhook this hub does not have is refused until you add it. A webhook that rules send to cannot be removed. Webhook messages use the webhook's own name and picture, and wait in the queue while the bot is offline, like the rest. A short Discord rate limit is waited out; a post that times out is marked failed rather than sent again, since Discord may already have posted it. Emojis of the hub's bot don't work in them.
 
 </details>
 
@@ -567,7 +567,7 @@ The hub backs up its database on a schedule and updates itself from this reposit
 - **Settings:** values in the file are set; anything missing from it stays as it is.
 - **Sources:** new ones are added with a new webhook URL, which you copy into the service. Existing ones are updated and keep their URL. Sources that are not in the file stay.
 - **Rules:** the file's list replaces every rule, since their order matters. An edited rule keeps its mute, and the preview warns when a mute would end. Leave `rules` out of the file to keep the hub's rules.
-- **Another Discord server:** channels are found by name when their id is unknown, and the preview warns about any that are missing.
+- **Another Discord server:** channels are found by name when their id is unknown, and the preview warns about any that are missing. Webhooks are found by name, and the import is refused while one is missing.
 
 </details>
 
