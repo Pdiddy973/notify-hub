@@ -38,7 +38,7 @@ describe('message log API', () => {
         event: 'download',
         severity: 'success',
         title: 'Downloaded',
-        destinations: ['media'],
+        destinations: ['#media'],
         hasError: false,
       },
       { id: 1, title: 'Grabbed' },

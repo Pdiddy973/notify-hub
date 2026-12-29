@@ -1,4 +1,5 @@
-import type { MessageDetail as Detail, ResendResult } from '@notify-hub/shared';
+import type { DeliveryInfo, MessageDetail as Detail, ResendResult } from '@notify-hub/shared';
+import { isWebhookDestination } from '@notify-hub/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, errorMessage } from '../lib/api';
@@ -92,7 +93,7 @@ export function MessageDetail({ id, onClose }: { id: number; onClose: () => void
             <dt className="text-muted">Received</dt>
             <dd>{formatFull(query.data.receivedAt)}</dd>
             <dt className="text-muted">Sent to</dt>
-            <dd>{query.data.destinations.map((d) => `#${d}`).join(', ') || '—'}</dd>
+            <dd>{query.data.destinations.join(', ') || '—'}</dd>
           </dl>
 
           {query.data.error && (
@@ -106,8 +107,8 @@ export function MessageDetail({ id, onClose }: { id: number; onClose: () => void
             .map((delivery) => (
               <ErrorBox key={delivery.id}>
                 <div className="font-semibold">
-                  {delivery.status === 'failed' ? 'Could not post in' : 'Not posted yet in'} #
-                  {delivery.channelName ?? delivery.channelId}
+                  {delivery.status === 'failed' ? 'Could not post in' : 'Not posted yet in'}{' '}
+                  {deliveryLabel(delivery)}
                 </div>
                 <div>{delivery.error}</div>
                 {delivery.nextAttemptAt && <div>Trying again at {formatFull(delivery.nextAttemptAt)}.</div>}
@@ -169,7 +170,7 @@ export function MessageDetail({ id, onClose }: { id: number; onClose: () => void
               <div className="space-y-3">
                 {query.data.deliveries.map((delivery) => (
                   <div key={delivery.id} className="space-y-1">
-                    <div className="text-xs text-muted">#{delivery.channelName ?? delivery.channelId}</div>
+                    <div className="text-xs text-muted">{deliveryLabel(delivery)}</div>
                     {delivery.content && <div className="text-sm text-ink">{delivery.content}</div>}
                     <EmbedPreview embed={delivery.embed} />
                   </div>
@@ -219,7 +220,7 @@ export function MessageDetail({ id, onClose }: { id: number; onClose: () => void
                   {query.data.deliveries.map((delivery) => (
                     <tr key={delivery.id} className="border-t border-line align-top">
                       <td className="py-1.5 pr-3">
-                        #{delivery.channelName ?? delivery.channelId}
+                        {deliveryLabel(delivery)}
                         {delivery.fallback && (
                           <div className="text-xs text-warn">fallback: no rule matched</div>
                         )}
@@ -247,4 +248,10 @@ export function MessageDetail({ id, onClose }: { id: number; onClose: () => void
       )}
     </section>
   );
+}
+
+function deliveryLabel({ channelId, channelName }: Pick<DeliveryInfo, 'channelId' | 'channelName'>): string {
+  return isWebhookDestination(channelId)
+    ? `${channelName ?? channelId} (webhook)`
+    : `#${channelName ?? channelId}`;
 }

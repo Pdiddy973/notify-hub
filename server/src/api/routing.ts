@@ -7,6 +7,7 @@ import {
   sourceParamsSchema,
   sourceRoutesSchema,
   updateRouteSchema,
+  webhookIdOf,
   type RouteInfo,
   type RoutePreview,
 } from '@notify-hub/shared';
@@ -33,6 +34,10 @@ export function registerRoutingRoutes(api: FastifyInstance, { db, settings }: Ro
     }
     if (merged.action === 'drop') return { ...rule, channelId: null, mentions: [] };
     if (!merged.channelId) throw fieldProblem('channelId', 'Pick the channel to send to');
+    const webhookId = webhookIdOf(merged.channelId);
+    if (webhookId !== undefined && !settings.webhooks().webhooks.some(({ id }) => id === webhookId)) {
+      throw fieldProblem('channelId', 'There is no saved webhook with this id');
+    }
     return rule;
   };
 

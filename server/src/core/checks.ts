@@ -1,3 +1,4 @@
+import { isWebhookDestination, webhookDestination } from '@notify-hub/shared';
 import type { AdapterRegistry } from '../adapters/index.js';
 import type { Database } from '../db/index.js';
 import type { DiscordConnection } from '../discord/index.js';
@@ -132,7 +133,10 @@ export function createHubChecks({
           ),
         ]);
         const names = new Map(db.listChannels().map(({ id, name }) => [id, `#${name}`]));
+        // Webhooks post without the bot, so only their existence is checked.
+        const webhooks = new Set(settings.webhooks().webhooks.map(({ id }) => webhookDestination(id)));
         const problems = [...used].flatMap((id) => {
+          if (isWebhookDestination(id)) return webhooks.has(id) ? [] : [`${id} (removed from the hub)`];
           const problem = bot.channelProblem(id);
           return problem ? [`${names.get(id) ?? id} (${problem})`] : [];
         });

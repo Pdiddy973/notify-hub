@@ -1,15 +1,22 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { copyFileSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AdapterRegistry } from '../src/adapters/index.js';
 import { createAdapterFolder, input, type AdapterFolder } from './support/adapters.js';
 
 const fixtures = new URL('fixtures/', import.meta.url);
+const additional = fileURLToPath(new URL('../../adapters/additional/', import.meta.url));
 
 describe('declared adapter events', () => {
   let folder: AdapterFolder;
   let loader: AdapterRegistry;
   beforeAll(async () => {
     folder = createAdapterFolder();
+    // Fixtures of the additional adapters are checked too.
+    for (const file of readdirSync(additional).filter((name) => name.endsWith('.js'))) {
+      copyFileSync(join(additional, file), join(folder.dir, file));
+    }
     loader = await folder.open();
   });
   afterAll(() => folder.close());

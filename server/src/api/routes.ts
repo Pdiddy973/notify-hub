@@ -21,9 +21,9 @@ import type { AdapterRegistry } from '../adapters/index.js';
 import type { MessageEvents, StatusEvents } from '../core/events.js';
 import type { HealthMonitor } from '../core/health.js';
 import { describeError, type Pipeline } from '../core/index.js';
-import type { SettingsStore } from '../core/settings.js';
+import { webhookChannels, type SettingsStore } from '../core/settings.js';
 import { settingKeys, type Database } from '../db/index.js';
-import { botTokenProblem, DiscordTokenRejected } from '../discord/index.js';
+import { botTokenProblem, DiscordTokenRejected, type WebhookPoster } from '../discord/index.js';
 import type { AddressBlocker, Ingest } from '../ingest/index.js';
 import type { Queue } from '../queue/index.js';
 import { generateSetupCode, generateToken, setupCodesMatch } from '../security/index.js';
@@ -43,6 +43,7 @@ import { registerSourceRoutes } from './sources.js';
 import { registerStyleRoutes } from './styles.js';
 import { registerTransferRoutes } from './transfer.js';
 import { registerUpdateRoutes } from './updates.js';
+import { registerWebhookRoutes } from './webhooks.js';
 import type { UpdateManager } from '../updates/index.js';
 import { openMessageStream } from './stream.js';
 
@@ -87,6 +88,8 @@ export interface AdminApiDeps {
   status?: StatusEvents;
   // Number of migrations the running release has.
   schema: number;
+  // Posts to saved Discord webhooks.
+  webhookPoster: WebhookPoster;
 }
 
 // True when the Origin header names the same host the request was sent to.
@@ -273,7 +276,12 @@ export function registerAdminApi(app: FastifyInstance, deps: AdminApiDeps) {
           .map(({ id, name, type }) => ({ id, name, type }));
       };
 
-      api.get('/channels', async (): Promise<ChannelInfo[]> => listGuildChannels());
+      // Rules can also send to saved webhooks, listed after the channels.
+      api.get('/channels', async (): Promise<ChannelInfo[]> => [
+        ...listGuildChannels(),
+        ...webhookChannels(settings),
+      ]);
+      registerWebhookRoutes(api, { db, settings, poster: deps.webhookPoster });
 
       registerSourceRoutes(api, { db, ingest, adapters });
       registerStyleRoutes(api, { db, adapters });
@@ -312,7 +320,7 @@ export function registerAdminApi(app: FastifyInstance, deps: AdminApiDeps) {
         const rows = db.listMessages({ ...filter, limit: limit + 1 });
         const page = rows.slice(0, limit);
         return {
-          messages: summarizeMessages(db, page),
+          messages: summarizeMessages(db, page, webhookChannels(settings)),
           ...(rows.length > limit ? { nextBefore: page[page.length - 1]!.id } : {}),
         };
       });
@@ -321,7 +329,7 @@ export function registerAdminApi(app: FastifyInstance, deps: AdminApiDeps) {
         const { id } = parseWith(messageParamsSchema, request.params);
         const message = db.getMessage(id);
         if (!message) throw new ApiProblem(404, 'Message not found');
-        return messageDetail(db, message);
+        return messageDetail(db, message, webhookChannels(settings));
       });
 
       // Queues failed deliveries again; a message that was not sent anywhere is routed
@@ -358,6 +366,7 @@ export function registerAdminApi(app: FastifyInstance, deps: AdminApiDeps) {
       api.get('/stream', async (request, reply) => {
         const stop = openMessageStream(request, reply, {
           db,
+          webhooks: () => webhookChannels(settings),
           events,
           keepAliveMs,
           isLoggedIn: () => auth.currentUser(request) !== null,

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { snowflakeSchema } from './api.js';
+import { destinationSchema } from './webhooks.js';
 import { messageFieldSchema, severitySchema } from './message.js';
 
 // Every condition that is set must match; within a list, any entry matches.
@@ -39,8 +39,8 @@ const routeFields = {
   sourceId: z.string().min(1).max(64).nullable(),
   conditions: routeConditionsSchema,
   action: routeActionSchema,
-  // Required when the action is send.
-  channelId: snowflakeSchema.nullable(),
+  // Required when the action is send: a channel id, or webhook:<id> for a saved webhook.
+  channelId: destinationSchema.nullable(),
   // Sent as the message text next to the embed, so they notify.
   mentions: z.array(mentionSchema).max(10),
   enabled: z.boolean(),

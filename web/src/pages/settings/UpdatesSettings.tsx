@@ -277,7 +277,7 @@ function RollbackGroup({
 
 function AutoUpdateForm({ status }: { status: UpdateStatus }) {
   const queryClient = useQueryClient();
-  const channels = useChannels().data ?? [];
+  const channels = useChannels({ botOnly: true }).data ?? [];
   const { settings } = status;
   const store = (next: UpdateSettings) => {
     queryClient.setQueryData<UpdateStatus>(keys.updates, (data) => data && { ...data, settings: next });

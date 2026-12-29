@@ -11,7 +11,7 @@ function ConnectionGroup() {
   const queryClient = useQueryClient();
   const { data: status } = useDiscordStatus();
   // Another server starts without channels until the bot has synced them.
-  const channels = useChannels({ pollUntilFound: status?.configured ?? false });
+  const channels = useChannels({ pollUntilFound: status?.configured ?? false, botOnly: true });
   const [editing, setEditing] = useState(false);
   const sync = useMutation({
     mutationFn: () => api('/discord/sync-channels', { method: 'POST' }),
@@ -74,7 +74,7 @@ function ConnectionGroup() {
 
 function ChannelsForm({ settings }: { settings: SettingsInfo }) {
   const queryClient = useQueryClient();
-  const channels = useChannels().data ?? [];
+  const channels = useChannels({ botOnly: true }).data ?? [];
   const form = useSettingsForm({
     saved: {
       alertChannelId: settings.alertChannelId ?? '',

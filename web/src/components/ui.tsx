@@ -1,4 +1,5 @@
 import type { MessageStatus, Severity } from '@notify-hub/shared';
+import { isWebhookDestination } from '@notify-hub/shared';
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from 'react';
 import { useEffect, useId, useRef, useState } from 'react';
 
@@ -261,7 +262,7 @@ export function ChannelOptions({
       {value && !known && <option value={value}>Unknown channel {value}</option>}
       {channels.map((channel) => (
         <option key={channel.id} value={channel.id}>
-          #{channel.name}
+          {isWebhookDestination(channel.id) ? `${channel.name} (webhook)` : `#${channel.name}`}
         </option>
       ))}
     </>

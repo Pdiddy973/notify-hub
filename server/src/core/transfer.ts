@@ -13,6 +13,7 @@ import {
   type MinSeverity,
   type OptionValue,
   type SourceStyle,
+  isWebhookDestination,
 } from '@notify-hub/shared';
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
@@ -20,7 +21,7 @@ import { parseDocument, stringify } from 'yaml';
 import { settingKeys, type Channel, type Database, type Route } from '../db/index.js';
 import { optionProblem, type ConfigField } from '../adapters/definition.js';
 import { createRedactor, defaultRedactTerms, generateToken } from '../security/index.js';
-import type { SettingsStore } from './settings.js';
+import { webhookChannels, type SettingsStore } from './settings.js';
 
 const HEADER = ` Notify Hub settings, sources, and routing rules.
  Left out: the bot token, webhook tokens, the admin login, mutes, adapter files, and message
@@ -153,6 +154,12 @@ const guildChannels = (db: Database): Channel[] => {
   return db.listChannels().filter((channel) => channel.guildId === guildId);
 };
 
+// The bot's channels and the saved webhooks; webhook URLs are never exported, only names.
+const destinations = (db: Database, settings: TransferDeps['settings']): { id: string; name: string }[] => [
+  ...guildChannels(db),
+  ...webhookChannels(settings),
+];
+
 const toRule = (route: Route): ExportRule => ({
   name: route.name,
   sourceId: route.sourceId,
@@ -221,7 +228,7 @@ export function exportSettings({ db, settings, adapterOptions }: TransferDeps): 
     used.add(id);
     return id;
   });
-  const channels = guildChannels(db)
+  const channels = destinations(db, settings)
     .filter((channel) => used.has(channel.id))
     .map(({ id, name }) => ({ id, name }));
   const text = stringify(
@@ -323,26 +330,48 @@ export function planImport(file: ExportFile, { db, settings, adapterOptions }: T
   const issues: { path: string; message: string }[] = [];
 
   // Channels: the same id when this server has it, otherwise the channel with the same name.
-  const known = guildChannels(db);
+  // Webhooks: the same id when this hub has it, otherwise the webhook with the same name.
+  const known = destinations(db, settings);
   const names = new Map(known.map((channel) => [channel.id, channel.name]));
   const fileNames = new Map(file.channels.map((channel) => [channel.id, channel.name]));
+  const label = (id: string, name: string) => (isWebhookDestination(id) ? `Webhook ${name}` : `#${name}`);
   const channelLabel = (id: string | null | undefined) => {
     const name = id && (names.get(id) ?? fileNames.get(id));
-    return name ? `#${name}` : show(id);
+    return id && name ? label(id, name) : show(id);
   };
+  const missingWebhooks = new Set<string>();
   const mapped = mapChannels(file, (id) => {
-    if (names.has(id)) return id;
     const name = fileNames.get(id);
-    const matches = known.filter((channel) => channel.name === name);
+    const webhook = isWebhookDestination(id);
+    // Webhook ids are counted per hub, so an id alone does not name the same webhook here.
+    if (names.has(id) && (!webhook || names.get(id) === name)) return id;
+    const matches = known.filter(
+      (channel) => channel.name === name && isWebhookDestination(channel.id) === webhook,
+    );
     if (matches.length === 1) {
-      warnings.add(`#${name} has another id in this Discord server; the channel with that name is used.`);
+      warnings.add(
+        webhook
+          ? `Webhook ${name} has another id in this hub; the webhook with that name is used.`
+          : `#${name} has another id in this Discord server; the channel with that name is used.`,
+      );
       return matches[0]!.id;
+    }
+    // A kept webhook id could later belong to a webhook added here, so the import stops instead.
+    if (webhook) {
+      missingWebhooks.add(name ?? id);
+      return id;
     }
     warnings.add(
       `Channel ${name ? `#${name}` : id} was not found in this Discord server. Sync the channels, or pick another one after the import.`,
     );
     return id;
   });
+  for (const name of missingWebhooks) {
+    issues.push({
+      path: 'channels',
+      message: `Webhook ${name} was not found in this hub, or more than one webhook has that name. Add or rename it under Settings, Webhooks, then import again.`,
+    });
+  }
 
   // Settings
   const current = {

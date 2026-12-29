@@ -66,7 +66,7 @@ The hub holds the bot token, source tokens, and the admin login, so every change
 **Rules for every change**
 
 - Admin API routes need a session; a route marked `config: { public: true }` needs a stated reason. Validate every body and query with a shared Zod schema through `parseWith`.
-- Secrets (bot token, source tokens, API keys) are stored through the `SecretBox`, never returned by the API after saving, never logged, and left out of exports unless encrypted. Compare them with `tokensMatch`. The one exception: `POST /api/sources/:id/url` returns a source's webhook URL, token included, when the admin asks for it on the source page; it sends `Cache-Control: no-store`, and no other response may contain a source token.
+- Secrets (bot token, source tokens, API keys, Discord webhook URLs) are stored through the `SecretBox`, never returned by the API after saving, never logged, and left out of exports unless encrypted. Compare them with `tokensMatch`. The one exception: `POST /api/sources/:id/url` returns a source's webhook URL, token included, when the admin asks for it on the source page; it sends `Cache-Control: no-store`, and no other response may contain a source token.
 - Connected apps (shared Radarr and Sonarr address and key) are one encrypted setting; the API returns only whether a key is saved, with `no-store`. An adapter gets them only through an approved `shared:<app>` permission, only as a pair when the source leaves both options empty, and only while every other approved fetch permission is `fetch:{radarrUrl}` or `fetch:{sonarrUrl}`, so a shared key reaches only Radarr and Sonarr addresses the admin entered; such an adapter may not give those address options a default. Changing the scheme, host, or port of an address clears its key; an address may not hold a login.
 - Source options (`sources.config`) can hold service keys: the database layer seals the whole object, and exports and import previews show only what `maskOptions` allows.
 - Never log request bodies, headers, or full webhook URLs; logged URLs go through `maskHookToken`. Read every new log line and error message for secrets.
@@ -76,7 +76,7 @@ The hub holds the bot token, source tokens, and the admin login, so every change
 - UI: no `dangerouslySetInnerHTML`; links only to http(s) URLs with `rel="noreferrer"`; keep the Content-Security-Policy in `server.ts` strict.
 - The loader replaces the values of secret options (marked `secret` or with a secret-looking name, shared keys included) in an adapter's output and errors, as given and URL-encoded, before anything is stored or posted. An adapter that encodes a key another way is not caught, so approving a file adapter still means trusting it.
 - Queries go through Drizzle parameters; escape `%`, `_`, and `\` in LIKE patterns.
-- Outbound requests go only to fixed hosts (Discord, GitHub releases) or hosts an adapter's approved permissions allow.
+- Outbound requests go only to fixed hosts (Discord, GitHub releases) or hosts an adapter's approved permissions allow. Saved webhooks must be https URLs on a Discord host (`isDiscordWebhookUrl`), checked again before each post, with redirects refused.
 - Each security property gets a test: 401 without a session, secrets absent from the database, responses, and logs, rejected requests stored nowhere.
 
 **Open items**
