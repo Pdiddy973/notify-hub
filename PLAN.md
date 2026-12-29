@@ -620,13 +620,7 @@ The build runs in ten phases, each ending in something you can run and check. Fi
 
 Done when: every service on your list sends through the hub (met; only the fixtures are open).
 
-**Phase 6: Formatting and adapter tools**
-
-- [x] Per-source style editor with live preview, and layouts per event
-- [x] README adapter guide and per-adapter config forms in the UI
-- [ ] Later: a New adapter button. Copying `_template.js` by hand works
-
-Done when: a brand-new service can be added by dropping in one adapter file, with no changes to the hub code (met).
+- [x] **Phase 6: Formatting and adapter tools.** Style editor with live preview, layouts per event, the adapter guide, and config forms. Adding adapters from the UI is item 18 in `TODO.md`.
 
 **Phase 7: Hardening**
 
@@ -660,8 +654,9 @@ Details are in sections 18.1 and 18.2. Backups come first, because updates depen
 - [x] `launcher.sh` rollback after two failed starts, with database restore when a backup exists, tested in CI with a fake broken release
 - [x] Auto-update scheduler: cron expression with presets, timezone, next-run preview, backup-before-auto switch, allow-major, and pause-when-busy
 - [x] Roll back to the previous version from the UI
-- [ ] On the LXC: a scheduled backup appears on the Backups page and restores
-- [ ] On the LXC: Update now with a backup installs a new release, and the launcher is replaced by version 4
+- [x] On the LXC: a scheduled backup appears on the Backups page
+- [ ] On the LXC: restore one of those backups
+- [x] On the LXC: Update now with a backup installs a new release
 - [ ] On the LXC: a scheduled run applies a new pre-release on its cron time
 - [ ] On the LXC: a deliberately broken pre-release rolls back and restores the database
 
