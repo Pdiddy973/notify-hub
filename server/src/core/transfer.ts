@@ -339,10 +339,12 @@ export function planImport(file: ExportFile, { db, settings, adapterOptions }: T
     const name = id && (names.get(id) ?? fileNames.get(id));
     return id && name ? label(id, name) : show(id);
   };
+  const missingWebhooks = new Set<string>();
   const mapped = mapChannels(file, (id) => {
-    if (names.has(id)) return id;
     const name = fileNames.get(id);
     const webhook = isWebhookDestination(id);
+    // Webhook ids are counted per hub, so an id alone does not name the same webhook here.
+    if (names.has(id) && (!webhook || names.get(id) === name)) return id;
     const matches = known.filter(
       (channel) => channel.name === name && isWebhookDestination(channel.id) === webhook,
     );
@@ -354,13 +356,22 @@ export function planImport(file: ExportFile, { db, settings, adapterOptions }: T
       );
       return matches[0]!.id;
     }
+    // A kept webhook id could later belong to a webhook added here, so the import stops instead.
+    if (webhook) {
+      missingWebhooks.add(name ?? id);
+      return id;
+    }
     warnings.add(
-      webhook
-        ? `Webhook ${name ?? id} was not found in this hub. Add it under Settings, Webhooks, or pick another destination after the import.`
-        : `Channel ${name ? `#${name}` : id} was not found in this Discord server. Sync the channels, or pick another one after the import.`,
+      `Channel ${name ? `#${name}` : id} was not found in this Discord server. Sync the channels, or pick another one after the import.`,
     );
     return id;
   });
+  for (const name of missingWebhooks) {
+    issues.push({
+      path: 'channels',
+      message: `Webhook ${name} was not found in this hub, or more than one webhook has that name. Add or rename it under Settings, Webhooks, then import again.`,
+    });
+  }
 
   // Settings
   const current = {
