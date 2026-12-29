@@ -14,9 +14,11 @@ export class SendRefused extends Error {}
 
 // False for errors that sending again cannot fix: a refused request, such as missing
 // permissions, an unknown channel, or an invalid embed. Timeouts, network errors, rate
-// limits, and Discord outages are worth another try.
+// limits, and Discord outages are worth another try, unless the error says it may
+// already have been posted.
 export function isRetryable(error: unknown): boolean {
   if (error instanceof SendRefused) return false;
+  if ((error as { retryable?: unknown } | null)?.retryable === false) return false;
   const status = (error as { status?: unknown } | null)?.status;
   if (typeof status !== 'number') return true;
   return status < 400 || status >= 500 || status === 408 || status === 429;

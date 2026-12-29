@@ -131,11 +131,23 @@ describe('webhook destinations', () => {
     expect(preview.warnings).toContain(
       'Webhook Friends has another id in this hub; the webhook with that name is used.',
     );
-    const missing = yaml.replaceAll('webhook:2', 'webhook:7').replaceAll('name: Friends', 'name: Gone');
-    const warned = (await api('POST', '/api/import/preview', { yaml: missing })).json<{
-      warnings: string[];
-    }>();
-    expect(warned.warnings).toContainEqual(expect.stringContaining('Webhook Gone was not found in this hub'));
+  });
+
+  it('refuses an import whose webhook this hub does not have, or has under another name', async () => {
+    const webhook = await addWebhook('Friends');
+    await api('POST', '/api/routes', { sourceId: SOURCE_ID, channelId: webhook.destination });
+    const yaml = (await api('GET', '/api/export')).body;
+    // Same id, other name: another hub's webhook 1 is not this one.
+    const renamed = yaml.replaceAll('name: Friends', 'name: Family');
+    const missing = yaml.replaceAll('webhook:1', 'webhook:7').replaceAll('name: Friends', 'name: Gone');
+    for (const [file, name] of [
+      [renamed, 'Family'],
+      [missing, 'Gone'],
+    ] as const) {
+      const response = await api('POST', '/api/import/preview', { yaml: file });
+      expect(response.statusCode).toBe(400);
+      expect(response.body).toContain(`Webhook ${name} was not found in this hub`);
+    }
   });
 
   it('fails a delivery for good when Discord no longer knows the webhook', async () => {
@@ -183,6 +195,37 @@ describe('webhook poster', () => {
       .catch((error: unknown) => error);
     for (const error of [gone, busy, offline])
       expect(String((error as Error).message)).not.toContain('token');
+  });
+
+  it('waits out a rate limit and posts again, and leaves a long wait to the queue', async () => {
+    const limited = () =>
+      new Response(JSON.stringify({ retry_after: 1.5 }), { status: 429, headers: { 'retry-after': '2' } });
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(limited())
+      .mockResolvedValueOnce(new Response(JSON.stringify({ id: '7' }), { status: 200 }));
+    const sleep = vi.fn(async () => {});
+    expect(await createWebhookPoster(fetchImpl, 1000, sleep).post(URL_A, embed)).toEqual({ messageId: '7' });
+    expect(sleep).toHaveBeenCalledWith(1500);
+
+    const long = vi.fn<typeof fetch>(
+      async () => new Response(JSON.stringify({ retry_after: 600 }), { status: 429 }),
+    );
+    const error = await createWebhookPoster(long, 1000, sleep)
+      .post(URL_A, embed)
+      .catch((caught: unknown) => caught);
+    expect(long).toHaveBeenCalledTimes(1);
+    expect(isRetryable(error)).toBe(true);
+  });
+
+  it('does not send again after a timeout, since Discord may have posted it', async () => {
+    const fetchImpl = vi.fn<typeof fetch>(async () => {
+      throw new DOMException('timed out', 'TimeoutError');
+    });
+    const error = await createWebhookPoster(fetchImpl)
+      .post(URL_A, embed)
+      .catch((caught: unknown) => caught);
+    expect(isRetryable(error)).toBe(false);
   });
 
   it('never posts to a URL that is not a Discord webhook', async () => {
