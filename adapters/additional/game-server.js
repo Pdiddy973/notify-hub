@@ -5,13 +5,14 @@
 
 const LIMIT = { title: 256, body: 4000, fieldName: 256, fieldValue: 1024, fields: 25 };
 
-// severity, title after the game's name, and the state key the event belongs to
+// severity, title after the game's name, and the state key the event belongs to.
+// Server events have no key: the hub tracks a key by severity alone, and several of them share one.
 const EVENTS = {
-  started: ['success', 'is online', 'server'],
-  stopped: ['info', 'stopped', 'server'],
-  restarting: ['info', 'is restarting', 'server'],
-  crashed: ['error', 'crashed', 'server'],
-  'start-failed': ['error', 'did not finish starting', 'server'],
+  started: ['success', 'is online', null],
+  stopped: ['info', 'stopped', null],
+  restarting: ['info', 'is restarting', null],
+  crashed: ['error', 'crashed', null],
+  'start-failed': ['error', 'did not finish starting', null],
   update: ['success', 'updated', null],
   'update-failed': ['warning', 'update failed', null],
   backup: ['success', 'backed up', 'backup'],
@@ -50,7 +51,7 @@ export default {
   name: 'Game server',
   version: 1,
   parse: 'json',
-  // Repeated successful backups and the same server state are posted once
+  // Repeated successful backups are posted once
   onlyChanges: true,
   config: {
     game: { type: 'string', label: 'Game name, used when the hook sends none', default: '' },
@@ -63,6 +64,7 @@ export default {
     if (!event) throw new Error('event is missing');
     const game = text(body.game).trim() || text(config.game).trim() || 'Game server';
     const host = text(body.host).trim();
+    const server = text(body.server).trim();
     const [severity, what, keyName] = EVENTS[event] ?? ['info', event.replace(/-/g, ' '), null];
     const message = text(body.message).trim();
     return [
@@ -72,7 +74,7 @@ export default {
         title: cut(`${game} ${what}`, LIMIT.title),
         ...(message ? { body: cut(message, LIMIT.body) } : {}),
         fields: fields(body),
-        ...(keyName ? { key: `${host || game}|${keyName}` } : {}),
+        ...(keyName ? { key: [host, game, server, keyName].join('|') } : {}),
       },
     ];
   },

@@ -45,8 +45,8 @@ describe('additional adapters', () => {
         event: 'started',
         severity: 'success',
         title: 'Valheim is online',
-        key: 'game-1|server',
       });
+      expect(message!.key).toBeUndefined();
       expect(message!.fields!.map((field) => field.name)).toEqual([
         'Server',
         'Version',
@@ -58,19 +58,28 @@ describe('additional adapters', () => {
 
     it('gives a backup and a failed backup one key, so only changes are posted', async () => {
       const [ok] = await normalize(fixture('game-server/backup'));
-      const [failed] = await normalize({ game: 'Valheim', host: 'game-1', event: 'backup-failed' });
+      const [failed] = await normalize({
+        game: 'Valheim',
+        server: 'My server',
+        host: 'game-1',
+        event: 'backup-failed',
+      });
       expect([ok!.severity, failed!.severity]).toEqual(['success', 'error']);
       expect(ok!.key).toBe(failed!.key);
     });
 
-    it('gives server events one key and updates none', async () => {
-      const keys = await Promise.all(
-        ['started', 'stopped', 'restarting', 'crashed', 'start-failed'].map(
-          async (event) => (await normalize({ host: 'game-1', event }))[0]!.key,
-        ),
-      );
-      expect(new Set(keys)).toEqual(new Set(['game-1|server']));
-      expect((await normalize({ host: 'game-1', event: 'update' }))[0]!.key).toBeUndefined();
+    it('keeps the backups of two servers on one host apart', async () => {
+      const backup = async (game: string, server?: string) =>
+        (await normalize({ game, server, host: 'game-1', event: 'backup' }))[0]!.key;
+      const keys = [await backup('Valheim'), await backup('Minecraft'), await backup('Valheim', 'Second')];
+      expect(new Set(keys).size).toBe(3);
+    });
+
+    it('posts every server event and update, since several share a severity', async () => {
+      const events = ['started', 'stopped', 'restarting', 'crashed', 'start-failed', 'update'];
+      for (const event of events) {
+        expect((await normalize({ host: 'game-1', event }))[0]!.key).toBeUndefined();
+      }
     });
 
     it('names the game from the body, then the source option', async () => {
