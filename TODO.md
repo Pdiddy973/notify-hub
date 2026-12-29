@@ -6,8 +6,8 @@ The order of work, then the features to add. Each feature has a short scope and 
 
 Finish version 1 before adding features. The details of these tasks are in `PLAN.md` section 14.
 
-1. **Release what is on `main`.** v0.5.3 is the latest release and lacks everything merged since. Release after the fix branches of 2026-12-27 are merged. Installing it with Update now and a backup is also one of the Phase 8 checks.
-2. **Phase 8 checks on the LXC:** restore a backup, a scheduled pre-release, and a broken release that rolls back.
+1. **Phase 8 checks on the LXC:** restore a backup, then switch the update channel to pre-release so a scheduled run can apply the next `-beta.N`, and last a deliberately broken pre-release that rolls back and restores the database. The next stable release also shows the prune step at work.
+2. **Game server adapter:** in use since 2026-12-29; confirm the nightly restart, update, and backup events arrive as expected for a few nights.
 3. **Captured fixtures and README screenshots** (Phases 5 and 7), in any order.
 
 ## How to use
@@ -37,9 +37,9 @@ Dependencies are noted per item; do those first.
 
 | # | Feature | Effort | Value | Depends on |
 | --- | --- | --- | --- | --- |
-| 3 | Grouping and digests | Medium | High | none |
-| 5 | Deduplication | Medium | High | none; shares message editing with 3 |
 | 18 | Adapter catalog: add, remove, paste, and setup guides | Medium | High | none |
+| 5 | Deduplication | Medium | High | none; builds the message editing that 3 and 8 reuse |
+| 3 | Grouping and digests | Medium | High | message editing of 5 |
 
 **Later**
 
@@ -47,7 +47,7 @@ Dependencies are noted per item; do those first.
 | --- | --- | --- | --- | --- |
 | 6 | Quiet hours | Low | Medium | the digest of 3 |
 | 7 | Slash commands and buttons | Medium | Medium | none |
-| 8 | Status message updated in place | Medium | Medium | message editing of 3 |
+| 8 | Status message updated in place | Medium | Medium | message editing of 5 |
 | 12 | Body, field, and per-route templates | Low | Low | none |
 | 13 | Metrics endpoint | Low | Low | none |
 | 16 | Daily or weekly report | Low | Low | the digest of 3 |
@@ -264,4 +264,5 @@ queries against seeded data.
 Smaller ideas that are not yet scoped:
 
 - Discord threads per incident or per source.
+- A Test button on the Connected apps page; the source page's Test buttons already test the shared values.
 - Links to the title in Plex; Sonarr, Radarr, and Seerr messages already link to theirs.
