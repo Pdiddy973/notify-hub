@@ -707,7 +707,7 @@ The hub checks your GitHub repository for new releases, shows them in the UI, an
 
 **How it works**
 
-1. You publish a release with a version tag such as `v1.2.0` on GitHub's release page; a GitHub Actions workflow builds the release tarball, a SHA-256 checksum, and the manifest and attaches them to that release.
+1. You publish a release with a version tag such as `v1.2.0` on GitHub's release page; a GitHub Actions workflow builds the release tarball, a SHA-256 checksum, and the manifest and attaches them to that release. A stable release then deletes the pre-releases up to its version and all but the newest three stable releases; frequent builds go out as pre-releases.
 2. The hub calls the GitHub Releases API on a schedule (default every 6 hours) and compares the latest tag with its running version.
 3. The Updates page shows the new version and its release notes, with Apply now, Skip this version, or automatic apply.
 4. To apply, the hub downloads the tarball, verifies the checksum, extracts it to a new release folder, backs up SQLite, and writes an update-pending marker.

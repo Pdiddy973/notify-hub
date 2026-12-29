@@ -712,6 +712,8 @@ what-was-done/   work log, one file per day
 Publish a release on GitHub's release page, with a new tag such as `v0.3.1` on `main`. The release workflow tests and builds that commit, then attaches the tarball, its checksum, and a manifest with the Node.js version, launcher version, and database schema number the hub reads before updating.
 
 - **Pre-releases:** a tag with a suffix, such as `v0.4.0-beta.1`, is a pre-release. The workflow sets the pre-release flag to match the tag.
+- **Frequent updates:** publish day-to-day builds as pre-releases (`v0.6.4-beta.1`, `-beta.2`, ...) and set the hub's update channel to pre-release; cut a stable release when a version has settled.
+- **Pruning:** a stable release deletes the pre-releases up to its own version and every stable release but the newest three, tags included. Pre-releases of a later version and drafts stay. The hub does not need old releases: it only looks at newer ones, and rollback uses the release folders it keeps on disk. `install.sh` with `VERSION=` can install only the releases still listed.
 - **Title and notes:** left empty, the title becomes the tag and the notes are GitHub's generated list of merged pull requests.
 - **While it builds:** the manifest is attached last, and the hub ignores a new release until it has one, so a release is never offered half-uploaded. If the workflow fails, the release stays without files and is never offered; fix the problem and re-run the workflow.
 
