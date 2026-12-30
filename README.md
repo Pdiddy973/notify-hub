@@ -169,7 +169,7 @@ An adapter turns one service's request into standard messages. Each adapter is a
 | Kometa | The `webhooks` section of `config.yml` | `run-start`, `run-end`, `error`, `version`, `created`, `changes`, `delete` |
 | Seerr | Settings, Notifications, Webhook, with the default JSON payload | `media-pending`, `media-approved`, `media-auto-approved`, `media-available`, `media-declined`, `media-failed`, `issue-created`, `issue-comment`, `issue-resolved`, `issue-reopened`, `test` |
 | Proxmox | Datacenter, Notifications, Webhook, with the body from the source page | `backup`, `system-mail`, `mail-returned` |
-| TrueNAS | Alert settings, an alert service of type Slack | `alert`, `alert-cleared`, `test` |
+| TrueNAS | Alert settings, an alert service of type Slack | One message per alert, by category: `pool`, `disk`, `hardware`, `ups`, `replication`, `snapshot`, `rsync`, `cloud-task`, `certificate`, `app`, `network`, `security`, `sharing`, `ha`, `system`, `update`, and `alert` for one the hub does not know, each with a `-cleared` twin such as `pool-cleared`; also `test` |
 | Uptime Kuma | Settings, Notifications, Webhook, with the custom body from the source page | `monitor-down`, `monitor-up`, `monitor-pending`, `monitor-maintenance`, `expiry`, `test` |
 | Health check | The script below, on each machine | `health-check`, posted only when a check's status changes |
 | Standard message | Any script or service that can send JSON | Whatever you send, in the format below |
