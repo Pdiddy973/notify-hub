@@ -1,0 +1,6 @@
+{
+  "event": "image_update",
+  "environment": "docker-1",
+  "title": "Container Image Update",
+  "message": "🔔 Container Image Update Notification\n\nAgent: docker-1\nImage: nginx:latest\nStatus: Update Available\nUpdate Type: digest\nCurrent: sha256:abc123...\nLatest: sha256:def456...\n"
+}

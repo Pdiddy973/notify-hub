@@ -1,0 +1,6 @@
+{
+  "event": "container_update",
+  "environment": "docker-1",
+  "title": "Containers Updated",
+  "message": "Containers Updated\n\n2 container(s) were updated.\nAgent: docker-1\n\ncache\n• Image: redis:7.2-alpine\n• Previous Version: sha256:123456...\n• Current Version: sha256:456789...\n\nweb\n• Image: nginx:latest\n\n"
+}

@@ -1,0 +1,6 @@
+{
+  "event": "deployment_failed",
+  "environment": "docker-1",
+  "title": "[docker-1] Deployment failed: shop",
+  "message": "Deployment failed\nProject: shop\nAgent: docker-1\nSource: GitOps\nElapsed: 12s\nFailure: web failed its health check\nexit code: 1\nRepository: example/app\nBranch: main\nCommit: a1b2c3d000000000000000000000000000000000 → d4e5f6a000000000000000000000000000000000\nMessage: Update web service\n\nMoves to nginx 1.28.\nLink: https://github.com/example/app/commit/d4e5f6a\nChanged service: web: nginx:1.27 → nginx:1.28\nChanged service: cache: redis:7.0 → redis:7.2"
+}

@@ -1,0 +1,6 @@
+{
+  "event": "metrics_alert",
+  "environment": "docker-1",
+  "title": "[docker-1] Metrics Alert",
+  "message": "Metrics Alert\n\nAgent: docker-1\nMetric: Disk usage (/)\nValue: 94.2%\nStatus: Above 90% for 5 minute(s).\n"
+}

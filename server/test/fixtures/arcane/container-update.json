@@ -1,0 +1,6 @@
+{
+  "event": "container_update",
+  "environment": "docker-1",
+  "title": "Container Updated",
+  "message": "✅ Container Successfully Updated\n\nYour container has been updated with the latest image version.\n\nAgent: docker-1\nContainer: web\nImage: nginx:latest\nStatus: Updated Successfully\nPrevious Version: sha256:abc123...\nCurrent Version: sha256:def456...\n"
+}

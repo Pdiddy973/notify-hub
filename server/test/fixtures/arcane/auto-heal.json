@@ -1,0 +1,6 @@
+{
+  "event": "auto_heal",
+  "environment": "docker-1",
+  "title": "[docker-1] Auto Heal",
+  "message": "Auto Heal\n\nAgent: docker-1\nContainer: web\nStatus: Automatically restarted because it was unhealthy.\n"
+}
