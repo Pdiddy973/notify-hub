@@ -5,6 +5,7 @@ import {
   sourcePreviewSchema,
   testConnectionSchema,
   updateSourceSchema,
+  withEventSeverity,
   type ConnectionTest,
   type OptionValue,
   type SourceDetail,
@@ -236,11 +237,13 @@ export function registerSourceRoutes(
           stored,
           type === source.type ? source.config : {},
         );
-        const results = messages.map((message) => ({
-          event: message.event,
-          severity: message.severity,
-          embed: renderEmbed(message, { sourceName: source.name, ...adapter.style, style }),
-        }));
+        const results = messages
+          .map((given) => withEventSeverity(given, style))
+          .map((message) => ({
+            event: message.event,
+            severity: message.severity,
+            embed: renderEmbed(message, { sourceName: source.name, ...adapter.style, style }),
+          }));
         previews.push({ ...preview, results });
       } catch (error) {
         previews.push({ ...preview, results: [], error: describeError(error) });

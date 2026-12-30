@@ -2,6 +2,7 @@ import {
   ADAPTER_ERROR_EVENT,
   adapterMessageSchema,
   renderEmbed,
+  withEventSeverity,
   withoutStateFields,
   type MessageStatus,
   type StandardMessage,
@@ -152,7 +153,8 @@ export function createPipeline({ db, adapters, queue, settings, onSeen }: Pipeli
     const mutes = createMuteCheck(db.listActiveMutes(new Date().toISOString()));
     const outcomes = new Set<string>();
     // One at a time, so a message is compared with the one before it.
-    const shown = messages.map((message) => {
+    const shown = messages.map((given) => {
+      const message = withEventSeverity(given, source.style);
       const { key, severity, timestamp } = message;
       const result = route(
         // A message sent again already has them, and is routed as it was the first time.

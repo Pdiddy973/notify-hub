@@ -8,6 +8,7 @@ import {
   sourceRoutesSchema,
   updateRouteSchema,
   webhookIdOf,
+  withEventSeverity,
   type RouteInfo,
   type RoutePreview,
 } from '@notify-hub/shared';
@@ -151,6 +152,13 @@ export function registerRoutingRoutes(api: FastifyInstance, { db, settings }: Ro
       forRoute: (id: number, routed: Parameters<typeof active.forRoute>[1]) =>
         active.forRoute(id === DRAFT_ROUTE_ID && replacedId !== undefined ? replacedId : id, routed),
     };
-    return route(message, sourceId, rules, settings.hub().fallbackChannelId, mutes, source.minSeverity);
+    return route(
+      withEventSeverity(message, source.style),
+      sourceId,
+      rules,
+      settings.hub().fallbackChannelId,
+      mutes,
+      source.minSeverity,
+    );
   });
 }

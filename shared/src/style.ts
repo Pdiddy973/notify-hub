@@ -66,11 +66,33 @@ export const sourceStyleSchema = z.strictObject({
     .record(z.string().min(1).max(200), embedLayoutSchema)
     .refine((events) => Object.keys(events).length <= 100, 'Up to 100 events can have their own layout')
     .optional(),
+  // Severities for single events, used in place of the adapter's before the message is routed.
+  severities: z
+    .record(z.string().min(1).max(200), severitySchema)
+    .refine((events) => Object.keys(events).length <= 200, 'Up to 200 events can have their own severity')
+    .optional(),
 });
 export type SourceStyle = z.infer<typeof sourceStyleSchema>;
 
 // The event of the message the hub posts when an adapter fails.
 export const ADAPTER_ERROR_EVENT = 'adapter-error';
+
+// The message with the severity the source's style gives its event, or else the adapter's own, also
+// for a message that was stored with another choice. Adapter errors keep theirs.
+export function withEventSeverity<
+  T extends Pick<StandardMessage, 'event' | 'severity'> & Partial<Pick<StandardMessage, 'adapterSeverity'>>,
+>(message: T, style: SourceStyle | undefined): T {
+  const { severities } = style ?? {};
+  const own = message.adapterSeverity ?? message.severity;
+  const chosen =
+    severities && message.event !== ADAPTER_ERROR_EVENT && Object.hasOwn(severities, message.event)
+      ? severities[message.event]!
+      : own;
+  const result: T = { ...message, severity: chosen };
+  if (chosen === own) delete result.adapterSeverity;
+  else result.adapterSeverity = own;
+  return result;
+}
 
 // The layout for an event. Adapter errors always keep the standard one, so none is hidden.
 export function layoutFor(style: SourceStyle | undefined, event: string): EmbedLayout {

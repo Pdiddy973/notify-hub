@@ -1,4 +1,4 @@
-import type { SourceStyle, SourceStyleInfo } from '@notify-hub/shared';
+import { severityColors, type SourceStyle, type SourceStyleInfo } from '@notify-hub/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   adminClient,
@@ -109,6 +109,7 @@ describe('source style API', () => {
       [{ layout: { nope: true } }, 'layout'],
       [{ layout: { color: 'red' } }, 'layout.color'],
       [{ layout: { fields: [twice, twice] } }, 'layout.fields'],
+      [{ severities: { grab: 'critical' } }, 'severities.grab'],
     ];
     for (const [body, path] of cases) {
       const response = await api('PUT', URL_PATH, body);
@@ -116,6 +117,40 @@ describe('source style API', () => {
       expect(response.json().issues[0].path).toBe(path);
     }
     expect((await info()).style).toEqual({});
+  });
+
+  it('saves a severity for an event and posts the event with it', async () => {
+    const saved = await api('PUT', URL_PATH, { severities: { grab: 'warning' } });
+    expect(saved.statusCode).toBe(200);
+    expect((await info()).style).toEqual({ severities: { grab: 'warning' } });
+    expect((await sent(grab([]))).color).toBe(severityColors.warning);
+  });
+
+  it('goes back to the severity of the adapter once the choice is removed, also when sent again', async () => {
+    const own = (await sent(grab([]))).color;
+    await api('PUT', URL_PATH, { severities: { grab: 'error' } });
+    // Not posted at first, so it can be routed again.
+    const routes = hub.db.listRoutes().filter(({ sourceId }) => sourceId === SOURCE_ID);
+    hub.db.replaceRoutes(SOURCE_ID, []);
+    await postHook(hub, grab([]));
+    await vi.waitFor(() =>
+      expect(hub.db.listMessages({ source: SOURCE_ID, limit: 1 })[0]!.status).toBe('unrouted'),
+    );
+    const id = hub.db.listMessages({ source: SOURCE_ID, limit: 1 })[0]!.id;
+    const stored = () => hub.db.getMessage(id)!.normalized![0]!;
+    expect(stored().severity).toBe('error');
+    hub.db.replaceRoutes(SOURCE_ID, routes);
+    const { adapterSeverity } = stored();
+    expect(adapterSeverity).toBeDefined();
+    expect(severityColors[adapterSeverity!]).toBe(own);
+
+    await api('PUT', URL_PATH, {});
+    const calls = hub.send.mock.calls.length;
+    expect((await api('POST', `/api/messages/${id}/resend`)).statusCode).toBeLessThan(300);
+    await vi.waitFor(() => expect(hub.send).toHaveBeenCalledTimes(calls + 1));
+    expect(hub.send.mock.calls.at(-1)![1].color).toBe(own);
+    expect(stored()).toMatchObject({ severity: adapterSeverity });
+    expect(stored()).not.toHaveProperty('adapterSeverity');
   });
 
   it('keeps posting when the stored style is damaged', async () => {
@@ -141,6 +176,7 @@ describe('source style API', () => {
       ...look,
       layout: { color: '#00ff00', otherFields: false },
       events: { grab: {} },
+      severities: { grab: 'error' },
     });
     await api('PATCH', `/api/sources/${SOURCE_ID}`, { type: 'sonarr' });
     const { style, events } = await info();
