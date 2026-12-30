@@ -1,0 +1,6 @@
+{
+  "event": "prune_report",
+  "environment": "docker-1",
+  "title": "[docker-1] System Prune Report",
+  "message": "🧹 System Prune Report\n\nAgent: docker-1\nTotal Space Reclaimed: 2.5 GiB\n\nBreakdown:\n- Containers: 0 B\n- Images: 2.3 GiB\n- Volumes: 0 B\n- Build Cache: 219.5 MiB\n\nErrors:\n- failed to prune volumes: volume is in use\n"
+}

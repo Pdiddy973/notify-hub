@@ -1,0 +1,6 @@
+{
+  "event": "image_update",
+  "environment": "docker-1",
+  "title": "Container Image Updates Available",
+  "message": "Container Image Updates Available\n\n2 container image(s) have updates available.\nAgent: docker-1\n\nghcr.io/example/app:1.4\n• Type: tag\n• Current: 1.4\n• Latest: 1.5\n• Release notes: https://github.com/example/app/releases\n\nredis:7.2-alpine\n• Type: digest\n• Current: sha256:123456...\n• Latest: sha256:456789...\n\n"
+}

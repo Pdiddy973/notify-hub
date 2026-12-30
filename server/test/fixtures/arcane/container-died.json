@@ -1,0 +1,6 @@
+{
+  "event": "container_died",
+  "environment": "docker-1",
+  "title": "[docker-1] Container Crashed",
+  "message": "Container Crashed\n\nAgent: docker-1\nContainer: web\nStatus: Exited unexpectedly with code 137.\n"
+}

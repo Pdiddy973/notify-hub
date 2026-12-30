@@ -179,6 +179,7 @@ Additional adapters are optional files in [`adapters/additional/`](adapters/addi
 | Additional | Set up in the service | Events |
 | --- | --- | --- |
 | Game server (`game-server.js`) | A script on the game server that posts JSON: `game`, `server`, `host`, `event`, and optionally `message`, `version`, `world`, and `details` | `started`, `stopped`, `restarting`, `crashed`, `start-failed`, `update`, `update-failed`, `backup`, `backup-failed`, `mods-updated` |
+| Arcane (`arcane.js`) | The notification settings, Generic Webhook, with the payload template from the source page | `image-update`, `container-update`, `container-died`, `container-oom`, `container-unhealthy`, `auto-heal`, `deployment-successful`, `deployment-failed`, `metrics-alert`, `prune-report`, `vulnerability-found`, `test` |
 
 <details>
 <summary>Plex posters</summary>
@@ -230,6 +231,31 @@ webhooks:
 `changes` in Kometa arrives as `created` for a new collection or playlist, and as `changes` when items were added or removed. A critical error is an error; any other is a warning.
 
 A poster shows only when the collection's poster has an https address. Kometa sends any other poster and background inside the message as text, which can be several MB. When that is over the limit, the message is refused and Kometa logs a 413 error: raise **Largest webhook** under Settings, General, and restart the hub. The images are kept in the log with the raw payload, so they also make the database larger.
+
+</details>
+
+<details>
+<summary>Arcane notifications</summary>
+
+Needs Arcane 3 with the **Payload Template** setting; written for 3.5.1.
+
+1. Copy `adapters/additional/arcane.js` into the hub's adapters folder, add a source of type Arcane, and copy its webhook URL.
+2. In the main Arcane, open the notification settings and turn on **Generic Webhook**. Agents send their events through the main one, and each message names the environment.
+3. Paste the webhook URL into the URL field, and this into **Payload Template**:
+
+```json
+{
+  "event": "{{.event}}",
+  "environment": "{{.environment}}",
+  "title": "{{.title}}",
+  "message": "{{.message}}"
+}
+```
+
+4. Leave the title key, message key, and content type empty, choose the events, and save. The deployment events are off until you choose them.
+5. Send a test. The simple test arrives as the event `test`; the others arrive as the event they show.
+
+Without the template Arcane sends only a title and a message, which shows as an adapter error in the log. An event the adapter does not know is posted with Arcane's own title and text.
 
 </details>
 
