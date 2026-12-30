@@ -39,8 +39,12 @@ const LABELS = new Set([
   'Update Type',
   'Value',
 ]);
-// A commit message or an error can run over several lines.
-const MULTILINE = new Set(['Failure', 'Message']);
+// An error or a commit message can run over several lines, which may look like labels themselves. It ends
+// only at a label that Arcane writes after it.
+const MULTILINE = {
+  Failure: new Set(['Repository', 'Branch', 'Commit', 'Changed service']),
+  Message: new Set(['Link', 'Changed service']),
+};
 
 const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
 const text = (value) => (typeof value === 'string' ? value.trim() : '');
@@ -50,8 +54,8 @@ const code = (value) => `\`${value.replace(/`/g, "'")}\``;
 const isHttpUrl = (value) => /^https?:\/\/\S+$/i.test(value);
 
 // Splits a message into its labels, its bulleted blocks (one per image or container), its dashed items,
-// and the lines under Errors.
-function read(message) {
+// and the lines under a prune report's Errors.
+function read(message, type) {
   const labels = {};
   const changed = [];
   const blocks = [];
@@ -66,20 +70,20 @@ function read(message) {
       continue;
     }
     const [, mark, name, value] = /^(• |- )?([^:]+):(?: (.*))?$/.exec(line) ?? [];
-    if (mark === '• ') {
+    if (open && (mark || !MULTILINE[open].has(name))) {
+      labels[open] += `\n${line}`;
+    } else if (mark === '• ') {
       if (heading) blocks.push({ name: heading });
       heading = '';
       if (blocks.length) blocks.at(-1)[name] = text(value);
-    } else if (line === 'Errors:') {
+    } else if (line === 'Errors:' && type === 'prune_report') {
       inErrors = true;
     } else if (name === 'Changed service' && !mark) {
       changed.push(text(value));
       open = '';
     } else if (!mark && LABELS.has(name) && !Object.hasOwn(labels, name)) {
       labels[name] = text(value);
-      open = MULTILINE.has(name) ? name : '';
-    } else if (open) {
-      labels[open] += `\n${line}`;
+      open = Object.hasOwn(MULTILINE, name) ? name : '';
     } else if (mark) {
       items[name] = text(value);
     } else if (line.trim()) {
@@ -211,6 +215,8 @@ function pruneReport({ labels, items, errors }, on) {
 }
 
 function vulnerabilities({ labels }, on) {
+  if (!labels.Overview && !labels['Fixable Vulnerabilities'] && !labels['Severity Breakdown'])
+    return undefined;
   return {
     severity: 'warning',
     title: `Vulnerability summary${on}`,
@@ -273,7 +279,7 @@ export default {
     if (!type || !message) {
       throw new Error('An Arcane notification needs the payload template shown on the source page');
     }
-    const parsed = read(message);
+    const parsed = read(message, type);
     const environment = text(input.environment) || text(parsed.labels.Agent);
     const on = environment ? ` on ${environment}` : '';
     const build = Object.hasOwn(EVENTS, type) ? EVENTS[type] : undefined;

@@ -203,6 +203,21 @@ describe('additional adapters', () => {
       });
     });
 
+    it('keeps error lines that look like labels, bullets, or a section', async () => {
+      const failure =
+        'compose up failed\nImage: foo/bar\nMessage: denied\n• web: port is allocated\nErrors:\nmanifest unknown';
+      const message = await one({
+        event: 'deployment_failed',
+        environment: 'docker-1',
+        message:
+          `Deployment failed\nProject: shop\nAgent: docker-1\nFailure: ${failure}\nRepository: example/app\n` +
+          'Message: Update web\nLink: https://example.com/c/1\nChanged service: web: a → b',
+      });
+      expect(message.body).toBe(`${failure}\n- web: a → b`);
+      expect(message.url).toBe('https://example.com/c/1');
+      expect(values(message)).toEqual({ Repository: 'example/app', Message: 'Update web' });
+    });
+
     it('recognizes the test button', async () => {
       const body = fixture('arcane/image-update');
       const message = String(body.message).replace('nginx:latest', 'test/image:latest');
@@ -220,6 +235,8 @@ describe('additional adapters', () => {
         severity: 'error',
         body: 'Reworded',
       });
+      const reworded = 'Reworded summary\nCritical CVEs: 3';
+      expect((await one({ event: 'vulnerability_found', message: reworded })).body).toBe(reworded);
       await expect(one({ title: 'Crash', message: 'Hello' })).rejects.toThrow(/payload template/);
     });
 
