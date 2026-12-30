@@ -1,4 +1,25 @@
-import type { RouteInfo, SourceRoutesRequest } from '@notify-hub/shared';
+import {
+  HUB_SOURCE_ID,
+  HUB_SOURCE_NAME,
+  type RouteInfo,
+  type SourceRoutesRequest,
+  type SourceSummary,
+} from '@notify-hub/shared';
+
+export type RoutedSource = Pick<SourceSummary, 'id' | 'name' | 'enabled'>;
+
+// The hub's own alerts, routed like a source.
+export const hubAlerts: RoutedSource = {
+  id: HUB_SOURCE_ID,
+  name: `${HUB_SOURCE_NAME} (alerts)`,
+  enabled: true,
+};
+
+export function moveItem<T>(items: T[], from: number, to: number): T[] {
+  const moved = [...items];
+  moved.splice(to, 0, ...moved.splice(from, 1));
+  return moved;
+}
 
 // Lists event names for a text field; one with a comma or a quote is put in quotes.
 export const writeEvents = (events: string[]): string =>

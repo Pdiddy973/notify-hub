@@ -1,5 +1,4 @@
-import type { ChannelInfo, RouteInfo, SourceRoutesRequest, SourceSummary } from '@notify-hub/shared';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { takesEverything, defaultAlertChannel, type ChannelInfo, type RouteInfo } from '@notify-hub/shared';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import {
@@ -7,37 +6,27 @@ import {
   Button,
   Card,
   ChannelOptions,
-  ConfirmButton,
   ErrorBox,
   fieldClass,
   Notice,
   SeverityDot,
   Spinner,
-  Toggle,
 } from '../../components/ui';
-import { api, errorMessage } from '../../lib/api';
+import { errorMessage } from '../../lib/api';
 import { knownEvents } from '../../lib/layout';
 import {
   destinationLabel,
-  keys,
   useChannelNames,
   useChannels,
-  useMutes,
   useSettings,
   useSource,
   useSourceStyle,
+  useUpdates,
 } from '../../lib/queries';
-import {
-  followsPlan,
-  hasCondition,
-  planRules,
-  readPlan,
-  turnOn,
-  type SourcePlan,
-  type SourceRule,
-  type Target,
-} from '../../lib/routing';
-import { describeConditions, RuleForm, RuleTarget } from './rules';
+import { followsPlan, hubAlerts, type RoutedSource, type Target } from '../../lib/routing';
+import { ExceptionSection } from './Exceptions';
+import { describeConditions, RuleTarget, type EditedRule } from './rules';
+import { useSourcePlan } from './useSourcePlan';
 
 const DROP = 'drop';
 const MORE = 'more';
@@ -55,8 +44,8 @@ function TargetPicker({
   name: string;
   target: Target | undefined;
   noneLabel: string;
-  // What else can get the message besides the chosen channels.
-  moreLabel: string;
+  // What else can get the message besides the chosen channels; left out when nothing can.
+  moreLabel?: string;
   channels: ChannelInfo[];
   busy: boolean;
   onChange: (target: Target | undefined) => void;
@@ -115,7 +104,7 @@ function TargetPicker({
               }),
             ),
           )}
-          {sending.more && chip(MORE, moreLabel, () => onChange({ ...sending, more: false }))}
+          {sending.more && moreLabel && chip(MORE, moreLabel, () => onChange({ ...sending, more: false }))}
           <select
             aria-label={`Also send ${name} to`}
             value=""
@@ -133,7 +122,7 @@ function TargetPicker({
             className="w-28 rounded border border-line bg-surface px-2 py-1 text-xs text-muted"
           >
             <option value="">+ Also to…</option>
-            {!sending.more && <option value={MORE}>{moreLabel}</option>}
+            {!sending.more && moreLabel && <option value={MORE}>{moreLabel}</option>}
             {free.map(({ id, name: channel }) => (
               <option key={id} value={id}>
                 #{channel}
@@ -163,36 +152,24 @@ const mentionsOf = (target: Target | undefined) =>
 
 function SourceEditor({
   source,
-  sources,
   rules,
+  onEdit,
 }: {
-  source: SourceSummary;
-  sources: SourceSummary[];
+  source: RoutedSource;
   rules: RouteInfo[];
+  onEdit: (edited: EditedRule | undefined) => void;
 }) {
-  const queryClient = useQueryClient();
+  const saving = useSourcePlan(source.id, rules);
+  const { plan, mutedRules, busy, change, error } = saving;
+  const isHub = source.id === hubAlerts.id;
   const info = useSourceStyle(source.id);
-  const detail = useSource(source.id);
+  const detail = useSource(isHub ? undefined : source.id);
   const channels = useChannels();
   const channelNames = useChannelNames();
   const settings = useSettings();
-  const mutes = useMutes();
+  const updates = useUpdates();
   const [added, setAdded] = useState<string[]>([]);
   const [newEvent, setNewEvent] = useState('');
-  // The id of the exception being edited, or new.
-  const [editing, setEditing] = useState<number | 'new'>();
-  // Why an exception could not be turned on.
-  const [problem, setProblem] = useState<string>();
-  const save = useMutation({
-    mutationFn: (body: SourceRoutesRequest) =>
-      api<RouteInfo[]>(`/sources/${encodeURIComponent(source.id)}/routes`, { method: 'PUT', body }),
-    onSuccess: (saved) => queryClient.setQueryData(keys.routes, saved),
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: keys.routes });
-      void queryClient.invalidateQueries({ queryKey: keys.mutes });
-    },
-  });
-
   if (info.isPending) {
     return (
       <div className="p-4">
@@ -201,42 +178,12 @@ function SourceEditor({
     );
   }
 
-  const plan = readPlan(rules, source.id);
-  const mutedRules = new Set(
-    (mutes.data ?? []).flatMap((mute) => (mute.scope === 'route' ? [Number(mute.target)] : [])),
-  );
-  // Saving needs the mutes, since they decide which events may share a rule.
-  const busy = save.isPending || !mutes.data;
-  const store = async (next: SourcePlan) => {
-    setProblem(undefined);
-    if (!mutes.data) throw new Error('The mutes are still loading; try again in a moment');
-    return save.mutateAsync(planRules(next, rules, source.id, mutedRules));
-  };
-  const change = (changes: Partial<SourcePlan>) => void store({ ...plan, ...changes }).catch(() => {});
   const setTarget = (event: string, target: Target | undefined) => {
     const events = new Map(plan.events);
     if (target) events.set(event, target);
     else events.delete(event);
     change({ events });
   };
-  const setException = (id: number | undefined, rule: SourceRule | undefined) =>
-    plan.exceptions.flatMap((old) => (old.id !== id ? [old] : rule ? [rule] : []));
-  const storeException = async (rule: SourceRule) => {
-    if (rule.enabled !== false && !hasCondition(rule)) {
-      throw new Error('Add a field, a severity, or a text. To route by event alone, use the list above.');
-    }
-    const exceptions = rule.id === undefined ? [...plan.exceptions, rule] : setException(rule.id, rule);
-    return store({ ...plan, exceptions });
-  };
-  const toggleException = (rule: SourceRule, enabled: boolean) => {
-    const next =
-      enabled && !hasCondition(rule)
-        ? turnOn(plan, rule)
-        : { ...plan, exceptions: setException(rule.id, { ...rule, enabled }) };
-    if (typeof next === 'string') setProblem(next);
-    else change(next);
-  };
-
   const labels = new Map(knownEvents(info.data).map(({ name, label }) => [name.toLowerCase(), label]));
   for (const event of [...plan.events.keys(), ...added]) if (!labels.has(event)) labels.set(event, undefined);
   const severityOf = new Map(
@@ -256,6 +203,7 @@ function SourceEditor({
   const firstOwn = rules.findIndex((rule) => rule.sourceId === source.id);
   const before = rules.filter(
     (rule, index) =>
+      !isHub &&
       rule.enabled &&
       rule.sourceId === null &&
       (firstOwn === -1 ? describeConditions(rule) !== 'every message' : index < firstOwn),
@@ -266,11 +214,34 @@ function SourceEditor({
       ? 'not posted'
       : target.channels.map(({ channelId }) => destinationLabel(channelId, channelNames)).join(', ');
   const fallback = settings.data?.fallbackChannelId;
-  const noOthers = rules.some((rule) => rule.sourceId === null && rule.enabled)
-    ? 'Not set: rules for every source decide'
-    : fallback
-      ? `Not set: fallback channel, #${channelNames.get(fallback) ?? fallback}`
-      : 'Not set: only logged';
+  const channelLabel = (id: string) => destinationLabel(id, channelNames);
+  // Whether a rule for every source can still get what this source's rules leave.
+  const lastOwn = rules.findLastIndex((rule) => rule.sourceId === source.id);
+  const hasLater = rules.some(
+    (rule, index) =>
+      takesEverything(rule) || (lastOwn >= 0 && index > lastOwn && rule.enabled && rule.sourceId === null),
+  );
+  // Where an alert without a choice goes.
+  const alertDefault = (event = '') => {
+    const id = defaultAlertChannel(event, {
+      alertChannelId: settings.data?.alertChannelId ?? null,
+      updateChannelId: updates.data?.settings.notifyChannelId ?? null,
+    });
+    return id ? channelLabel(id) : 'no alert channel is set';
+  };
+  const noOthers = isHub
+    ? `Not set: alert channel, ${alertDefault()}`
+    : hasLater
+      ? 'Not set: rules for every source decide'
+      : fallback
+        ? `Not set: fallback channel, #${channelNames.get(fallback) ?? fallback}`
+        : 'Not set: only logged';
+  const noEvent = (event: string) =>
+    plan.others
+      ? `Like other events: ${summary(plan.others)}`
+      : isHub
+        ? `Not set: ${alertDefault(event)}`
+        : 'Like other events';
   const minSeverity = detail.data?.minSeverity;
   const badges = (event: string | undefined, target: Target | undefined) => (
     <>
@@ -286,8 +257,16 @@ function SourceEditor({
         <p className="text-xs text-muted">
           Choose where each event goes. Changes are saved as you make them and apply to new messages.
         </p>
-        {save.error && <ErrorBox>{errorMessage(save.error)}</ErrorBox>}
-        {mutes.error && <ErrorBox>{errorMessage(mutes.error)}</ErrorBox>}
+        {isHub && (
+          <p className="text-xs text-muted">
+            These are the hub's own alerts. Without a choice here they go to the alert channel, set under{' '}
+            <Link to="/settings/discord" className="text-accent hover:underline">
+              Settings, Discord
+            </Link>
+            , and update news to its own channel when one is set. Rules for every source leave them out.
+          </p>
+        )}
+        {error && <ErrorBox>{errorMessage(error)}</ErrorBox>}
         {info.error && <ErrorBox>{errorMessage(info.error)}</ErrorBox>}
         {channels.data?.length === 0 && (
           <Notice>
@@ -352,8 +331,8 @@ function SourceEditor({
               <TargetPicker
                 name={event}
                 target={target}
-                noneLabel={plan.others ? `Like other events: ${summary(plan.others)}` : 'Like other events'}
-                moreLabel="where other events go"
+                noneLabel={noEvent(event)}
+                {...(isHub && !plan.others ? {} : { moreLabel: 'where other events go' })}
                 channels={channels.data ?? []}
                 busy={busy}
                 onChange={(next) => setTarget(event, next)}
@@ -374,7 +353,7 @@ function SourceEditor({
             name="other events"
             target={plan.others}
             noneLabel={noOthers}
-            moreLabel="rules for every source"
+            {...(isHub || !hasLater ? {} : { moreLabel: 'rules for every source' })}
             channels={channels.data ?? []}
             busy={busy}
             onChange={(others) => change({ others })}
@@ -408,137 +387,16 @@ function SourceEditor({
         </Button>
       </form>
 
-      <section className="border-t border-line">
-        <div className="flex flex-wrap items-center gap-3 px-4 py-3">
-          <div className="min-w-0 flex-1 basis-60">
-            <h3 className="font-semibold text-white">Exceptions</h3>
-            <p className="text-xs text-muted">
-              Look at more than the event, such as a field, the severity, or a word. They are checked before
-              the choices above, from the top.
-            </p>
-          </div>
-          {editing !== 'new' && (
-            <Button variant="secondary" onClick={() => setEditing('new')}>
-              Add exception
-            </Button>
-          )}
-        </div>
-        {problem && (
-          <div className="px-4 pb-3">
-            <ErrorBox>{problem}</ErrorBox>
-          </div>
-        )}
-        {editing === 'new' && (
-          <RuleForm
-            sources={sources}
-            sourceId={source.id}
-            onDone={() => setEditing(undefined)}
-            onSubmit={storeException}
-          />
-        )}
-        <ul>
-          {plan.exceptions.map((rule) => {
-            const saved = own.find(({ id }) => id === rule.id);
-            if (saved && editing === saved.id) {
-              return (
-                <li key={rule.id}>
-                  <RuleForm
-                    rule={saved}
-                    sources={sources}
-                    sourceId={source.id}
-                    onDone={() => setEditing(undefined)}
-                    onSubmit={(request) => storeException({ ...request, id: saved.id })}
-                  />
-                </li>
-              );
-            }
-            return (
-              <li
-                key={rule.id}
-                className={`flex flex-wrap items-center gap-2 border-t border-line px-4 py-2 text-sm ${
-                  rule.enabled === false ? 'text-muted' : ''
-                }`}
-              >
-                <span className="min-w-0 flex-1 basis-60">
-                  {rule.name && <span className="block text-white">{rule.name}</span>}
-                  {describeConditions(rule)} → <RuleTarget rule={rule} channelNames={channelNames} />
-                  {rule.continueMatching && rule.action !== 'drop' && ', then the choices above'}
-                </span>
-                {rule.id !== undefined && mutedRules.has(rule.id) && <Badge tone="warn">muted</Badge>}
-                <Toggle
-                  label="Exception is on"
-                  hideLabel
-                  checked={rule.enabled !== false}
-                  disabled={busy}
-                  onChange={(enabled) => toggleException(rule, enabled)}
-                />
-                <Button variant="ghost" className="px-2" onClick={() => setEditing(rule.id)}>
-                  Edit
-                </Button>
-                <ConfirmButton
-                  variant="ghost"
-                  confirmLabel="Delete?"
-                  disabled={busy}
-                  onConfirm={() => change({ exceptions: setException(rule.id, undefined) })}
-                >
-                  Delete
-                </ConfirmButton>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
+      <ExceptionSection source={source} rules={rules} saving={saving} onEdit={onEdit} />
     </>
   );
 }
 
 // Routing set up per source: a channel for each event, with exceptions.
-export function SourceRouting({
-  rules,
-  sources,
-  selected,
-  onSelect,
-}: {
-  rules: RouteInfo[];
-  sources: SourceSummary[];
-  selected?: string;
-  onSelect: (id: string) => void;
-}) {
-  const source = sources.find(({ id }) => id === selected);
-  if (!source) {
-    return (
-      <Card className="p-6 text-center text-sm text-muted">
-        There are no sources yet.{' '}
-        <Link to="/sources" className="text-accent hover:underline">
-          Add one
-        </Link>{' '}
-        first.
-      </Card>
-    );
-  }
+export function SourceRouting(props: Parameters<typeof SourceEditor>[0]) {
   return (
-    <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[11rem_minmax(0,1fr)]">
-      <nav aria-label="Sources" className="flex min-w-0 gap-1 overflow-x-auto lg:flex-col">
-        {sources.map(({ id, name, enabled }) => (
-          <button
-            key={id}
-            type="button"
-            aria-current={id === selected}
-            onClick={() => onSelect(id)}
-            className={`flex items-center gap-2 rounded px-3 py-2 text-left text-sm whitespace-nowrap ${
-              id === selected
-                ? 'bg-raised font-medium text-white'
-                : 'text-muted hover:bg-surface hover:text-ink'
-            }`}
-          >
-            <span className="truncate">{name}</span>
-            {!enabled && <Badge>off</Badge>}
-          </button>
-        ))}
-      </nav>
-      <Card className="min-w-0 overflow-hidden">
-        <SourceEditor key={source.id} source={source} sources={sources} rules={rules} />
-      </Card>
-    </div>
+    <Card className="min-w-0 overflow-hidden">
+      <SourceEditor key={props.source.id} {...props} />
+    </Card>
   );
 }

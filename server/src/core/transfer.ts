@@ -3,6 +3,7 @@ import {
   EXPORT_VERSION,
   exportFileSchema,
   HUB_SOURCE_ID,
+  HUB_SOURCE_NAME,
   SECRET_PLACEHOLDER,
   type ExportFile,
   type ExportRule,
@@ -504,6 +505,7 @@ export function planImport(file: ExportFile, { db, settings, adapterOptions }: T
   let rules: RuleStep[] | undefined;
   if (mapped.rules) {
     const sourceNames = new Map([
+      [HUB_SOURCE_ID, HUB_SOURCE_NAME] as const,
       ...[...existing.values()].map((source) => [source.id, source.name] as const),
       ...file.sources.map((source) => [source.id, source.name] as const),
     ]);

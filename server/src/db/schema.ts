@@ -131,6 +131,8 @@ export const routes = sqliteTable(
     enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
     // When false, a match stops the search.
     continueMatching: integer('continue_matching', { mode: 'boolean' }).notNull().default(false),
+    // True for a rule for the hub's own alerts, which have no row in sources; source_id is then null.
+    forHub: integer('for_hub', { mode: 'boolean' }).notNull().default(false),
   },
   (table) => [index('routes_priority_idx').on(table.priority, table.id)],
 );

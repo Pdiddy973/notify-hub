@@ -96,7 +96,7 @@ function ChannelsForm({ settings }: { settings: SettingsInfo }) {
       <Group title="Channels">
         <SelectRow
           label="Alert channel"
-          hint="The hub's own alerts, such as a spike in discarded requests."
+          hint="The hub's own alerts, such as a spike in discarded requests, unless Routing sends them elsewhere."
           value={values.alertChannelId}
           onChange={set('alertChannelId')}
           error={errors.alertChannelId}

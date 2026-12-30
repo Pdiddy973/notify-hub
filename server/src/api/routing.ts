@@ -1,6 +1,8 @@
 import {
   createRouteSchema,
   DRAFT_ROUTE_ID,
+  everySourceFirst,
+  HUB_SOURCE_ID,
   reorderRoutesSchema,
   routeParamsSchema,
   routePreviewSchema,
@@ -14,7 +16,7 @@ import {
 } from '@notify-hub/shared';
 import type { FastifyInstance } from 'fastify';
 import { isDeepStrictEqual } from 'node:util';
-import { createMuteCheck, placeSourceRules, route } from '../core/router.js';
+import { createMuteCheck, placeNewRule, placeSourceRules, route, routeAlert } from '../core/router.js';
 import type { SettingsStore } from '../core/settings.js';
 import type { Database, NewRoute, Route } from '../db/index.js';
 import { ApiProblem, fieldProblem, parseWith } from './errors.js';
@@ -27,10 +29,12 @@ export interface RoutingRouteDeps {
 export function registerRoutingRoutes(api: FastifyInstance, { db, settings }: RoutingRouteDeps) {
   const routeId = (params: unknown) => parseWith(routeParamsSchema, params).id;
 
+  const exists = (sourceId: string) => sourceId === HUB_SOURCE_ID || db.getSource(sourceId) !== undefined;
+
   // Checks a rule as it will be saved; drop rules keep no channel or mentions.
   const checked = <T extends NewRoute>(rule: T, existing?: Route): T => {
     const merged = { ...existing, ...rule };
-    if (merged.sourceId && !db.getSource(merged.sourceId)) {
+    if (merged.sourceId && !exists(merged.sourceId)) {
       throw fieldProblem('sourceId', 'There is no source with this id');
     }
     if (merged.action === 'drop') return { ...rule, channelId: null, mentions: [] };
@@ -42,12 +46,21 @@ export function registerRoutingRoutes(api: FastifyInstance, { db, settings }: Ro
     return rule;
   };
 
+  // Puts the rules for every source where they are checked.
+  const placeEverySource = () => db.reorderRoutes(everySourceFirst(db.listRoutes()).map(({ id }) => id));
+
   api.get('/routes', async (): Promise<RouteInfo[]> => db.listRoutes());
 
-  // New rules are checked after the existing ones.
+  // New rules are checked after the existing ones of their kind.
   api.post('/routes', async (request, reply) => {
     const rule = checked(parseWith(createRouteSchema, request.body));
-    return reply.code(201).send(db.insertRoute(rule));
+    const id = db.transaction(() => {
+      const before = db.listRoutes();
+      const added = db.insertRoute(rule);
+      db.reorderRoutes(placeNewRule(before, added));
+      return added.id;
+    });
+    return reply.code(201).send(db.getRoute(id));
   });
 
   api.patch('/routes/:id', async (request): Promise<RouteInfo> => {
@@ -55,7 +68,15 @@ export function registerRoutingRoutes(api: FastifyInstance, { db, settings }: Ro
     const existing = db.getRoute(id);
     if (!existing) throw new ApiProblem(404, 'Rule not found');
     const changes = checked(parseWith(updateRouteSchema, request.body), existing);
-    return db.updateRoute(id, changes)!;
+    db.transaction(() => {
+      const saved = db.updateRoute(id, changes)!;
+      if (saved.sourceId === null) placeEverySource();
+      else if (saved.sourceId !== existing.sourceId) {
+        const others = db.listRoutes().filter((rule) => rule.id !== id);
+        db.reorderRoutes(placeNewRule(others, saved));
+      }
+    });
+    return db.getRoute(id)!;
   });
 
   api.delete('/routes/:id', async (request, reply) => {
@@ -66,6 +87,7 @@ export function registerRoutingRoutes(api: FastifyInstance, { db, settings }: Ro
   });
 
   // Takes every rule id in the new order, so a list changed elsewhere is not reordered blindly.
+  // Rules for every source still go before those of the sources.
   api.put('/routes/order', async (request): Promise<RouteInfo[]> => {
     const { ids } = parseWith(reorderRoutesSchema, request.body);
     const current = db.listRoutes().map((rule) => rule.id);
@@ -73,15 +95,18 @@ export function registerRoutingRoutes(api: FastifyInstance, { db, settings }: Ro
     if (!same || !current.every((id) => ids.includes(id))) {
       throw new ApiProblem(409, 'The rules changed since the page loaded; reload and try again');
     }
-    db.reorderRoutes(ids);
+    db.transaction(() => {
+      db.reorderRoutes(ids);
+      placeEverySource();
+    });
     return db.listRoutes();
   });
 
-  // Replaces the rules made only for one source, all or none.
+  // Replaces the rules made only for one source, or for the hub's own alerts, all or none.
   api.put('/sources/:id/routes', async (request): Promise<RouteInfo[]> => {
     const { id: sourceId } = parseWith(sourceParamsSchema, request.params);
     const { seen, rules } = parseWith(sourceRoutesSchema, request.body);
-    if (!db.getSource(sourceId)) throw new ApiProblem(404, 'Source not found');
+    if (!exists(sourceId)) throw new ApiProblem(404, 'Source not found');
     const before = db.listRoutes();
     const own = before.filter((rule) => rule.sourceId === sourceId);
     const current = new Set(own.map(({ id }) => id));
@@ -130,7 +155,7 @@ export function registerRoutingRoutes(api: FastifyInstance, { db, settings }: Ro
   api.post('/routes/preview', async (request): Promise<RoutePreview> => {
     const { sourceId, draft, ...message } = parseWith(routePreviewSchema, request.body);
     const source = db.getSource(sourceId);
-    if (!source) throw fieldProblem('sourceId', 'There is no source with this id');
+    if (!exists(sourceId)) throw fieldProblem('sourceId', 'There is no source with this id');
     let rules = db.listRoutes();
     let replacedId: number | undefined;
     if (draft) {
@@ -140,9 +165,13 @@ export function registerRoutingRoutes(api: FastifyInstance, { db, settings }: Ro
       const rule: Route = {
         ...checked(fields),
         id: DRAFT_ROUTE_ID,
-        priority: replaced?.priority ?? Math.max(0, ...rules.map((r) => r.priority)) + 1,
+        priority: 0,
       };
-      rules = [...rules.filter((r) => r.id !== id), rule];
+      const placed = replaced ? rules.map((r) => (r.id === id ? rule : r)) : [...rules, rule];
+      const order = !replaced
+        ? placeNewRule(rules, rule)
+        : (rule.sourceId === null ? everySourceFirst(placed) : placed).map((r) => r.id);
+      rules = placed.map((r) => ({ ...r, priority: order.indexOf(r.id) + 1 }));
       replacedId = id;
     }
     const active = createMuteCheck(db.listActiveMutes(new Date().toISOString()));
@@ -152,11 +181,16 @@ export function registerRoutingRoutes(api: FastifyInstance, { db, settings }: Ro
       forRoute: (id: number, routed: Parameters<typeof active.forRoute>[1]) =>
         active.forRoute(id === DRAFT_ROUTE_ID && replacedId !== undefined ? replacedId : id, routed),
     };
+    const { alertChannelId, fallbackChannelId } = settings.hub();
+    if (!source) {
+      const updateChannelId = settings.updates().notifyChannelId;
+      return routeAlert(message, rules, { alertChannelId, updateChannelId }, mutes);
+    }
     return route(
       withEventSeverity(message, source.style),
       sourceId,
       rules,
-      settings.hub().fallbackChannelId,
+      fallbackChannelId,
       mutes,
       source.minSeverity,
     );

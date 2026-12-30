@@ -427,26 +427,29 @@ Pick a source on the Routing page and choose a Discord channel for each of its e
 <details>
 <summary>Channels per source</summary>
 
-**Routing, By source** lists the events a source can send, such as `grab` and `import` for Sonarr, also before the first one arrives.
+Pick a source under **Sources**. Its page lists the events it can send, such as `grab` and `import` for Sonarr, also before the first one arrives.
 
 - **Each event:** pick a channel, add more channels with **Also to**, or choose **Do not post**.
-- **Other events:** the channel for everything without its own choice, also events that are new. When it is not set, rules for every source decide, then the fallback channel.
-- **Exceptions** look at more than the event: a field such as Quality contains `2160p`, the severity, or a word in the text, and need at least one of these. They are checked first, from the top. This is also how to split a source with one event, for example health checks by the Host field.
+- **Other events:** the channel for everything without its own choice, also events that are new. When it is not set, they go to a rule for every source that takes every message, or else to the fallback channel.
+- **Exceptions** look at more than the event: a field such as Quality contains `2160p`, the severity, or a word in the text, and need at least one of these. They are checked before the choices per event, from the top; the arrows change the order. Edit them on the source's page or on **Exceptions**, which lists those of every source. This is also how to split a source with one event, for example health checks by the Host field.
 - An event your own script sends can be added by name.
+- **Notify Hub (alerts)**, last in the list, routes the hub's own alerts, such as a failed self-check, a silent source, or a new version. An alert without a choice goes to the alert channel, or update news to its own channel when one is set under Settings, Updates. Rules for every source, the fallback channel, and mutes of an event leave these alerts out. **Do not post** keeps an alert only in the log.
 
 Changes are saved at once and apply to new messages.
 
 </details>
 
 <details>
-<summary>All rules</summary>
+<summary>Rules for every source, and how rules are checked</summary>
 
-The choices above are stored as rules, which **All rules** shows and edits directly. Use it for rules that apply to every source, such as errors to `#alerts`.
+**Every source**, at the top of the Routing page, holds rules for messages from all sources, also ones you add later, such as errors to `#alerts`.
 
-- Rules form one list, checked from the top; drag to reorder.
-- A rule applies to one source or all, and can match event names, severities, a field, and text in the message. Every condition that is set must match.
+- The order is: rules for every source, the source's exceptions, its choices per event, then the fallback channel. Within a list, rules are checked from the top; drag or use the arrows to reorder.
+- A rule for every source that takes every message and stops there is checked last, so the sources' own rules still work.
+- A hub set up before this order keeps its old one until you change a rule under Every source; the page says so.
+- A rule can match event names, severities, a field, and text in the message. Every condition that is set must match.
 - Text rules do not search the summary Plex sends with a film or episode, except for `library-new`. An adapter does this with `searchBody: false` on a message.
-- The first match sends to its channel and stops. Turn on **Also check later rules** to send to more channels, such as every error to `#alerts` as well.
+- The first match sends to its channel and stops. Turn on **Also check what comes after it** to send to more channels, such as every error to `#alerts` as well.
 - A **drop** rule posts nothing, for example for debug messages.
 - **Mentions** such as `@here`, `<@&role id>`, or `<@user id>` ping only from the rule, never from message text.
 - Messages no rule matches go to the fallback channel, or are logged as unrouted if none is set.
@@ -461,7 +464,7 @@ Rules can also send to a Discord webhook, such as a channel in a friend's server
 
 1. In Discord, open the channel's settings, **Integrations**, **Webhooks**, create one, and **Copy Webhook URL**.
 2. In the hub, open **Settings, Webhooks**, give it a name, paste the URL, and use **Send test**.
-3. On the Routing page the webhook is listed after the channels, as `name (webhook)`. To post in a channel and the webhook, send the event to both with **Also to**, or use two rules with **Also check later rules** on the first.
+3. On the Routing page the webhook is listed after the channels, as `name (webhook)`. To post in a channel and the webhook, send the event to both with **Also to**, or use two rules with **Also check what comes after it** on the first.
 
 The URL holds the webhook's secret: it is stored encrypted, never shown again, and left out of exports, which keep only the name, so an import finds the webhook by name; an import that names a webhook this hub does not have is refused until you add it. A webhook that rules send to cannot be removed. Webhook messages use the webhook's own name and picture, and wait in the queue while the bot is offline, like the rest. A short Discord rate limit is waited out; a post that times out is marked failed rather than sent again, since Discord may already have posted it. Emojis of the hub's bot don't work in them.
 
@@ -519,7 +522,7 @@ Setup, monitoring, and every setting live in the web UI, and the log updates liv
 | Dashboard | Today's messages, failures, unrouted and discarded counts, queue depth, the self-checks, and each source's activity |
 | Live log | Streaming list with filters; each message shows its raw payload, embed preview, deliveries, and errors, with Resend |
 | Sources | Add sources, copy URLs, send tests, rotate tokens |
-| Routing | A channel for each event of a source, all rules, the fallback channel, and the rule tester |
+| Routing | Rules for every source, exceptions, a channel for each event of a source, the fallback channel, and the rule tester |
 | Formatting | How each source's messages look: fields, order, title, image, icon, and colors, and a severity per event, with a preview |
 | Muted | Active mutes |
 | Discarded | Rejected requests, blocked addresses, and their settings |

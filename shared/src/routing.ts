@@ -35,7 +35,7 @@ export const mentionSchema = z
 
 const routeFields = {
   name: z.string().trim().max(100),
-  // Null applies the rule to every source.
+  // Null applies the rule to every source; the hub's own alerts only follow rules made for them.
   sourceId: z.string().min(1).max(64).nullable(),
   conditions: routeConditionsSchema,
   action: routeActionSchema,
@@ -107,6 +107,30 @@ export interface RouteInfo {
   continueMatching: boolean;
 }
 
+type PlacedRule = Pick<
+  RouteInfo,
+  'sourceId' | 'conditions' | 'action' | 'channelId' | 'enabled' | 'continueMatching'
+>;
+
+// True for a rule for every source that takes every message, so nothing after it is reached.
+export function takesEverything(rule: PlacedRule): boolean {
+  const { events, severities, text, field } = rule.conditions;
+  const conditional = events?.length || severities?.length || text || field;
+  return (
+    rule.enabled &&
+    rule.sourceId === null &&
+    !conditional &&
+    (rule.action === 'drop' || (rule.channelId !== null && !rule.continueMatching))
+  );
+}
+
+// The order rules are checked in: those for every source, those of the sources, and last those
+// that take everything.
+export function everySourceFirst<T extends PlacedRule>(rules: T[]): T[] {
+  const rank = (rule: T) => (rule.sourceId !== null ? 1 : takesEverything(rule) ? 2 : 0);
+  return [...rules].sort((a, b) => rank(a) - rank(b));
+}
+
 // Id used for an unsaved rule in previews.
 export const DRAFT_ROUTE_ID = 0;
 
@@ -118,7 +142,7 @@ export const routePreviewSchema = z.object({
   body: z.string().max(4096).optional(),
   fields: z.array(messageFieldSchema).max(100).optional(),
   // An unsaved rule to test: with an id it replaces that saved rule, without one it is
-  // checked after all saved rules.
+  // checked where saving it would put it.
   draft: createRouteSchema.extend({ id: z.number().int().positive().optional() }).optional(),
 });
 export type RoutePreviewRequest = z.input<typeof routePreviewSchema>;

@@ -28,7 +28,7 @@ import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { sourceStyleSchema, type HistoryEntry } from '@notify-hub/shared';
+import { HUB_SOURCE_ID, sourceStyleSchema, type HistoryEntry } from '@notify-hub/shared';
 import type { SecretBox } from '../security/index.js';
 import type {
   Database,
@@ -41,6 +41,8 @@ import type {
   MessageRow,
   MessageStatus,
   Mute,
+  Route,
+  RouteChanges,
   Source,
   SourceListing,
   StoredMessage,
@@ -179,7 +181,25 @@ export function createSqliteDatabase({ orm }: SqliteHandle, secrets: SecretBox):
     .from(schema.messages)
     .where(eq(schema.messages.sourceId, sql.placeholder('id')))
     .prepare();
-  const getRoute = (id: number) => orm.select().from(schema.routes).where(eq(schema.routes.id, id)).get();
+  // Rules for the hub's own alerts have the hub's id as their source outside this file.
+  const toRoute = ({ forHub, ...row }: typeof schema.routes.$inferSelect): Route => ({
+    ...row,
+    sourceId: forHub ? HUB_SOURCE_ID : row.sourceId,
+  });
+  const routeColumns = <T extends RouteChanges>(route: T) =>
+    route.sourceId === undefined
+      ? route
+      : {
+          ...route,
+          sourceId: route.sourceId === HUB_SOURCE_ID ? null : route.sourceId,
+          forHub: route.sourceId === HUB_SOURCE_ID,
+        };
+  const routesOf = (sourceId: string) =>
+    sourceId === HUB_SOURCE_ID ? eq(schema.routes.forHub, true) : eq(schema.routes.sourceId, sourceId);
+  const getRoute = (id: number) => {
+    const row = orm.select().from(schema.routes).where(eq(schema.routes.id, id)).get();
+    return row && toRoute(row);
+  };
 
   const nextPriority = () =>
     (orm
@@ -469,24 +489,27 @@ export function createSqliteDatabase({ orm }: SqliteHandle, secrets: SecretBox):
       return orm
         .select()
         .from(schema.routes)
-        .where(sourceId === undefined ? undefined : eq(schema.routes.sourceId, sourceId))
+        .where(sourceId === undefined ? undefined : routesOf(sourceId))
         .orderBy(asc(schema.routes.priority), asc(schema.routes.id))
-        .all();
+        .all()
+        .map(toRoute);
     },
 
     getRoute,
 
     insertRoute(route) {
-      return orm
-        .insert(schema.routes)
-        .values({ ...route, priority: nextPriority() })
-        .returning()
-        .get();
+      return toRoute(
+        orm
+          .insert(schema.routes)
+          .values({ ...routeColumns(route), priority: nextPriority() })
+          .returning()
+          .get(),
+      );
     },
 
     updateRoute(id, changes) {
       if (Object.keys(changes).length > 0) {
-        orm.update(schema.routes).set(changes).where(eq(schema.routes.id, id)).run();
+        orm.update(schema.routes).set(routeColumns(changes)).where(eq(schema.routes.id, id)).run();
       }
       return getRoute(id);
     },
@@ -516,11 +539,11 @@ export function createSqliteDatabase({ orm }: SqliteHandle, secrets: SecretBox):
 
     replaceRoutes(sourceId, routes) {
       orm.transaction((tx) => {
-        tx.delete(schema.routes).where(eq(schema.routes.sourceId, sourceId)).run();
+        tx.delete(schema.routes).where(routesOf(sourceId)).run();
         const first = nextPriority();
         routes.forEach((route, index) => {
           tx.insert(schema.routes)
-            .values({ ...route, sourceId, priority: first + index })
+            .values({ ...routeColumns({ ...route, sourceId }), priority: first + index })
             .run();
         });
       });

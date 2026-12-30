@@ -4,7 +4,6 @@ import {
   type CreateRouteRequest,
   type RouteInfo,
   type Severity,
-  type SourceSummary,
 } from '@notify-hub/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useState, type FormEvent } from 'react';
@@ -121,17 +120,15 @@ function useSeen(sourceId: string): { events: string[]; fields: string[] } {
   };
 }
 
-// With onSubmit, the caller saves the rule, which is then always for sourceId.
+// Edits a rule for every source, or with sourceId and onSubmit an exception that the caller saves.
 export function RuleForm({
   rule,
-  sources,
   sourceId,
   onSubmit,
   onDone,
   onChange,
 }: {
   rule?: RouteInfo;
-  sources: SourceSummary[];
   sourceId?: string;
   onSubmit?: (request: CreateRouteRequest) => Promise<unknown>;
   onDone: () => void;
@@ -191,21 +188,6 @@ export function RuleForm({
         placeholder="Errors to #alerts"
         error={fields.name}
       />
-      {sourceId === undefined && (
-        <SelectField
-          label="Source"
-          value={draft.sourceId}
-          onChange={(e) => set('sourceId', e.target.value)}
-          error={fields.sourceId}
-        >
-          <option value="">Any source</option>
-          {sources.map((source) => (
-            <option key={source.id} value={source.id}>
-              {source.name}
-            </option>
-          ))}
-        </SelectField>
-      )}
       <TextField
         label="Events"
         value={draft.events}
@@ -325,10 +307,10 @@ export function RuleForm({
         />
         {sending && (
           <Toggle
-            label={onSubmit ? 'Also apply the choices for the event' : 'Also check later rules'}
+            label={onSubmit ? 'Also apply the choices for the event' : 'Also check what comes after it'}
             checked={draft.continueMatching}
             onChange={(value) => set('continueMatching', value)}
-            hint="Off: a match stops here. On: later rules can send the message to more channels."
+            hint="Off: a match stops here. On: later rules and the source's own choices can send the message to more channels."
           />
         )}
       </div>

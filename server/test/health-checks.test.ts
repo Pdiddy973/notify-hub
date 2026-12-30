@@ -100,6 +100,27 @@ describe('self-checks of the hub', () => {
     for (const spy of broken) spy.mockRestore();
   });
 
+  it('sends an alert about the database to a saved webhook when a rule says so', async () => {
+    await start();
+    const api = await adminClient(hub);
+    const url = `https://discord.com/api/webhooks/123456789012345678/${'a'.repeat(68)}`;
+    const { id } = (await api('POST', '/api/webhooks', { name: 'Backup', url })).json();
+    hub.db.insertRoute({ sourceId: 'hub', channelId: `webhook:${id}` });
+    await check('database');
+    const broken = [
+      vi.spyOn(hub.db, 'ping').mockReturnValue(false),
+      ...(['getSetting', 'listRoutes', 'insertMessage', 'insertHealthEvent'] as const).map((method) =>
+        vi.spyOn(hub.db, method).mockImplementation(() => {
+          throw new Error('disk I/O error');
+        }),
+      ),
+    ];
+    await check('database').catch(() => {});
+    await vi.waitFor(() => expect(hub.postToWebhook).toHaveBeenCalled());
+    expect(hub.postToWebhook.mock.calls[0]![0]).toBe(url);
+    for (const spy of broken) spy.mockRestore();
+  });
+
   it('logs an alert about the queue as delivered and sends it once', async () => {
     await start();
     const api = await adminClient(hub);

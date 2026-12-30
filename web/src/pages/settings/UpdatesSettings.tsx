@@ -370,6 +370,7 @@ function AutoUpdateForm({ status }: { status: UpdateStatus }) {
         />
         <SelectRow
           label="Post update news to"
+          hint="Unless Routing, Notify Hub (alerts), sends them elsewhere."
           value={values.notifyChannelId}
           onChange={set('notifyChannelId')}
           error={errors.notifyChannelId}
