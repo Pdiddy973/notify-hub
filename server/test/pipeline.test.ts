@@ -34,6 +34,22 @@ describe('pipeline', () => {
     ]);
   });
 
+  it('gives an event the severity its source style sets before routing, but not an adapter error', async () => {
+    hub = createTestHub();
+    hub.db.updateSource(SOURCE_ID, {
+      minSeverity: 'warning',
+      style: { severities: { download: 'error', 'adapter-error': 'debug' } },
+    });
+    await postHook(hub, download);
+    await vi.waitFor(() => expect(hub.send).toHaveBeenCalledOnce());
+    expect(hub.send.mock.calls[0]![1]).toMatchObject({ color: severityColors.error });
+    expect(hub.db.getMessage(1)!.normalized).toMatchObject([{ event: 'download', severity: 'error' }]);
+
+    await postHook(hub, '{"title": broken');
+    await vi.waitFor(() => expect(hub.send).toHaveBeenCalledTimes(2));
+    expect(hub.send.mock.calls[1]![1]).toMatchObject({ color: severityColors.error });
+  });
+
   it('delivers in the order received', async () => {
     hub = createTestHub();
     for (const title of ['one', 'two', 'three']) await postHook(hub, { ...download, title });

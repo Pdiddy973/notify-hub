@@ -74,11 +74,13 @@ export function cleanStyle(style: SourceStyle): SourceStyle {
   const events = Object.fromEntries(
     Object.entries(style.events ?? {}).map(([event, own]) => [event, cleanLayout(own)]),
   );
+  const severities = clean(style.severities ?? {});
   return {
     ...(style.icon?.trim() ? { icon: style.icon.trim() } : {}),
     ...(Object.keys(colors).length ? { colors } : {}),
     ...(Object.keys(layout).length ? { layout } : {}),
     ...(Object.keys(events).length ? { events } : {}),
+    ...(Object.keys(severities).length ? { severities } : {}),
   };
 }
 
