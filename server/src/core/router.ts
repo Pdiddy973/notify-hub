@@ -1,5 +1,9 @@
 import {
+  HUB_SOURCE_ID,
+  defaultAlertChannel,
+  everySourceFirst,
   normalizeEvent,
+  takesEverything,
   type MinSeverity,
   type RouteCheck,
   type RouteConditions,
@@ -47,18 +51,6 @@ export function conditionsMismatch(conditions: RouteConditions, message: Routabl
   return null;
 }
 
-// True for a rule for every source that takes every message, so nothing after it is reached.
-function takesEverything(rule: Route): boolean {
-  const { events, severities, text, field } = rule.conditions;
-  const conditional = events?.length || severities?.length || text || field;
-  return (
-    rule.enabled &&
-    rule.sourceId === null &&
-    !conditional &&
-    (rule.action === 'drop' || (rule.channelId !== null && !rule.continueMatching))
-  );
-}
-
 // The full order after a source's rules became `ids`: together, where the first of them was,
 // or else at the end, but always before a rule that takes everything.
 export function placeSourceRules(before: Route[], sourceId: string, ids: number[]): number[] {
@@ -68,6 +60,19 @@ export function placeSourceRules(before: Route[], sourceId: string, ids: number[
   const position = Math.min(first === -1 ? others.length : first, blocker === -1 ? others.length : blocker);
   const otherIds = others.map(({ id }) => id);
   return [...otherIds.slice(0, position), ...ids, ...otherIds.slice(position)];
+}
+
+// The full order after adding a rule: one for every source among its kind, and one for a source
+// with that source's rules, by how much it looks at: exceptions, events, then the rest.
+export function placeNewRule(before: Route[], added: Route): number[] {
+  if (added.sourceId === null) return everySourceFirst([...before, added]).map(({ id }) => id);
+  const rank = ({ conditions: { events, severities, text, field } }: Route) =>
+    severities?.length || text || field ? 0 : events?.length ? 1 : 2;
+  const own = before.filter((rule) => rule.sourceId === added.sourceId);
+  const next = own.findIndex((rule) => rule.enabled && rank(rule) > rank(added));
+  const ids = own.map(({ id }) => id);
+  ids.splice(next === -1 ? ids.length : next, 0, added.id);
+  return placeSourceRules(before, added.sourceId, ids);
 }
 
 // Answers which active mute, if any, silences a message.
@@ -102,6 +107,20 @@ const noMutes: MuteCheck = { forMessage: () => undefined, forRoute: () => undefi
 
 const describeMute = (mute: Mute) =>
   mute.scope === 'source' ? `source ${mute.target} is muted` : `event ${mute.target} is muted`;
+
+// Routes an alert of the hub itself: only rules made for it and mutes of those rules count, and
+// without a match it goes to its default channel.
+export function routeAlert(
+  alert: RoutableMessage,
+  routes: Route[],
+  channels: Parameters<typeof defaultAlertChannel>[1],
+  mutes: MuteCheck = noMutes,
+): RoutePreview {
+  return route(alert, HUB_SOURCE_ID, routes, defaultAlertChannel(alert.event, channels), {
+    ...noMutes,
+    forRoute: mutes.forRoute,
+  });
+}
 
 // Walks the rules in priority order. A matching send rule adds its channel and stops the
 // walk unless it continues matching; a matching drop rule always stops it. With no match
@@ -153,9 +172,11 @@ export function route(
       ? 'rule is turned off'
       : rule.sourceId !== null && rule.sourceId !== sourceId
         ? `applies to ${rule.sourceId} only`
-        : rule.action === 'send' && !rule.channelId
-          ? 'rule has no channel'
-          : conditionsMismatch(rule.conditions, message);
+        : rule.sourceId === null && sourceId === HUB_SOURCE_ID
+          ? "rules for every source leave out the hub's own alerts"
+          : rule.action === 'send' && !rule.channelId
+            ? 'rule has no channel'
+            : conditionsMismatch(rule.conditions, message);
     if (reason) {
       checks.push({ routeId: rule.id, matched: false, reason });
       continue;

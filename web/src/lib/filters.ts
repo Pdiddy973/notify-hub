@@ -7,7 +7,7 @@ export interface LogFilters {
   q?: string;
 }
 
-export const filterKeys = ['source', 'status', 'severity', 'q'] as const;
+const filterKeys = ['source', 'status', 'severity', 'q'] as const;
 
 export function filtersFromParams(params: URLSearchParams): LogFilters {
   const filters: LogFilters = {};

@@ -251,25 +251,39 @@ export function createHub(deps: HubDeps): Hub {
     isHealthy: () => db.ping() && (connection?.isReady() ?? true),
   });
 
+  // Posts through the bot, or to a saved webhook.
+  const senderOf = (bot: DiscordConnection) =>
+    withWebhooks(bot.sender, (id) => readWebhookUrls().get(id), webhookPoster);
+  // Kept for alerts about a database that cannot be read.
+  let webhookUrls = new Map<number, string>();
+  const readWebhookUrls = () => {
+    try {
+      webhookUrls = new Map(settings.webhooks().webhooks.map(({ id, url }) => [id, url]));
+    } catch {
+      // The last known ones are used.
+    }
+    return webhookUrls;
+  };
+
   // Goes past the queue while the bot is connected, for alerts that must not wait in it.
   const postAlertNow = async (
     alert: Parameters<typeof alerts.post>[0],
     options?: Parameters<typeof alerts.postNow>[2],
   ) => {
     if (!connection?.isReady()) postAlert(alert);
-    else if (!(await alerts.postNow(alert, connection.sender, options))) {
+    else if (!(await alerts.postNow(alert, senderOf(connection), options))) {
       app.log.info({ event: alert.event }, 'No alert channel is set; not posted');
     }
   };
-  const postAlert = (alert: Parameters<typeof alerts.post>[0], channelId?: string | null) => {
-    if (!alerts.post(alert, channelId)) {
+  const postAlert = (alert: Parameters<typeof alerts.post>[0]) => {
+    if (!alerts.post(alert)) {
       app.log.info({ event: alert.event }, 'No alert channel is set; not posted');
     }
   };
   // For backups and updates, which must go on when an alert cannot be saved.
-  const notify: typeof postAlert = (alert, channelId) => {
+  const notify: typeof postAlert = (alert) => {
     try {
-      postAlert(alert, channelId);
+      postAlert(alert);
     } catch (err) {
       app.log.error({ err, event: alert.event }, 'Posting an alert failed');
     }
@@ -426,12 +440,7 @@ export function createHub(deps: HubDeps): Hub {
     app.log.info({ guildId }, 'Discord connecting');
     const current = connect({ token, guildId, api: botApi, log: app.log });
     connection = current;
-    const sender = withWebhooks(
-      current.sender,
-      (id) => settings.webhooks().webhooks.find((webhook) => webhook.id === id)?.url,
-      webhookPoster,
-    );
-    const bot = createBot({ api: botApi, sender });
+    const bot = createBot({ api: botApi, sender: senderOf(current) });
     worker = createWorker({
       deliverNext: () => bot.deliverNext(),
       isReady: () => current.isReady(),
@@ -472,7 +481,10 @@ export function createHub(deps: HubDeps): Hub {
       adapters,
       discordConfigured: () => discord.status().configured,
       connection: () => connection,
-      onDatabaseOk: () => alerts.remember(),
+      onDatabaseOk() {
+        alerts.remember();
+        readWebhookUrls();
+      },
     }),
     db,
     post: (alert, direct) => (direct ? postAlertNow(alert, { callerRetries: true }) : postAlert(alert)),

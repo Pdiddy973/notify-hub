@@ -46,7 +46,7 @@ export function kebab(name: string): string {
     .replace(/[^a-z0-9-]/g, '');
 }
 
-export function formatSize(bytes: unknown): string {
+function formatSize(bytes: unknown): string {
   if (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes <= 0) return '';
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];
   let value = bytes;
@@ -80,7 +80,7 @@ export function baseUrl(body: Json, config: Json): string {
 export const optional = (key: 'url' | 'imageUrl' | 'body' | 'key', value: string | undefined) =>
   value ? { [key]: value } : {};
 
-export function releaseFields(release: Json, extra: [string, string][] = []): ArrField[] {
+function releaseFields(release: Json, extra: [string, string][] = []): ArrField[] {
   return fields(
     ['Quality', text(release.quality)],
     ['Size', formatSize(release.size)],
@@ -90,7 +90,7 @@ export function releaseFields(release: Json, extra: [string, string][] = []): Ar
   );
 }
 
-export function fileFields(file: Json, release: Json): ArrField[] {
+function fileFields(file: Json, release: Json): ArrField[] {
   const media = obj(file.mediaInfo);
   const audio = [text(media.audioCodec), text(media.audioChannels)].filter(Boolean).join(' ');
   const size =

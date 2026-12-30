@@ -71,6 +71,13 @@
       "when": 1798376070518,
       "tag": "0009_messages_source_id",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1798669593187,
+      "tag": "0010_hub_alert_rules",
+      "breakpoints": true
     }
   ]
 }

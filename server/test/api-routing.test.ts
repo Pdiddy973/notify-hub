@@ -81,6 +81,52 @@ describe('routing API', () => {
     expect((await api('PUT', '/api/routes/order', { ids: [a.id, a.id] })).statusCode).toBe(409);
   });
 
+  it('keeps rules for every source before the others, and one that takes everything last', async () => {
+    const own = await addRule({ sourceId: SOURCE_ID, channelId: MEDIA });
+    const all = await addRule({ sourceId: null, channelId: FALLBACK });
+    const errors = await addRule({
+      sourceId: null,
+      channelId: ALERTS,
+      conditions: { severities: ['error'] },
+    });
+    const ids = () => hub.db.listRoutes().map(({ id }) => id);
+    expect(ids()).toEqual([errors.id, own.id, all.id]);
+    await api('PUT', '/api/routes/order', { ids: [all.id, own.id, errors.id] });
+    expect(ids()).toEqual([errors.id, own.id, all.id]);
+    await api('PATCH', `/api/routes/${all.id}`, { continueMatching: true });
+    expect(ids()).toEqual([errors.id, all.id, own.id]);
+    await api('PATCH', `/api/routes/${all.id}`, { continueMatching: false });
+    expect(ids()).toEqual([errors.id, own.id, all.id]);
+  });
+
+  it('adds a rule for a source where it is reached, as the preview shows', async () => {
+    const all = await addRule({ sourceId: null, channelId: FALLBACK });
+    const plain = await addRule({ sourceId: SOURCE_ID, channelId: MEDIA });
+    const errors = await addRule({
+      sourceId: SOURCE_ID,
+      channelId: ALERTS,
+      conditions: { severities: ['error'] },
+    });
+    expect(hub.db.listRoutes().map(({ id }) => id)).toEqual([errors.id, plain.id, all.id]);
+  });
+
+  it('previews a new rule where saving it would put it', async () => {
+    await addRule({ sourceId: SOURCE_ID, channelId: MEDIA });
+    const preview = async (draft: object) =>
+      (
+        await api('POST', '/api/routes/preview', {
+          sourceId: SOURCE_ID,
+          event: 'grab',
+          severity: 'error',
+          draft: { channelId: ALERTS, ...draft },
+        })
+      ).json().deliveries;
+    const conditions = { severities: ['error'] };
+    expect(await preview({ sourceId: null, conditions })).toMatchObject([{ channelId: ALERTS }]);
+    expect(await preview({ sourceId: SOURCE_ID, conditions })).toMatchObject([{ channelId: ALERTS }]);
+    expect(await preview({ sourceId: null })).toMatchObject([{ channelId: MEDIA }]);
+  });
+
   it('routes by conditions and priority, fans out with continue, and falls back', async () => {
     await addRule({
       sourceId: null,
@@ -275,7 +321,8 @@ describe('routing API', () => {
       const [, first] = (await save([{ channelId: MEDIA }])).json();
       expect(ids()).toEqual([errors.id, first.id, all.id]);
       // It stays where it was moved.
-      await api('PUT', '/api/routes/order', { ids: [first.id, errors.id, all.id] });
+      // An order from before rules for every source always came first.
+      hub.db.reorderRoutes([first.id, errors.id, all.id]);
       await save([{ id: first.id, channelId: ALERTS }]);
       expect(ids()).toEqual([first.id, errors.id, all.id]);
     });

@@ -4,6 +4,7 @@ import type { Embed, Severity } from './message.js';
 
 // Reserved for messages the hub posts itself, such as alerts.
 export const HUB_SOURCE_ID = 'hub';
+export const HUB_SOURCE_NAME = 'Notify Hub';
 // Reserved for the test source that the first-run setup creates.
 export const TEST_SOURCE_ID = 'test';
 

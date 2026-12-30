@@ -41,7 +41,7 @@ export function compareVersions(a: string, b: string): number {
   return 0;
 }
 
-export const majorOf = (version: string) => parse(version)?.core[0] ?? 0;
+const majorOf = (version: string) => parse(version)?.core[0] ?? 0;
 
 // A GitHub release as the checker reads it.
 export interface ReleaseCandidate {

@@ -1,5 +1,6 @@
 import {
   HUB_SOURCE_ID,
+  HUB_SOURCE_NAME,
   isWebhookDestination,
   type ChannelInfo,
   type DeliveryInfo,
@@ -26,7 +27,7 @@ export function summarizeMessages(
   webhooks: ChannelInfo[] = [],
 ): MessageSummary[] {
   const sourceNames = new Map<string, string>([
-    [HUB_SOURCE_ID, 'Notify Hub'],
+    [HUB_SOURCE_ID, HUB_SOURCE_NAME],
     ...db.listSources().map((source) => [source.id, source.name] as const),
   ]);
   const names = destinationNames(db, webhooks);

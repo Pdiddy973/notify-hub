@@ -3,9 +3,9 @@ import { z } from 'zod';
 // The adapter file format (PLAN.md section 7). This module is bundled into the adapter
 // worker, so it imports only zod.
 
-export const SEVERITIES = ['info', 'success', 'warning', 'error', 'debug'] as const;
+const SEVERITIES = ['info', 'success', 'warning', 'error', 'debug'] as const;
 
-export const adapterIdSchema = z
+const adapterIdSchema = z
   .string()
   .regex(/^[a-z0-9][a-z0-9-]{0,47}$/, 'id must be up to 48 lowercase letters, numbers, and dashes');
 
@@ -45,7 +45,7 @@ const styleSchema = z
 // fetch:<host> allows requests to that host; a port, when given, must match too. fetch:{option}
 // allows the host and port of the address in that url option of the source. shared:<app> lets a
 // source without its own address and key use the ones under Settings, Connected apps.
-export const permissionSchema = z
+const permissionSchema = z
   .string()
   .regex(
     /^(fetch:([a-z0-9.-]+(:\d{1,5})?|\{[a-z_][a-z0-9_]*\})|shared:(radarr|sonarr))$/i,
@@ -71,7 +71,7 @@ export function sharedAppOf(permission: string): SharedAppId | undefined {
 }
 
 // The approved fetch permissions that reach a host other than a Radarr or Sonarr address.
-export function otherFetchHosts(granted: string[]): string[] {
+function otherFetchHosts(granted: string[]): string[] {
   const appUrls = Object.values(SHARED_APPS).map(({ url }) => url);
   return granted.filter((permission) => {
     if (!permission.toLowerCase().startsWith('fetch:')) return false;

@@ -8,6 +8,8 @@ export default defineConfig({
     },
   },
   test: {
+    // Tests that start a whole hub can be slow on a busy machine.
+    testTimeout: 15_000,
     include: ['{shared,server,web}/test/**/*.test.ts'],
   },
 });

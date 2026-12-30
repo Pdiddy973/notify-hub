@@ -52,7 +52,7 @@ export interface RestoreResult {
 }
 
 // The lowest launcher.sh version that handles the marker files.
-export const MIN_LAUNCHER_VERSION = 2;
+const MIN_LAUNCHER_VERSION = 2;
 
 export interface Markers {
   path(file: MarkerFile): string;

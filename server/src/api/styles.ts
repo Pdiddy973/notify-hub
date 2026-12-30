@@ -1,6 +1,9 @@
 import {
   ADAPTER_ERROR_EVENT,
   adapterMessageSchema,
+  HUB_SOURCE_ID,
+  HUB_SOURCE_NAME,
+  hubEvents,
   normalizeEvent,
   sourceParamsSchema,
   sourceStyleSchema,
@@ -101,7 +104,31 @@ export function registerStyleRoutes(
     return recent.map(({ message }) => message).filter(({ event }) => !outdated.has(event));
   };
 
+  // The hub's own alerts, which have a fixed look.
+  const hubInfo = (): SourceStyleInfo => {
+    const timestamp = now().toISOString();
+    const events = Object.entries(hubEvents);
+    return {
+      style: {},
+      sourceName: HUB_SOURCE_NAME,
+      events: Object.fromEntries(events.map(([event, { label }]) => [event, label])),
+      examples: collectExamples(
+        db
+          .listMessages({ source: HUB_SOURCE_ID, limit: EXAMPLE_SCAN })
+          .flatMap(({ normalized }) => normalized ?? []),
+        events.map(([event, { label, severity }]) => ({
+          event,
+          severity,
+          title: label,
+          source: HUB_SOURCE_ID,
+          timestamp,
+        })),
+      ),
+    };
+  };
+
   api.get('/sources/:id/style', async (request): Promise<SourceStyleInfo> => {
+    if (parseWith(sourceParamsSchema, request.params).id === HUB_SOURCE_ID) return hubInfo();
     const source = requireSource(request.params);
     await adaptersReady(adapters);
     const adapter = adapters.get(source.type);

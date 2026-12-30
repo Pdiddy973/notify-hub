@@ -83,8 +83,8 @@ export interface UpdateManagerDeps {
   schema: number;
   fetch: FetchLike;
   log: BackupLog;
-  // Posts a hub alert to the channel, or to the alert channel when none is given.
-  notify(alert: AdapterMessage, channelId?: string | null): void;
+  // Posts a hub alert.
+  notify(alert: AdapterMessage): void;
   status: StatusEvents;
   // Stops the hub so systemd starts it again; code 1 counts as a failed start.
   restart(reason: string, code?: number): void;
@@ -165,8 +165,7 @@ export function createUpdateManager(deps: UpdateManagerDeps): UpdateManager {
   const saveState = (changes: Partial<UpdateState>) =>
     db.setSetting(STATE_KEY, JSON.stringify({ ...readState(), ...changes }));
 
-  const channelId = () => settings.updates().notifyChannelId;
-  const post = (alert: AdapterMessage) => notify(alert, channelId());
+  const post = (alert: AdapterMessage) => notify(alert);
 
   const setProgress = (next: UpdateProgress | undefined) => {
     progress = next;

@@ -1,0 +1,1 @@
+ALTER TABLE `routes` ADD `for_hub` integer DEFAULT false NOT NULL;

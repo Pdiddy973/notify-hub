@@ -37,7 +37,7 @@ shared/              Zod schemas and types used by both
 
 - `npm run dev` starts the server.
 - `npm test` runs the Vitest suite; adapters are tested against fixture payloads.
-- CI runs lint and tests on every push.
+- CI runs lint and tests on every pull request and every push to `main`.
 
 ## Conventions
 

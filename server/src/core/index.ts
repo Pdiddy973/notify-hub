@@ -1,6 +1,8 @@
 import {
   ADAPTER_ERROR_EVENT,
   adapterMessageSchema,
+  HUB_SOURCE_ID,
+  HUB_SOURCE_NAME,
   renderEmbed,
   withEventSeverity,
   withoutStateFields,
@@ -17,7 +19,7 @@ import {
 } from '../adapters/index.js';
 import type { Database, Source, StoredMessage } from '../db/index.js';
 import type { Queue } from '../queue/index.js';
-import { createMuteCheck, route } from './router.js';
+import { createMuteCheck, route, routeAlert } from './router.js';
 import type { SettingsStore } from './settings.js';
 import { isNews, recordState, TEST_USER_AGENT } from './states.js';
 
@@ -124,6 +126,7 @@ export function createPipeline({ db, adapters, queue, settings, onSeen }: Pipeli
 
     reroute(messageId) {
       const stored = db.getMessage(messageId);
+      if (stored?.sourceId === HUB_SOURCE_ID) return rerouteAlert(stored);
       const source = stored && db.getSource(stored.sourceId);
       if (!stored?.normalized?.length || !source) return false;
       const { normalized, headers } = stored;
@@ -135,6 +138,33 @@ export function createPipeline({ db, adapters, queue, settings, onSeen }: Pipeli
       return true;
     },
   };
+
+  // An alert of the hub itself, which has no source.
+  function rerouteAlert({ id, normalized }: StoredMessage): boolean {
+    const alert = normalized?.[0];
+    if (!alert) return false;
+    const { outcome, deliveries } = routeAlert(
+      alert,
+      db.listRoutes(HUB_SOURCE_ID),
+      {
+        alertChannelId: settings.hub().alertChannelId,
+        updateChannelId: settings.updates().notifyChannelId,
+      },
+      createMuteCheck(db.listActiveMutes(new Date().toISOString())),
+    );
+    const embed = renderEmbed(alert, { sourceName: HUB_SOURCE_NAME });
+    db.transaction(() => {
+      db.deleteDeliveries(id);
+      for (const { channelId, routeId, mentions } of deliveries) {
+        queue.enqueue(id, channelId, embed, {
+          ...(routeId === null ? {} : { routeId }),
+          ...(mentions.length ? { content: mentions.join(' ') } : {}),
+        });
+      }
+      db.updateMessage(id, { status: outcome === 'sent' ? 'queued' : outcome });
+    });
+    return true;
+  }
 
   // Routes each message with the current rules and mutes, queueing one delivery per channel.
   // track: a message with a key goes only to the channels for which its state is news.

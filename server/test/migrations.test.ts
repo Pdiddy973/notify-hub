@@ -56,6 +56,7 @@ describe('migrations 0002 and 0003', () => {
         mentions: '[]',
         enabled: 1,
         continue_matching: 0,
+        for_hub: 0,
       },
     ]);
     expect(sqlite.prepare('SELECT route_id, fallback, content, status FROM deliveries').all()).toEqual([

@@ -4,7 +4,7 @@ import type { Database, Delivery } from '../db/index.js';
 export { createWorker, type Worker } from './worker.js';
 
 // Waits before each automatic retry of a failed send.
-export const RETRY_DELAYS_MS = [2_000, 10_000, 60_000, 5 * 60_000, 30 * 60_000];
+const RETRY_DELAYS_MS = [2_000, 10_000, 60_000, 5 * 60_000, 30 * 60_000];
 
 export interface Queue {
   // How the channel was chosen: by a rule, or as the fallback when no rule matched.

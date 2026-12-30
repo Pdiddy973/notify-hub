@@ -1,6 +1,8 @@
 import {
+  everySourceFirst,
   normalizeEvent,
   severities,
+  takesEverything,
   withoutStateFields,
   type MessageDetail,
   type MessageField,
@@ -8,11 +10,10 @@ import {
   type RoutePreview,
   type RoutePreviewRequest,
   type SettingsInfo,
-  type SourceSummary,
 } from '@notify-hub/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { MuteControl } from '../components/MuteControl';
 import {
   Badge,
@@ -21,6 +22,7 @@ import {
   ChannelSelect,
   ConfirmButton,
   ErrorBox,
+  Notice,
   PageHeader,
   SelectField,
   Spinner,
@@ -37,35 +39,34 @@ import {
   useSettings,
   useSources,
 } from '../lib/queries';
+import { hubAlerts, moveItem, readPlan, type RoutedSource } from '../lib/routing';
 import { describeConditions, fieldErrors, RuleForm, RuleTarget, type EditedRule } from './routing/rules';
+import { AllExceptions } from './routing/Exceptions';
 import { SourceRouting } from './routing/SourceRouting';
 
 // The id the hub gives the unsaved rule in previews.
 const DRAFT_ID = 0;
 
-function RuleList({
-  rules,
-  sources,
+// The rules for every source.
+function EveryRuleList({
+  rules: all,
   onEdit,
 }: {
   rules: RouteInfo[];
-  sources: SourceSummary[];
   onEdit: (edited: EditedRule | undefined) => void;
 }) {
   const queryClient = useQueryClient();
   const channelNames = useChannelNames();
-  const sourceNames = new Map(sources.map((source) => [source.id, source.name]));
+  const placed = everySourceFirst(all);
+  const rules = placed.filter(({ sourceId }) => sourceId === null);
   const [editing, setEditing] = useState<number | 'new'>();
   const [dragged, setDragged] = useState<number>();
 
   const reorder = useMutation({
     mutationFn: (ids: number[]) => api<RouteInfo[]>('/routes/order', { method: 'PUT', body: { ids } }),
     onMutate: (ids) => {
-      const byId = new Map(rules.map((rule) => [rule.id, rule]));
-      queryClient.setQueryData<RouteInfo[]>(
-        keys.routes,
-        ids.map((id) => byId.get(id)!),
-      );
+      const byId = new Map(all.map((rule) => [rule.id, rule]));
+      queryClient.setQueryData<RouteInfo[]>(keys.routes, everySourceFirst(ids.map((id) => byId.get(id)!)));
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: keys.routes }),
   });
@@ -82,12 +83,13 @@ function RuleList({
     },
   });
 
+  // A rule that takes everything stays last, so it only moves among its kind.
+  const canMove = (from: number, to: number) =>
+    from !== to && rules[to] !== undefined && takesEverything(rules[from]!) === takesEverything(rules[to]);
   const move = (from: number, to: number) => {
-    if (to < 0 || to >= rules.length || from === to) return;
-    const ids = rules.map((rule) => rule.id);
-    const [id] = ids.splice(from, 1);
-    ids.splice(to, 0, id!);
-    reorder.mutate(ids);
+    if (!canMove(from, to)) return;
+    const others = placed.filter(({ sourceId }) => sourceId !== null);
+    reorder.mutate([...moveItem(rules, from, to), ...others].map(({ id }) => id));
   };
   const error = reorder.error ?? toggle.error ?? remove.error;
   const stopEditing = () => setEditing(undefined);
@@ -95,9 +97,15 @@ function RuleList({
   return (
     <Card className="min-w-0 overflow-hidden">
       <div className="flex items-center gap-3 border-b border-line px-3 py-2">
-        <span className="text-sm text-muted">Checked from the top; drag or use the arrows to reorder.</span>
+        <div className="min-w-0">
+          <h2 className="font-semibold text-white">Every source</h2>
+          <p className="text-xs text-muted">
+            Rules for messages from all sources, also ones you add later. They are checked first, from the
+            top; drag or use the arrows to reorder. The hub's own alerts are left out.
+          </p>
+        </div>
         {editing !== 'new' && (
-          <Button className="ml-auto" onClick={() => setEditing('new')}>
+          <Button className="ml-auto shrink-0" onClick={() => setEditing('new')}>
             Add rule
           </Button>
         )}
@@ -107,17 +115,25 @@ function RuleList({
           <ErrorBox>{errorMessage(error)}</ErrorBox>
         </div>
       )}
-      {editing === 'new' && <RuleForm sources={sources} onDone={stopEditing} onChange={onEdit} />}
+      {rules.length > 0 && placed.some(({ id }, index) => id !== all[index]!.id) && (
+        <div className="border-b border-line p-3">
+          <Notice>
+            Some of these rules are now checked after a source's own rules. The first change you make here
+            puts them in the order shown.
+          </Notice>
+        </div>
+      )}
+      {editing === 'new' && <RuleForm onDone={stopEditing} onChange={onEdit} />}
       {rules.length === 0 && editing !== 'new' && (
         <p className="p-6 text-center text-sm text-muted">
-          No rules yet, so every message goes to the fallback channel, or is logged as unrouted.
+          No rules for every source, so each source's own routing decides.
         </p>
       )}
       <ol>
         {rules.map((rule, index) =>
           editing === rule.id ? (
             <li key={rule.id}>
-              <RuleForm rule={rule} sources={sources} onDone={stopEditing} onChange={onEdit} />
+              <RuleForm rule={rule} onDone={stopEditing} onChange={onEdit} />
             </li>
           ) : (
             <li
@@ -145,11 +161,15 @@ function RuleList({
                   {!rule.enabled && <span className="ml-2 text-xs text-muted">(off)</span>}
                 </span>
                 <span className="block truncate text-xs text-muted">
-                  {rule.sourceId ? (sourceNames.get(rule.sourceId) ?? rule.sourceId) : 'Any source'} ·{' '}
                   {describeConditions(rule)} → <RuleTarget rule={rule} channelNames={channelNames} />
                 </span>
               </span>
               {rule.action === 'drop' && <Badge tone="bad">drops</Badge>}
+              {takesEverything(rule) && (
+                <span title="It takes every message, so the sources' own rules go first">
+                  <Badge>checked last</Badge>
+                </span>
+              )}
               {rule.continueMatching && rule.action === 'send' && <Badge>continues</Badge>}
               <span className="flex flex-wrap items-center gap-1">
                 {rule.action === 'send' && <MuteControl scope="route" target={String(rule.id)} compact />}
@@ -157,7 +177,7 @@ function RuleList({
                   variant="ghost"
                   aria-label="Move up"
                   onClick={() => move(index, index - 1)}
-                  disabled={index === 0}
+                  disabled={!canMove(index, index - 1)}
                 >
                   ↑
                 </Button>
@@ -165,7 +185,7 @@ function RuleList({
                   variant="ghost"
                   aria-label="Move down"
                   onClick={() => move(index, index + 1)}
-                  disabled={index === rules.length - 1}
+                  disabled={!canMove(index, index + 1)}
                 >
                   ↓
                 </Button>
@@ -213,7 +233,9 @@ function FallbackChannel() {
         channels={channels.data ?? []}
         emptyLabel="None: log them as unrouted"
       />
-      <p className="text-xs text-muted">Receives messages that no rule matched.</p>
+      <p className="text-xs text-muted">
+        Receives messages that no rule matched. The hub's own alerts go to the alert channel instead.
+      </p>
       {save.error && <ErrorBox>{errorMessage(save.error)}</ErrorBox>}
     </Card>
   );
@@ -233,7 +255,7 @@ function RuleTester({
   edited,
 }: {
   rules: RouteInfo[];
-  sources: SourceSummary[];
+  sources: RoutedSource[];
   // Used until another source is picked in the tester.
   selected?: string;
   edited?: EditedRule;
@@ -375,16 +397,18 @@ function RuleTester({
               preview.data.deliveries
                 .map(
                   (d) =>
-                    `${destinationLabel(d.channelId, channelNames)}${d.routeId === null ? ' (fallback)' : ''}${
+                    `${destinationLabel(d.channelId, channelNames)}${d.routeId !== null ? '' : sourceId === hubAlerts.id ? ' (default)' : ' (fallback)'}${
                       d.mentions.length ? ` with ${d.mentions.join(' ')}` : ''
                     }`,
                 )
                 .join(', ')
             ) : (
               <span className="text-warn">
-                {preview.data.belowMinimum
-                  ? "nowhere; it is below the source's minimum severity"
-                  : outcomeText[preview.data.outcome]}
+                {sourceId === hubAlerts.id && preview.data.outcome === 'unrouted'
+                  ? 'nowhere; no alert channel is set'
+                  : preview.data.belowMinimum
+                    ? "nowhere; it is below the source's minimum severity"
+                    : outcomeText[preview.data.outcome]}
               </span>
             )}
           </div>
@@ -408,61 +432,143 @@ function RuleTester({
   );
 }
 
-const tabClass = (active: boolean) =>
-  `rounded px-3 py-1.5 text-sm ${active ? 'bg-raised font-medium text-white' : 'text-muted hover:text-ink'}`;
+type View = 'every' | 'exceptions' | 'source';
+
+const checkOrder: { name: string; view?: View }[] = [
+  { name: 'Every source', view: 'every' },
+  { name: 'Exceptions', view: 'exceptions' },
+  { name: "The source's events", view: 'source' },
+  { name: 'Fallback channel' },
+];
+
+function CheckOrder({ view }: { view: View }) {
+  return (
+    <Card className="space-y-2 p-4">
+      <h2 className="font-semibold text-white">Order of checking</h2>
+      <ol className="space-y-1 text-sm">
+        {checkOrder.map((step, index) => (
+          <li
+            key={step.name}
+            className={`flex gap-3 rounded px-2 py-1.5 ${step.view === view ? 'bg-raised text-white' : 'text-muted'}`}
+          >
+            <span className="tabular-nums">{index + 1}</span>
+            {step.name}
+          </li>
+        ))}
+      </ol>
+      <p className="text-xs text-muted">The first match stops, unless it is set to go on.</p>
+    </Card>
+  );
+}
+
+function NavItem({
+  name,
+  active,
+  onClick,
+  count,
+  off,
+}: {
+  name: string;
+  active: boolean;
+  onClick: () => void;
+  count?: number;
+  off?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      aria-current={active}
+      onClick={onClick}
+      className={`flex items-center gap-2 rounded px-3 py-2 text-left text-sm whitespace-nowrap ${
+        active ? 'bg-raised font-medium text-white' : 'text-muted hover:bg-surface hover:text-ink'
+      }`}
+    >
+      <span className="truncate">{name}</span>
+      {!!count && (
+        <span className="lg:ml-auto">
+          <Badge>{count}</Badge>
+        </span>
+      )}
+      {off && <Badge>off</Badge>}
+    </button>
+  );
+}
+
+const navHeading = 'hidden px-3 pb-1 text-xs font-semibold text-muted lg:block';
 
 export function RoutingPage() {
   const routes = useRoutes();
   const sources = useSources();
   const [params, setParams] = useSearchParams();
   const [edited, setEdited] = useState<EditedRule>();
-  const ready = routes.data && sources.data;
-  const showAll = params.get('view') === 'rules';
-  const wanted = params.get('s');
-  const selected = sources.data?.some(({ id }) => id === wanted) ? wanted! : sources.data?.[0]?.id;
+  const routed = [...(sources.data ?? []), hubAlerts];
+  const wanted = params.get('view');
+  const view: View = wanted === 'every' || wanted === 'exceptions' ? wanted : 'source';
+  const selected = routed.find(({ id }) => id === params.get('s')) ?? routed[0]!;
+  const show = (next: Record<string, string>) => setParams(next, { replace: true });
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title="Routing">
-        <button
-          type="button"
-          aria-pressed={!showAll}
-          className={tabClass(!showAll)}
-          onClick={() => setParams({})}
-        >
-          By source
-        </button>
-        <button
-          type="button"
-          aria-pressed={showAll}
-          className={tabClass(showAll)}
-          onClick={() => setParams({ view: 'rules' })}
-        >
-          All rules
-        </button>
-      </PageHeader>
+      <PageHeader title="Routing" />
       {(routes.isError || sources.isError) && (
         <ErrorBox>{errorMessage(routes.error ?? sources.error)}</ErrorBox>
       )}
-      {!ready && !routes.isError && !sources.isError && <Spinner />}
-      {ready && (
+      {(!routes.data || !sources.data) && !routes.isError && !sources.isError && <Spinner />}
+      {routes.data && sources.data && (
         <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_28rem]">
-          {showAll ? (
-            <RuleList rules={routes.data} sources={sources.data} onEdit={setEdited} />
-          ) : (
-            <SourceRouting
-              rules={routes.data}
-              sources={sources.data}
-              selected={selected}
-              onSelect={(id) => setParams({ s: id }, { replace: true })}
-            />
-          )}
+          <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[12rem_minmax(0,1fr)]">
+            <nav aria-label="Routing" className="flex min-w-0 gap-1 overflow-x-auto lg:flex-col">
+              <div className={navHeading}>Routing rules</div>
+              <NavItem
+                name="Every source"
+                active={view === 'every'}
+                onClick={() => show({ view: 'every' })}
+                count={routes.data.filter(({ sourceId }) => sourceId === null).length}
+              />
+              <NavItem
+                name="Exceptions"
+                active={view === 'exceptions'}
+                onClick={() => show({ view: 'exceptions' })}
+                count={routed.reduce((n, { id }) => n + readPlan(routes.data, id).exceptions.length, 0)}
+              />
+              <div
+                role="separator"
+                className="mx-1 border-l border-line lg:mx-0 lg:my-2 lg:border-t lg:border-l-0"
+              />
+              <div className={navHeading}>Sources</div>
+              {routed.map(({ id, name, enabled }) => (
+                <NavItem
+                  key={id}
+                  name={name}
+                  active={view === 'source' && id === selected.id}
+                  onClick={() => show({ s: id })}
+                  off={!enabled}
+                />
+              ))}
+              {routed.length === 1 && (
+                <Link
+                  to="/sources"
+                  className="px-3 py-2 text-sm whitespace-nowrap text-accent hover:underline"
+                >
+                  Add a source
+                </Link>
+              )}
+            </nav>
+            {view === 'every' ? (
+              <EveryRuleList rules={routes.data} onEdit={setEdited} />
+            ) : view === 'exceptions' ? (
+              <AllExceptions rules={routes.data} sources={routed} onEdit={setEdited} />
+            ) : (
+              <SourceRouting rules={routes.data} source={selected} onEdit={setEdited} />
+            )}
+          </div>
           <div className="flex min-w-0 flex-col gap-4">
+            <CheckOrder view={view} />
             <FallbackChannel />
             <RuleTester
               rules={routes.data}
-              sources={sources.data}
-              selected={showAll ? undefined : selected}
+              sources={routed}
+              selected={view === 'source' ? selected.id : edited?.request.sourceId || undefined}
               edited={edited}
             />
           </div>
