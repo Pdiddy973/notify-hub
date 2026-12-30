@@ -23,7 +23,6 @@ import {
   ConfirmButton,
   ErrorBox,
   Notice,
-  PageHeader,
   SelectField,
   Spinner,
   TextField,
@@ -494,7 +493,7 @@ function NavItem({
   );
 }
 
-const navHeading = 'hidden px-3 pb-1 text-xs font-semibold text-muted lg:block';
+const navHeading = 'hidden px-3 pb-1 text-lg font-semibold text-white lg:block';
 
 export function RoutingPage() {
   const routes = useRoutes();
@@ -509,7 +508,7 @@ export function RoutingPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title="Routing" />
+      <h1 className="sr-only">Routing</h1>
       {(routes.isError || sources.isError) && (
         <ErrorBox>{errorMessage(routes.error ?? sources.error)}</ErrorBox>
       )}
@@ -518,7 +517,7 @@ export function RoutingPage() {
         <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_28rem]">
           <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[12rem_minmax(0,1fr)]">
             <nav aria-label="Routing" className="flex min-w-0 gap-1 overflow-x-auto lg:flex-col">
-              <div className={navHeading}>Routing rules</div>
+              <h2 className={navHeading}>Routing rules</h2>
               <NavItem
                 name="Every source"
                 active={view === 'every'}
@@ -535,7 +534,7 @@ export function RoutingPage() {
                 role="separator"
                 className="mx-1 border-l border-line lg:mx-0 lg:my-2 lg:border-t lg:border-l-0"
               />
-              <div className={navHeading}>Sources</div>
+              <h2 className={navHeading}>Sources</h2>
               {routed.map(({ id, name, enabled }) => (
                 <NavItem
                   key={id}
