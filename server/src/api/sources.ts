@@ -28,7 +28,7 @@ import { adaptersReady } from './adapters.js';
 import { ApiProblem, fieldProblem, parseWith } from './errors.js';
 
 // How long the token from before a rotation keeps working.
-export const ROTATION_GRACE_MS = 10 * 60 * 1000;
+const ROTATION_GRACE_MS = 10 * 60 * 1000;
 
 // A preview shows one message per event, picked from the newest ones.
 const PREVIEW_SCAN = 100;

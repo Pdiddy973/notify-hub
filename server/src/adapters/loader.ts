@@ -162,7 +162,7 @@ function sampleProblems(outcomes: SampleOutcome[], slot: string, lookup: SourceM
   });
 }
 
-export function statusOf(state: { error?: string; adapter?: LoadedAdapter }): AdapterStatus {
+function statusOf(state: { error?: string; adapter?: LoadedAdapter }): AdapterStatus {
   if (state.error) return 'error';
   return state.adapter?.sampleProblems.length ? 'samples-failing' : 'ok';
 }

@@ -4,7 +4,7 @@ import { isIP } from 'node:net';
 import { settingKeys, type Database } from '../db/index.js';
 import { plainAddress } from '../ingest/guard.js';
 
-export const SESSION_COOKIE = 'nh_session';
+const SESSION_COOKIE = 'nh_session';
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 const hashId = (id: string) => createHash('sha256').update(id).digest('hex');

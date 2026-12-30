@@ -15,7 +15,7 @@ import { renderEmbed } from '../core/index.js';
 import { ApiProblem, fieldProblem, parseWith } from './errors.js';
 
 // How long a request waits for the adapters to finish loading.
-export const ADAPTERS_WAIT_MS = 15_000;
+const ADAPTERS_WAIT_MS = 15_000;
 
 // Waits for the adapters, answering 503 in place of hanging when loading is stuck.
 export async function adaptersReady(adapters: AdapterRegistry, ms = ADAPTERS_WAIT_MS): Promise<void> {

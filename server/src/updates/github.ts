@@ -3,7 +3,7 @@ import { open } from 'node:fs/promises';
 import type { ReleaseCandidate } from './eligibility.js';
 
 // Updates come only from this repository's releases.
-export const REPOSITORY = 'Pdiddy973/notify-hub';
+const REPOSITORY = 'Pdiddy973/notify-hub';
 const RELEASES_URL = `https://api.github.com/repos/${REPOSITORY}/releases?per_page=30`;
 const ASSET_PATH_PREFIX = `/${REPOSITORY}/releases/download/`;
 // The API, and the hosts GitHub redirects release downloads to.

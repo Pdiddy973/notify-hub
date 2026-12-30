@@ -25,11 +25,11 @@ export interface CertificateOptions {
   create?: CreateCertificate;
 }
 
-export const CERTIFICATE_DAYS = 3650;
+const CERTIFICATE_DAYS = 3650;
 const DNS_NAME = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,62})(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}))*$/;
 
 // This machine's host name, localhost, and its non-internal IPv4 addresses.
-export function defaultAltNames(): string[] {
+function defaultAltNames(): string[] {
   const names = new Set(['DNS:localhost', 'IP:127.0.0.1', 'IP:::1']);
   const host = hostname();
   if (DNS_NAME.test(host)) names.add(`DNS:${host}`);
@@ -43,7 +43,7 @@ export function defaultAltNames(): string[] {
 
 // Creates the certificate with the openssl command. It is an end-entity certificate for
 // servers only: Firefox refuses a self-signed CA certificate used by a website.
-export const createWithOpenssl: CreateCertificate = (keyPath, certPath, altNames) => {
+const createWithOpenssl: CreateCertificate = (keyPath, certPath, altNames) => {
   const configPath = `${certPath}.cnf`;
   writeFileSync(
     configPath,

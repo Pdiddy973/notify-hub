@@ -27,7 +27,7 @@ export function fillTemplate(template: string, scope: Scope): string {
 
 // Like fillTemplate, but empty when every placeholder is empty, so '{{body.ping}} ms'
 // leaves the part out instead of showing ' ms'.
-export function fillOptional(template: string, scope: Scope): string {
+function fillOptional(template: string, scope: Scope): string {
   let placeholders = 0;
   let filled = 0;
   const text = template.replace(PLACEHOLDER, (_, path: string) => {
