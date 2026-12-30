@@ -2,6 +2,7 @@ import {
   renderEmbed,
   severities,
   severityColors,
+  withEventSeverity,
   type EmbedLayout,
   type FieldLayout,
   type MessageField,
@@ -325,6 +326,13 @@ function StyleEditor({ sourceId, info }: { sourceId: string; info: SourceStyleIn
   const layout = scope ? own : (style.layout ?? {});
   const setLayout = (next: EmbedLayout) =>
     edit(scope ? { events: { ...style.events, [scope]: next } } : { layout: next });
+  const setSeverity = (severity: string) =>
+    edit({
+      severities: Object.fromEntries([
+        ...Object.entries(style.severities ?? {}).filter(([event]) => event !== scope),
+        ...(severity ? [[scope, severity]] : []),
+      ]) as SourceStyle['severities'],
+    });
   const removeOwn = () =>
     edit({
       events: Object.fromEntries(Object.entries(style.events ?? {}).filter(([event]) => event !== scope)),
@@ -332,7 +340,11 @@ function StyleEditor({ sourceId, info }: { sourceId: string; info: SourceStyleIn
 
   // Known events, and events with a layout that were not seen lately.
   const events = [
-    ...new Set([...knownEvents(info).map(({ name }) => name), ...Object.keys(style.events ?? {})]),
+    ...new Set([
+      ...knownEvents(info).map(({ name }) => name),
+      ...Object.keys(style.events ?? {}),
+      ...Object.keys(style.severities ?? {}),
+    ]),
   ];
   const example =
     examples.find(({ message }) => message.event === (scope || shown)) ?? (scope ? undefined : examples[0]);
@@ -345,17 +357,44 @@ function StyleEditor({ sourceId, info }: { sourceId: string; info: SourceStyleIn
       <Card className="order-2 min-w-0 xl:order-1">
         <Section
           title="Layout for"
-          hint="Pick an event to give it its own color and layout. An event without its own layout uses the one for every event."
+          hint="Pick an event to give it its own severity, color, and layout. An event without its own layout uses the one for every event."
         >
           <SelectField label="Event" value={scope} onChange={(e) => setScope(e.target.value)}>
             <option value="">Every event</option>
             {events.map((event) => (
               <option key={event} value={event}>
                 {event}
-                {style.events && Object.hasOwn(style.events, event) ? ' (own layout)' : ''}
+                {[
+                  style.events && Object.hasOwn(style.events, event) ? 'own layout' : '',
+                  style.severities && Object.hasOwn(style.severities, event) ? style.severities[event] : '',
+                ]
+                  .filter(Boolean)
+                  .map((note) => ` (${note})`)
+                  .join('')}
               </option>
             ))}
           </SelectField>
+          {scope && (
+            <div className="space-y-1">
+              <SelectField
+                label="Severity"
+                value={
+                  style.severities && Object.hasOwn(style.severities, scope) ? style.severities[scope] : ''
+                }
+                onChange={(e) => setSeverity(e.target.value)}
+              >
+                <option value="">As the adapter sends it</option>
+                {severities.map((severity) => (
+                  <option key={severity} value={severity}>
+                    {severity}
+                  </option>
+                ))}
+              </SelectField>
+              <p className="text-xs text-muted">
+                Set before routing, so rules, mutes, the minimum severity, and the color all use it.
+              </p>
+            </div>
+          )}
           {scope && !layout && (
             <div className="space-y-2">
               <p className="text-sm">{scope} uses the layout for every event.</p>
@@ -443,7 +482,7 @@ function StyleEditor({ sourceId, info }: { sourceId: string; info: SourceStyleIn
           {example ? (
             <>
               <EmbedPreview
-                embed={renderEmbed(example.message, {
+                embed={renderEmbed(withEventSeverity(example.message, style), {
                   sourceName: info.sourceName,
                   icon: info.adapterIcon,
                   colors: info.adapterColors,

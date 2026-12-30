@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { adapterMessageSchema } from '@notify-hub/shared';
 import type { AdapterRegistry } from '../src/adapters/index.js';
 import { createAdapterFolder, fixture, type AdapterFolder } from './support/adapters.js';
+import truenasAdapter from '../src/adapters/builtin/truenas.js';
 
 describe('Proxmox, TrueNAS, and the other Servarr events', () => {
   let folder: AdapterFolder;
@@ -24,9 +25,9 @@ describe('Proxmox, TrueNAS, and the other Servarr events', () => {
     ['proxmox/backup-failed', 'backup', 'error', /^Backup on pve: 2 of 16 guests failed$/],
     ['proxmox/mail-returned', 'mail-returned', 'warning', /^pve could not deliver an email$/],
     ['proxmox/zfs-resilver', 'system-mail', 'info', /^ZFS resilver_finish event for AppStorage on pve$/],
-    ['truenas/new-alert', 'alert', 'info', /^nas: Updates are available for 1 application: scrutiny$/],
-    ['truenas/cleared', 'alert-cleared', 'debug', /^nas, cleared: Updates are available/],
-    ['truenas/errors', 'alert', 'error', /^nas: 2 uncorrectable errors reported for sds \(SERIAL1\)\.$/],
+    ['truenas/new-alert', 'update', 'info', /^nas: Updates are available for 1 application: scrutiny$/],
+    ['truenas/cleared', 'update-cleared', 'debug', /^nas, cleared: Updates are available/],
+    ['truenas/errors', 'disk', 'error', /^nas: 2 uncorrectable errors reported for sds \(SERIAL1\)\.$/],
     ['truenas/test', 'test', 'debug', /^nas: test alert$/],
     ['sonarr/manual-interaction', 'manual-interaction-required', 'warning', /^Needs a manual import: Blade/],
     ['sonarr/episode-file-delete', 'episode-file-delete', 'debug', /^File deleted: FROM S01E02$/],
@@ -60,14 +61,91 @@ describe('Proxmox, TrueNAS, and the other Servarr events', () => {
     expect(await run('proxmox', { ...body, message })).toMatchObject({ severity: 'error' });
   });
 
-  it('lists several TrueNAS alerts and what cleared', async () => {
-    const message = await run('truenas', {
-      text:
-        'TrueNAS @ nas  \n  \nNew alerts:\n\n  * One thing\n  * Pool tank is DEGRADED\n\n' +
-        'The following alerts have been cleared:\n\n  * Old thing\n\nCurrent alerts:\n\n  * One thing\n',
-    });
-    expect(message).toMatchObject({ severity: 'error', title: 'nas: 2 new alerts' });
-    expect(message.body).toBe('- One thing\n- Pool tank is DEGRADED\n\nCleared:\n- Old thing');
+  const truenasAll = async (text: string) => {
+    const messages = await loader.normalize('truenas', { body: { text }, headers: {}, config: {} });
+    for (const message of messages) adapterMessageSchema.parse(message);
+    return messages as Record<string, unknown>[];
+  };
+
+  it('posts each TrueNAS alert on its own, new ones first', async () => {
+    const messages = await truenasAll(
+      'TrueNAS @ nas  \n  \nNew alerts:\n\n  * One thing\n  * Pool tank is DEGRADED\n\n' +
+        'These alerts have been cleared:\n\n  * Old thing\n  * UPS ups is on battery power.\n\n' +
+        'Current alerts:\n\n  * One thing\n  * Pool tank is DEGRADED\n',
+    );
+    expect(messages.map(({ event, severity, title }) => [event, severity, title])).toEqual([
+      ['alert', 'warning', 'nas: One thing'],
+      ['pool', 'error', 'nas: Pool tank is DEGRADED'],
+      ['alert-cleared', 'success', 'nas, cleared: Old thing'],
+      ['ups-cleared', 'success', 'nas, cleared: UPS ups is on battery power.'],
+    ]);
+    expect(messages[0]!.fields).toEqual([{ name: 'Active alerts', value: '2', inline: true }]);
+  });
+
+  it('posts only the new TrueNAS alert when one replaces another, and not for another pool', async () => {
+    const messages = await truenasAll(
+      "TrueNAS @ nas  \n  \nNew alert:\n\n  * Space usage for pool 'tank' is 96%.\n\n" +
+        "These alerts have been cleared:\n\n  * Space usage for pool 'tank' is 91%.\n" +
+        "  * Space usage for pool 'other' is 91%.\n",
+    );
+    expect(messages.map(({ event, title }) => [event, title])).toEqual([
+      ['pool', "nas: Space usage for pool 'tank' is 96%."],
+      ['pool-cleared', "nas, cleared: Space usage for pool 'other' is 91%."],
+    ]);
+  });
+
+  const replacing = async (added: string, cleared: string) =>
+    (
+      await truenasAll(
+        `TrueNAS @ nas\n\nNew alert:\n\n  * ${added}\n\n` +
+          `The following alert has been cleared:\n\n  * ${cleared}\n`,
+      )
+    ).length;
+
+  it.each([
+    ['Pool tank1 state is DEGRADED: x', 'Pool tank2 state is DEGRADED: x'],
+    [
+      '2 uncorrectable errors reported for nvme0n1 (S1).',
+      '1 uncorrectable errors reported for nvme1n1 (S1).',
+    ],
+    ['sda (1001) failed a SMART selftest.', 'sda (1002) failed a SMART selftest.'],
+    ['Replication "backup 1" failed: x.', 'Replication "backup 2" failed: x.'],
+    [
+      'Controller A - 3 SSH login failures in the last 24 hours',
+      'Controller B - 2 SSH login failures in the last 24 hours',
+    ],
+  ])('posts both %s and the cleared %s', async (added, cleared) => {
+    expect(await replacing(added, cleared)).toBe(2);
+  });
+
+  it.each([
+    ['3 SSH login failures in the last 24 hours', '2 SSH login failures in the last 24 hours'],
+    [
+      'Controller A - 3 SSH login failures in the last 24 hours',
+      'Controller A - 2 SSH login failures in the last 24 hours',
+    ],
+    ["Certificate 'web' is expiring within 4 days.", "Certificate 'web' is expiring within 5 days."],
+    [
+      'Disk sda (with serial: 1001) critical temperature threshold is 60 degrees celsius and the current temp is 62 degrees celsius',
+      'Disk sda (with serial: 1001) critical temperature threshold is 60 degrees celsius and the current temp is 61 degrees celsius',
+    ],
+    [
+      'Refquota exceeded on dataset tank/a. Used 91.20% (9.1 GiB of 10 GiB).',
+      'Refquota exceeded on dataset tank/a. Used 85.00% (8.5 GiB of 10 GiB).',
+    ],
+    [
+      'Your system has more snapshots (10002) than recommended (10000).',
+      'Your system has more snapshots (10001) than recommended (10000).',
+    ],
+  ])('posts only %s when it replaces %s', async (added, cleared) => {
+    expect(await replacing(added, cleared)).toBe(1);
+  });
+
+  it('has a TrueNAS sample for every category', async () => {
+    const sample = truenasAdapter.samples.find(({ name }) => name === 'every category')!;
+    const messages = await truenasAll(String((sample.body as { text: string }).text));
+    const events = Object.keys(truenasAdapter.events).filter((event) => !['test', 'message'].includes(event));
+    expect(messages.map(({ event }) => event).sort()).toEqual(events.sort());
   });
 
   // Written by hand: no failing pool or disk has been captured.
@@ -75,18 +153,27 @@ describe('Proxmox, TrueNAS, and the other Servarr events', () => {
     run('truenas', { text: `TrueNAS @ nas  \n  \nNew alert:\n\n${lines.join('\n')}\n` });
 
   it('keeps the disks of a TrueNAS pool alert with their pool', async () => {
-    const message = await truenas(
-      '  * Pool tank state is DEGRADED. The following devices are not healthy:',
-      '',
-      '      * Disk A is FAULTED',
-      '      * Disk B is REMOVED',
-      '  * Other thing',
+    const messages = await truenasAll(
+      [
+        'TrueNAS @ nas',
+        '',
+        'New alerts:',
+        '  * Pool tank state is DEGRADED. The following devices are not healthy:',
+        '',
+        '      * Disk A is FAULTED',
+        '      * Disk B is REMOVED',
+        '  * Other thing',
+      ].join('\n'),
     );
-    expect(message).toMatchObject({ severity: 'error', title: 'nas: 2 new alerts' });
-    expect(message.body).toBe(
-      '- Pool tank state is DEGRADED. The following devices are not healthy:\n  - Disk A is FAULTED\n' +
-        '  - Disk B is REMOVED\n- Other thing',
-    );
+    expect(messages).toHaveLength(2);
+    expect(messages[0]).toMatchObject({
+      event: 'pool',
+      severity: 'error',
+      title: 'nas: Pool tank state is DEGRADED. The following devices are not healthy:',
+      body:
+        'Pool tank state is DEGRADED. The following devices are not healthy:\n  - Disk A is FAULTED\n' +
+        '  - Disk B is REMOVED',
+    });
   });
 
   it('gives a long TrueNAS alert in full in the body', async () => {
@@ -97,15 +184,64 @@ describe('Proxmox, TrueNAS, and the other Servarr events', () => {
   });
 
   it.each([
-    ['Pool tank state is SUSPENDED', 'error'],
-    ['Pool tank is unavailable', 'error'],
-    ['Device: /dev/sda, 8 Currently unreadable (pending) sectors.', 'error'],
-    ["Scrub of pool 'tank' has finished.", 'info'],
-    ["Scrub of pool 'tank' has finished with 0 errors.", 'info'],
-    ["Scrub of pool 'tank' has finished with 3 errors.", 'error'],
-    ['Certificate expires in 10 days', 'warning'],
-  ])('judges the TrueNAS alert %s as %s', async (alert, severity) => {
-    expect(await truenas(`  * ${alert}`)).toMatchObject({ severity });
+    ['Pool tank state is SUSPENDED', 'pool', 'error'],
+    ['Pool tank is unavailable', 'pool', 'error'],
+    ['Device: /dev/sda, 8 Currently unreadable (pending) sectors.', 'disk', 'error'],
+    ["Scrub of pool 'tank' has finished.", 'pool', 'info'],
+    ["Scrub of pool 'tank' has finished with 0 errors.", 'pool', 'info'],
+    ["Scrub of pool 'tank' has finished with 3 errors.", 'pool', 'error'],
+    ['Certificate expires in 10 days', 'certificate', 'warning'],
+    ["Scrub of pool 'tank' has started. Performance may be degraded during this time.", 'pool', 'info'],
+    ['A new check has failed', 'alert', 'error'],
+    ['3 SSH login failures in the last 24 hours', 'security', 'warning'],
+    ['Replication "nightly" succeeded.', 'replication', 'success'],
+    ['Replication "nightly" failed: connection refused.', 'replication', 'error'],
+    ['Snapshot Task For Dataset "tank/media" failed: dataset is busy.', 'snapshot', 'error'],
+    ['Cloud sync task "offsite" failed.', 'cloud-task', 'error'],
+    ['UPS ups is on battery power.', 'ups', 'error'],
+    ['UPS ups is on line power.', 'ups', 'success'],
+    ["Certificate 'web' is expiring within 5 days.", 'certificate', 'warning'],
+    ['NTP health check failed - No Active NTP peers', 'network', 'warning'],
+    ['Sda (SERIAL1) failed a SMART selftest.', 'disk', 'error'],
+    ['1 correctable memory errors occurred in the last 24 hours.', 'hardware', 'warning'],
+    ['Failed to start docker for Applications: no space left on device', 'app', 'error'],
+    ['NFS shares have invalid names: media', 'sharing', 'error'],
+    ['Failover failed. Check /var/log/failover.log on both controllers.', 'ha', 'error'],
+    ['The syslog-ng service is not running.', 'system', 'warning'],
+    ["Space usage for pool 'tank' is 86%.", 'pool', 'warning'],
+    ["Space usage for pool 'tank' is 96%.", 'pool', 'error'],
+    ['Controller A - Pool tank state is DEGRADED: One or more devices are faulted.', 'pool', 'error'],
+    ['Active Controller (B) - 3 SSH login failures in the last 24 hours', 'security', 'warning'],
+  ])('files the TrueNAS alert %s under %s as %s', async (alert, event, severity) => {
+    expect(await truenas(`  * ${alert}`)).toMatchObject({ event, severity });
+  });
+
+  it.each([
+    ['A system update is available. Go to System → Update to download and apply the update.'],
+    ['Updates are available for 2 applications: scrutiny, plex'],
+    [
+      "New ZFS version or feature flags are available for pool 'tank'. Upgrading pools is a one-time process.",
+    ],
+    [
+      'Standby Controller (A) - A system update is available. Go to System → Update to download and apply the update.',
+    ],
+  ])('calls the TrueNAS alert %s an update', async (alert) => {
+    expect(await truenas(`  * ${alert}`)).toMatchObject({ event: 'update', severity: 'info' });
+  });
+
+  it('gives cleared successes a quiet message and cleared problems a success', async () => {
+    const cleared = (alert: string) =>
+      run('truenas', {
+        text: `TrueNAS @ nas  \n  \nThe following alert has been cleared:\n\n  * ${alert}\n`,
+      });
+    expect(await cleared('Replication "nightly" succeeded.')).toMatchObject({
+      event: 'replication-cleared',
+      severity: 'debug',
+    });
+    expect(await cleared('UPS ups is on battery power.')).toMatchObject({
+      event: 'ups-cleared',
+      severity: 'success',
+    });
   });
 
   it.each([

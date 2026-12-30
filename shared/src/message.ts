@@ -37,11 +37,17 @@ export const standardMessageSchema = z.object({
   timestamp: z.string(),
   // Identifies what the message is about, for state tracking.
   key: z.string().optional(),
+  // What the adapter sent, when the source's style gives the event another severity.
+  adapterSeverity: severitySchema.optional(),
 });
 export type StandardMessage = z.infer<typeof standardMessageSchema>;
 
 // What an adapter returns; the pipeline adds the source and the received time.
-export const adapterMessageSchema = standardMessageSchema.omit({ source: true, timestamp: true });
+export const adapterMessageSchema = standardMessageSchema.omit({
+  source: true,
+  timestamp: true,
+  adapterSeverity: true,
+});
 export type AdapterMessage = z.infer<typeof adapterMessageSchema>;
 
 // The Discord embed the renderer builds from a standard message.

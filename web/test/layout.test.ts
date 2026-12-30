@@ -70,8 +70,12 @@ describe('embed layout editor', () => {
         colors: { info: undefined },
         layout: { title: '', footer: undefined },
         events: { grab: { fields: [{ name: 'Size', show: true, label: '' }] }, import: {} },
+        severities: { grab: 'error', import: undefined },
       }),
-    ).toEqual({ events: { grab: { fields: [{ name: 'Size', show: true }] }, import: {} } });
+    ).toEqual({
+      events: { grab: { fields: [{ name: 'Size', show: true }] }, import: {} },
+      severities: { grab: 'error' },
+    });
   });
 
   it('compares styles by their choices', () => {

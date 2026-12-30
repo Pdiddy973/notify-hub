@@ -169,7 +169,7 @@ An adapter turns one service's request into standard messages. Each adapter is a
 | Kometa | The `webhooks` section of `config.yml` | `run-start`, `run-end`, `error`, `version`, `created`, `changes`, `delete` |
 | Seerr | Settings, Notifications, Webhook, with the default JSON payload | `media-pending`, `media-approved`, `media-auto-approved`, `media-available`, `media-declined`, `media-failed`, `issue-created`, `issue-comment`, `issue-resolved`, `issue-reopened`, `test` |
 | Proxmox | Datacenter, Notifications, Webhook, with the body from the source page | `backup`, `system-mail`, `mail-returned` |
-| TrueNAS | Alert settings, an alert service of type Slack | `alert`, `alert-cleared`, `test` |
+| TrueNAS | Alert settings, an alert service of type Slack | One message per alert, by category: `pool`, `disk`, `hardware`, `ups`, `replication`, `snapshot`, `rsync`, `cloud-task`, `certificate`, `app`, `network`, `security`, `sharing`, `ha`, `system`, `update`, and `alert` for one the hub does not know, each with a `-cleared` twin such as `pool-cleared`; also `test` |
 | Uptime Kuma | Settings, Notifications, Webhook, with the custom body from the source page | `monitor-down`, `monitor-up`, `monitor-pending`, `monitor-maintenance`, `expiry`, `test` |
 | Health check | The script below, on each machine | `health-check`, posted only when a check's status changes |
 | Standard message | Any script or service that can send JSON | Whatever you send, in the format below |
@@ -501,9 +501,10 @@ The **Formatting** page sets the look of each source, with a preview next to the
 - **Parts:** turn off the source name and icon, the link, the text, the event name, or the time. The image can be large, small in the corner, or off. Discord sets the order of these parts.
 - **Title:** write your own with `{{title}}`, `{{event}}`, `{{severity}}`, `{{source}}`, or a field name such as `{{Quality}}`. When nothing is left, the normal title is used.
 - **One event:** pick an event and give it its own layout and color, which replace the ones for every event.
+- **Severity:** pick an event and give it another severity than the adapter sends, such as making TrueNAS `update` a warning. It is set before routing, so routing rules, mutes, the source's minimum severity, and the color all use it, and the log shows it.
 - **Icon and severity colors:** for the whole source. The icon needs an https address without a login or query.
 
-The log keeps every field, also hidden ones. Adapter errors always use the standard layout. Changing a source's type removes its layouts and keeps its icon, its severity colors, and the one color for every event.
+The log keeps every field, also hidden ones. Adapter errors always use the standard layout and severity. Changing a source's type removes its layouts and severities and keeps its icon, its severity colors, and the one color for every event.
 
 </details>
 
@@ -519,7 +520,7 @@ Setup, monitoring, and every setting live in the web UI, and the log updates liv
 | Live log | Streaming list with filters; each message shows its raw payload, embed preview, deliveries, and errors, with Resend |
 | Sources | Add sources, copy URLs, send tests, rotate tokens |
 | Routing | A channel for each event of a source, all rules, the fallback channel, and the rule tester |
-| Formatting | How each source's messages look: fields, order, title, image, icon, and colors, with a preview |
+| Formatting | How each source's messages look: fields, order, title, image, icon, and colors, and a severity per event, with a preview |
 | Muted | Active mutes |
 | Discarded | Rejected requests, blocked addresses, and their settings |
 | Adapters | A list of adapters on the left; the chosen one's status, errors, network permissions, and samples on the right |
